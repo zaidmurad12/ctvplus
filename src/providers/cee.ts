@@ -121,3 +121,8 @@ export function fetchCeeVideos(id: string): Promise<CeeVideo[]> {
 export function fetchCeeEpisodes(id: string): Promise<CeeEpisode[]> {
   return request<CeeEpisode[] | { data?: CeeEpisode[] }>(`/videoSeason/id/${encodeURIComponent(rawCeeId(id))}`).then(asArray);
 }
+// The source's own "newly added" lists (same API shape as Cinemana's) - films and series.
+export function fetchCeeLatest(kind: "movie" | "series", page = 0): Promise<CeeSearchItem[]> {
+  const method = kind === "series" ? "latestSeries" : "latestMovies";
+  return request<CeeSearchItem[] | { data?: CeeSearchItem[] }>(`/${method}/level/0/itemsPerPage/24/page/${page}`).then(asArray);
+}
