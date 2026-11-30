@@ -85,8 +85,8 @@ const ROW_WINDOW_AHEAD = 3;
 const ROW_MAX_ITEMS = HOME_ROW_MAX_ITEMS;
 const INITIAL_ROWS = 3;
 // One card's footprint along a row: recentCard's width plus its two side margins.
-// Home rows show portrait posters; the focused one opens a landscape panel BESIDE it (the poster
-// stays), and the posters after it slide right to make room.
+// Home rows show portrait posters; the focused one turns into a landscape panel in its place (the
+// portrait poster is covered), and the posters after it slide right to make room.
 const RAIL_POSTER_W = s(140);
 const RAIL_POSTER_H = Math.round(RAIL_POSTER_W * 1.5);
 const RAIL_CARD_MARGIN = s(8); // MovieCard's own side margin
@@ -685,7 +685,7 @@ const CategoryRow = React.memo(function CategoryRow({
       Animated.parallel([
         ...shifts.current.map((v, i) =>
           Animated.timing(v, {
-            toValue: index != null && i > index ? RAIL_PANEL_W + RAIL_PANEL_GAP : 0,
+            toValue: index != null && i > index ? RAIL_PANEL_W - RAIL_POSTER_W : 0,
             duration: index == null ? 220 : 300,
             easing: Easing.bezier(0.22, 1, 0.36, 1),
             useNativeDriver: true,
@@ -777,6 +777,7 @@ const CategoryRow = React.memo(function CategoryRow({
               ringHidden={panelIndex === i}
               nextFocusLeft={i === 0 ? homeHandle ?? undefined : undefined}
               nextFocusRight={i === items.length - 1 && !hasMore ? clamp.clampRight() : undefined}
+              trapRight={i === items.length - 1 && !hasMore}
             />
             </Animated.View>
           ))}
@@ -802,33 +803,15 @@ const CategoryRow = React.memo(function CategoryRow({
             </Animated.View>
           )}
           {!!panelMovie && panelIndex != null && (
-            // One outline around the poster and its panel together; the panel itself starts just
-            // after the poster.
-            <Animated.View
-              pointerEvents="none"
-              style={{
-                position: "absolute",
-                left: spacing.contentStart - spacing.sidebarWidth + panelIndex * RAIL_STEP + RAIL_CARD_MARGIN,
-                top: RAIL_PAD_TOP,
-                width: RAIL_POSTER_W + RAIL_PANEL_GAP + RAIL_PANEL_W,
-                height: RAIL_POSTER_H,
-                opacity: panelOpacity,
-              }}
-            >
-              <FocusRing visible radius={s(10)} />
-            </Animated.View>
-          )}
-          {!!panelMovie && panelIndex != null && (
             <ExpandedPanel
               movie={panelMovie}
               lang={lang}
               width={RAIL_PANEL_W}
               height={RAIL_POSTER_H}
-              left={spacing.contentStart - spacing.sidebarWidth + panelIndex * RAIL_STEP + RAIL_CARD_MARGIN + RAIL_POSTER_W + RAIL_PANEL_GAP}
+              left={spacing.contentStart - spacing.sidebarWidth + panelIndex * RAIL_STEP + RAIL_CARD_MARGIN}
               top={RAIL_PAD_TOP}
               opacity={panelOpacity}
               onReady={startOpen}
-              ring={false}
             />
           )}
         </ScrollView>

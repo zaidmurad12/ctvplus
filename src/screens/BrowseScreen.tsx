@@ -776,6 +776,7 @@ const Row = React.memo(function Row({
             hasTVPreferredFocus={rowIndex === 0 && colIndex === 0}
             showImage={revealImages}
             width={CARD_WIDTH_FILL}
+            trapRight={colIndex === items.length - 1}
           />
         </Animated.View>
       ))}
@@ -826,7 +827,7 @@ const PANEL_W = Math.round((POSTER_H * 16) / 9);
 // off, exactly what made rapid cycling feel like it lost control. Only a second OK press (turning
 // `activated` back off) actually commits the preview and applies it; leaving the stepper any other
 // way (left/right to a sibling, escaping down, losing focus) discards it instead.
-const FilterBar = React.forwardRef<
+export const FilterBar = React.forwardRef<
   View,
   {
     steppers: { key: string; label: string; options: { key: string; label: string }[]; selectedKey: string; onChange: (key: string) => void }[];

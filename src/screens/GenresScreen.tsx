@@ -1,17 +1,21 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, ScrollView, StyleSheet, ActivityIndicator } from "react-native";
+import { View, Text, Image, ScrollView, StyleSheet, ActivityIndicator, findNodeHandle } from "react-native";
+import LinearGradient from "react-native-linear-gradient";
 import type { Movie } from "../api";
-import { fetchMoviesPage } from "../api";
-import MovieCard from "../components/MovieCard";
+import { fetchMoviesPage, posterUrl } from "../api";
 import Focusable from "../components/Focusable";
+import FocusRing from "../components/FocusRing";
+import OpenCardRow, { useOpenCell } from "../components/OpenCardRow";
+import { FilterBar } from "./BrowseScreen";
 import { colors, font, spacing, SIDEBAR_LOGO } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, languageName } from "../i18n";
 import { OnlyAvailableContext } from "../availability";
 
-// "Categories": pick a genre, then browse it as one open-ended row per language (English first, then
-// Arabic, ...), films or series, sorted by newest / most watched / top rated. Every row loads in
-// small pages as you move along it, and rows far down the page only load once you get near them.
+// "Categories": pick a genre (picture cards), then browse it as one open-ended row per language
+// (English first, then Arabic, ...), films or series, sorted by newest / most watched / top rated -
+// chosen with the same up/down steppers as the Movies/Series pages. Rows load in small pages as you
+// move along them, and rows far down the page only load once you get near them.
 
 type Kind = "movie" | "series";
 type SortKey = "newest" | "views" | "rating";
@@ -21,9 +25,8 @@ const SORT_TO_BACKEND: Record<SortKey, "releaseDate" | "popularity" | "rating"> 
   rating: "rating",
 };
 
-// The catalog keeps TMDB's English genre names, and TMDB names some TV genres differently
-// ("Action & Adventure", "Sci-Fi & Fantasy") - each category says what to ask for per kind; null =
-// that kind has no such genre.
+// The catalog keeps TMDB's English genre names, and TMDB names some TV genres differently - each
+// category says what to ask for per kind; null = that kind has no such genre.
 const GENRES: { key: string; ar: string; en: string; movie: string | null; tv: string | null }[] = [
   { key: "action", ar: "أكشن", en: "Action", movie: "Action", tv: "Action & Adventure" },
   { key: "drama", ar: "دراما", en: "Drama", movie: "Drama", tv: "Drama" },
@@ -46,16 +49,58 @@ const GENRES: { key: string; ar: string; en: string; movie: string | null; tv: s
   { key: "western", ar: "وسترن", en: "Western", movie: "Western", tv: "Western" },
 ];
 
-// One row per language, in this order.
 const LANGUAGES = ["en", "ar", "tr", "ko", "hi", "ja", "es", "fr", "zh", "ru", "it", "de", "fa"];
 
 const PAGE_SIZE = 20;
 const POSTER_W = s(132);
-const CARD_MARGIN = s(8);
-const STEP = POSTER_W + 2 * CARD_MARGIN;
-// Rows load once focus is within this many rows of them.
+const STEP = POSTER_W + 2 * s(8);
 const LOAD_AHEAD_ROWS = 2;
 const LOAD_MORE_WHEN_LEFT = 6;
+const GENRE_CARD_W = s(196);
+const GENRE_CARD_H = Math.round((GENRE_CARD_W * 9) / 16);
+const RAIL_PAD_LEFT = spacing.contentStart - spacing.sidebarWidth;
+const RAIL_PAD_TOP = s(14);
+
+// Each genre's card picture: the backdrop of its most watched title, looked up once per kind and
+// kept for the session.
+const genreArtCache = new Map<string, string | null>();
+function useGenreArt(kind: Kind, availableOnly: boolean): Record<string, string | null> {
+  const [art, setArt] = useState<Record<string, string | null>>({});
+  useEffect(() => {
+    let cancelled = false;
+    const initial: Record<string, string | null> = {};
+    GENRES.forEach((g) => {
+      const key = `${kind}|${g.key}`;
+      if (genreArtCache.has(key)) initial[g.key] = genreArtCache.get(key) ?? null;
+    });
+    setArt(initial);
+    (async () => {
+      for (const g of GENRES) {
+        const key = `${kind}|${g.key}`;
+        if (cancelled) return;
+        if (genreArtCache.has(key)) continue;
+        const genre = kind === "movie" ? g.movie : g.tv;
+        if (!genre) {
+          genreArtCache.set(key, null);
+          continue;
+        }
+        try {
+          const res = await fetchMoviesPage(kind, 1, 1, "popularity", undefined, genre, availableOnly);
+          const m = res.items[0];
+          const uri = m ? posterUrl(m.backdrop || m.poster, "w342") || null : null;
+          genreArtCache.set(key, uri);
+          if (!cancelled) setArt((prev) => ({ ...prev, [g.key]: uri }));
+        } catch {
+          // A failed lookup just leaves the plain card - tried again next visit.
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [kind, availableOnly]);
+  return art;
+}
 
 export default function GenresScreen({ lang, onSelect }: { lang: Lang; onSelect: (movie: Movie) => void }) {
   const [genreKey, setGenreKey] = useState(GENRES[0].key);
@@ -64,30 +109,66 @@ export default function GenresScreen({ lang, onSelect }: { lang: Lang; onSelect:
   const availableOnly = useContext(OnlyAvailableContext);
   const genre = GENRES.find((g) => g.key === genreKey) ?? GENRES[0];
   const genreValue = kind === "movie" ? genre.movie : genre.tv;
+  const art = useGenreArt(kind, availableOnly);
   const ar = lang === "ar";
 
-  // Which rows may load: the first few, then two past wherever focus has been.
   const [loadUpTo, setLoadUpTo] = useState(LOAD_AHEAD_ROWS);
   const filterKey = `${genreKey}|${kind}|${sort}|${availableOnly ? 1 : 0}`;
+  const scrollRef = useRef<any>(null);
+  const rowOffsets = useRef<number[]>([]);
+  const lastRowRef = useRef<number | null>(null);
   useEffect(() => {
     setLoadUpTo(LOAD_AHEAD_ROWS);
     scrollRef.current?.scrollTo({ y: 0, animated: false });
     lastRowRef.current = null;
   }, [filterKey]);
-
-  const scrollRef = useRef<any>(null);
-  const rowOffsets = useRef<number[]>([]);
-  const lastRowRef = useRef<number | null>(null);
   const onRowFocus = useCallback((row: number) => {
     setLoadUpTo((n) => Math.max(n, row + LOAD_AHEAD_ROWS));
     if (lastRowRef.current === row) return;
     lastRowRef.current = row;
     const y = rowOffsets.current[row];
-    if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - s(10)), animated: true });
+    if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - s(6)), animated: true });
   }, []);
   const onRowLayout = useCallback((row: number, y: number) => {
     rowOffsets.current[row] = y;
   }, []);
+  const { openCell, onCardFocus } = useOpenCell();
+
+  // The steppers (same control as the Movies/Series pages) and the genre cards under them.
+  const filterBarRef = useRef<View | null>(null);
+  const [filterBarHandle, setFilterBarHandle] = useState<number | undefined>(undefined);
+  const setFilterBarRef = useCallback((node: View | null) => {
+    filterBarRef.current = node;
+    if (node) setFilterBarHandle(findNodeHandle(node) ?? undefined);
+  }, []);
+  const firstGenreRef = useRef<View | null>(null);
+  const genreScrollRef = useRef<any>(null);
+  const steppers = useMemo(
+    () => [
+      {
+        key: "kind",
+        label: ar ? "النوع" : "Type",
+        options: [
+          { key: "movie", label: ar ? "أفلام" : "Movies" },
+          { key: "series", label: ar ? "مسلسلات" : "Series" },
+        ],
+        selectedKey: kind,
+        onChange: (k: string) => setKind(k as Kind),
+      },
+      {
+        key: "sort",
+        label: ar ? "الترتيب" : "Sort",
+        options: [
+          { key: "newest", label: ar ? "الأحدث" : "Newest" },
+          { key: "views", label: ar ? "الأكثر مشاهدة" : "Most watched" },
+          { key: "rating", label: ar ? "الأعلى تقييمًا" : "Top rated" },
+        ],
+        selectedKey: sort,
+        onChange: (k: string) => setSort(k as SortKey),
+      },
+    ],
+    [ar, kind, sort]
+  );
 
   return (
     <View style={styles.root}>
@@ -96,39 +177,47 @@ export default function GenresScreen({ lang, onSelect }: { lang: Lang; onSelect:
           <View style={styles.titleBar} />
           <Text style={styles.title}>{ar ? "الأقسام" : "Categories"}</Text>
         </View>
-        <View style={styles.controls}>
-          <PillGroup
-            options={[
-              { key: "movie", label: ar ? "أفلام" : "Movies" },
-              { key: "series", label: ar ? "مسلسلات" : "Series" },
-            ]}
-            value={kind}
-            onChange={(k) => setKind(k as Kind)}
-          />
-          <View style={styles.controlsDivider} />
-          <PillGroup
-            options={[
-              { key: "newest", label: ar ? "الأحدث" : "Newest" },
-              { key: "views", label: ar ? "الأكثر مشاهدة" : "Most watched" },
-              { key: "rating", label: ar ? "الأعلى تقييمًا" : "Top rated" },
-            ]}
-            value={sort}
-            onChange={(k) => setSort(k as SortKey)}
-          />
-        </View>
+        <FilterBar
+          ref={setFilterBarRef}
+          steppers={steppers}
+          onEscapeDown={() => {
+            const tries = [40, 160, 360];
+            tries.forEach((ms) => setTimeout(() => (firstGenreRef.current as any)?.focus?.(), ms));
+          }}
+        />
       </View>
 
       <View style={styles.genreClip}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.genreStrip}>
+        <ScrollView ref={genreScrollRef} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.genreStrip} scrollsChildToFocus={false}>
           {GENRES.map((g, i) => {
             const selected = g.key === genreKey;
+            const uri = art[g.key];
             return (
-              <Focusable key={g.key} onPress={() => setGenreKey(g.key)} scaleTo={1.05} focusRadius={s(20)} hasTVPreferredFocus={i === 0}>
+              <Focusable
+                key={g.key}
+                ref={i === 0 ? (n: View | null) => { firstGenreRef.current = n; } : undefined}
+                onPress={() => setGenreKey(g.key)}
+                onFocusChange={(f) => f && genreScrollRef.current?.scrollTo({ x: Math.max(0, i * (GENRE_CARD_W + s(14)) - s(4)), animated: true })}
+                hasTVPreferredFocus={i === 0}
+                nextFocusUp={filterBarHandle}
+                trapRight={i === GENRES.length - 1}
+                scaleTo={1}
+                focusRadius={s(12)}
+              >
                 {(focused: boolean) => (
-                  <View style={[styles.genreChip, selected && !focused && styles.genreChipSelected, focused && styles.genreChipFocused]}>
-                    <Text style={[styles.genreChipText, selected && styles.genreChipTextSelected, focused && styles.genreChipTextFocused]}>
-                      {ar ? g.ar : g.en}
-                    </Text>
+                  <View style={styles.genreCard}>
+                    <FocusRing visible={focused} radius={s(12)} />
+                    <View style={[styles.genreClipBox, selected && styles.genreSelected]}>
+                      {!!uri && <Image source={{ uri }} style={styles.genreImage} fadeDuration={0} />}
+                      <LinearGradient
+                        colors={["rgba(0,0,0,0.15)", "rgba(0,0,0,0.45)", "rgba(0,0,0,0.88)"]}
+                        locations={[0, 0.5, 1]}
+                        style={StyleSheet.absoluteFill}
+                        pointerEvents="none"
+                      />
+                      <Text numberOfLines={1} style={styles.genreName}>{ar ? g.ar : g.en}</Text>
+                      {selected && <View style={styles.genreSelectedBar} />}
+                    </View>
                   </View>
                 )}
               </Focusable>
@@ -157,6 +246,8 @@ export default function GenresScreen({ lang, onSelect }: { lang: Lang; onSelect:
               sort={sort}
               availableOnly={availableOnly}
               canLoad={row <= loadUpTo}
+              openCol={openCell && openCell.row === row ? openCell.col : null}
+              onCardFocus={onCardFocus}
               lang={lang}
               onSelect={onSelect}
               onFocusRow={onRowFocus}
@@ -169,22 +260,6 @@ export default function GenresScreen({ lang, onSelect }: { lang: Lang; onSelect:
   );
 }
 
-function PillGroup({ options, value, onChange }: { options: { key: string; label: string }[]; value: string; onChange: (key: string) => void }) {
-  return (
-    <View style={styles.pillGroup}>
-      {options.map((o) => (
-        <Focusable key={o.key} onPress={() => onChange(o.key)} scaleTo={1.04} focusRadius={s(20)}>
-          {(focused: boolean) => (
-            <View style={[styles.pill, value === o.key && !focused && styles.pillActive, focused && styles.pillFocused]}>
-              <Text style={[styles.pillText, value === o.key && styles.pillTextActive, focused && styles.pillTextFocused]}>{o.label}</Text>
-            </View>
-          )}
-        </Focusable>
-      ))}
-    </View>
-  );
-}
-
 const LanguageRow = React.memo(function LanguageRow({
   row,
   language,
@@ -193,6 +268,8 @@ const LanguageRow = React.memo(function LanguageRow({
   sort,
   availableOnly,
   canLoad,
+  openCol,
+  onCardFocus,
   lang,
   onSelect,
   onFocusRow,
@@ -205,6 +282,8 @@ const LanguageRow = React.memo(function LanguageRow({
   sort: SortKey;
   availableOnly: boolean;
   canLoad: boolean;
+  openCol: number | null;
+  onCardFocus: (row: number, col: number, focused: boolean) => void;
   lang: Lang;
   onSelect: (movie: Movie) => void;
   onFocusRow: (row: number) => void;
@@ -256,18 +335,15 @@ const LanguageRow = React.memo(function LanguageRow({
   const hScrollRef = useRef<any>(null);
   const itemsLenRef = useRef(0);
   itemsLenRef.current = items.length;
-  const handlers = useMemo(
-    () =>
-      items.map((_, i) => (focused: boolean) => {
-        if (!focused) return;
-        onFocusRow(row);
-        hScrollRef.current?.scrollTo({ x: Math.max(0, i * STEP), animated: true });
-        if (i >= itemsLenRef.current - LOAD_MORE_WHEN_LEFT) loadNext();
-      }),
-    [items, row, onFocusRow, loadNext]
+  const onFocusIndex = useCallback(
+    (i: number) => {
+      onFocusRow(row);
+      hScrollRef.current?.scrollTo({ x: Math.max(0, i * STEP), animated: true });
+      if (i >= itemsLenRef.current - LOAD_MORE_WHEN_LEFT) loadNext();
+    },
+    [row, onFocusRow, loadNext]
   );
 
-  // A language with nothing in this category disappears once its first page comes back empty.
   if (loaded && items.length === 0) return null;
   return (
     <View style={styles.rowBlock} onLayout={(e) => onLayoutRow(row, e.nativeEvent.layout.y)}>
@@ -281,9 +357,18 @@ const LanguageRow = React.memo(function LanguageRow({
       ) : (
         <View style={styles.railClip}>
           <ScrollView ref={hScrollRef} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.railContent} scrollsChildToFocus={false}>
-            {items.map((movie, i) => (
-              <MovieCard key={movie.id} movie={movie} lang={lang} width={POSTER_W} onSelect={onSelect} onFocusChange={handlers[i]} />
-            ))}
+            <OpenCardRow
+              items={items}
+              row={row}
+              openCol={openCol}
+              onCardFocus={onCardFocus}
+              onFocusIndex={onFocusIndex}
+              cardWidth={POSTER_W}
+              originX={RAIL_PAD_LEFT}
+              originY={RAIL_PAD_TOP}
+              lang={lang}
+              onSelect={onSelect}
+            />
             {loading && (
               <View style={styles.moreSpinner}>
                 <ActivityIndicator color={colors.textMuted} />
@@ -309,52 +394,33 @@ const styles = StyleSheet.create({
     marginLeft: spacing.contentStart,
     marginRight: s(32),
     marginTop: s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height / 2 - TITLE_ROW_H / 2 - ROOT_PADDING_TOP,
-    height: TITLE_ROW_H,
+    minHeight: TITLE_ROW_H,
   },
   titleRow: { flexDirection: "row", alignItems: "center", gap: s(10) },
   titleBar: { width: s(4), height: s(18), borderRadius: 3, backgroundColor: "#fff" },
   title: { color: "#fff", fontSize: fs(19), fontFamily: font.semiBold, includeFontPadding: false },
-  controls: { flexDirection: "row", alignItems: "center", gap: s(14) },
-  controlsDivider: { width: 1, height: s(22), backgroundColor: "#2b2b31" },
-  pillGroup: { flexDirection: "row", gap: s(8) },
-  pill: {
-    height: s(40),
-    paddingHorizontal: s(18),
-    borderRadius: s(20),
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#141417",
-    borderWidth: 1,
-    borderColor: "#2b2b31",
+  genreClip: { marginLeft: spacing.sidebarWidth, overflow: "hidden", marginTop: s(8) },
+  genreStrip: { paddingLeft: RAIL_PAD_LEFT, paddingRight: s(32), paddingVertical: s(12), gap: s(14) },
+  genreCard: { width: GENRE_CARD_W, height: GENRE_CARD_H, borderRadius: s(12) },
+  genreClipBox: {
+    flex: 1,
+    borderRadius: s(12),
+    overflow: "hidden",
+    backgroundColor: colors.surface,
+    borderWidth: 2,
+    borderColor: "transparent",
+    justifyContent: "flex-end",
   },
-  pillActive: { backgroundColor: "#2a2a30", borderColor: "#45454d" },
-  pillFocused: { backgroundColor: "#fff", borderColor: "#fff" },
-  pillText: { color: colors.textMuted, fontSize: fs(13.5), fontFamily: font.semiBold, includeFontPadding: false },
-  pillTextActive: { color: "#fff" },
-  pillTextFocused: { color: "#000" },
-  genreClip: { marginLeft: spacing.sidebarWidth, overflow: "hidden", marginTop: s(10) },
-  genreStrip: { paddingLeft: spacing.contentStart - spacing.sidebarWidth, paddingRight: s(32), paddingVertical: s(8), gap: s(10) },
-  genreChip: {
-    height: s(40),
-    paddingHorizontal: s(20),
-    borderRadius: s(20),
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#141417",
-    borderWidth: 1,
-    borderColor: "#2b2b31",
-  },
-  genreChipSelected: { backgroundColor: "#2a2a30", borderColor: "#fff" },
-  genreChipFocused: { backgroundColor: "#fff", borderColor: "#fff" },
-  genreChipText: { color: colors.textMuted, fontSize: fs(14), fontFamily: font.semiBold, includeFontPadding: false },
-  genreChipTextSelected: { color: "#fff" },
-  genreChipTextFocused: { color: "#000" },
+  genreSelected: { borderColor: "#fff" },
+  genreImage: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
+  genreName: { color: "#fff", fontSize: fs(16), fontFamily: font.bold, paddingHorizontal: s(12), paddingBottom: s(10) },
+  genreSelectedBar: { position: "absolute", top: s(8), right: s(8), width: s(8), height: s(8), borderRadius: s(4), backgroundColor: "#fff" },
   notice: { marginTop: s(60), marginLeft: spacing.contentStart },
   noticeText: { color: colors.textMuted, fontSize: fs(14), fontFamily: font.regular },
-  rows: { flex: 1, marginTop: s(6) },
+  rows: { flex: 1 },
   rowsContent: { paddingBottom: s(60) },
-  rowBlock: { marginBottom: s(6) },
-  rowTitleRow: { flexDirection: "row", alignItems: "center", gap: s(10), marginLeft: spacing.contentStart, marginTop: s(10) },
+  rowBlock: { marginBottom: s(4) },
+  rowTitleRow: { flexDirection: "row", alignItems: "center", gap: s(10), marginLeft: spacing.contentStart, marginTop: s(8) },
   rowTitleBar: { width: s(4), height: s(16), borderRadius: 3, backgroundColor: "#fff" },
   rowTitle: { color: "#fff", fontSize: fs(16), fontFamily: font.semiBold },
   rowCount: {
@@ -368,6 +434,6 @@ const styles = StyleSheet.create({
   },
   rowPlaceholder: { height: POSTER_H + s(60), justifyContent: "center", marginLeft: spacing.contentStart },
   railClip: { marginLeft: spacing.sidebarWidth, overflow: "hidden" },
-  railContent: { paddingLeft: spacing.contentStart - spacing.sidebarWidth, paddingRight: s(32), paddingTop: s(14), paddingBottom: s(10) },
+  railContent: { paddingLeft: RAIL_PAD_LEFT, paddingRight: s(32), paddingTop: RAIL_PAD_TOP, paddingBottom: s(10) },
   moreSpinner: { width: STEP, height: POSTER_H, alignItems: "center", justifyContent: "center" },
 });

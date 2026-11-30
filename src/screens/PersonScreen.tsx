@@ -3,6 +3,7 @@ import { View, Text, Image, ScrollView, StyleSheet, findNodeHandle } from "react
 import type { Movie } from "../api";
 import { posterUrl, fetchByPerson } from "../api";
 import MovieCard from "../components/MovieCard";
+import OpenCardRow, { useOpenCell } from "../components/OpenCardRow";
 import { fillGrid } from "../gridLayout";
 import Focusable from "../components/Focusable";
 import { colors, font, spacing } from "../theme";
@@ -156,6 +157,7 @@ export default function PersonScreen({ person, lang, onSelectMovie, onBack }: Pr
     rowOffsets.current[rowIndex] = e.nativeEvent.layout.y;
   }, []);
 
+  const { openCell, onCardFocus } = useOpenCell();
   return (
     <View style={styles.root}>
       {/* The photo/name header used to be a sibling *outside* the scrollable grid, so only the
@@ -276,6 +278,8 @@ export default function PersonScreen({ person, lang, onSelectMovie, onBack }: Pr
             onSelect={onSelectMovie}
             onCardFocusChange={handleCardFocusChange}
             onRowLayout={onRowLayout}
+            openCol={openCell && openCell.row === rowIndex ? openCell.col : null}
+            onCardFocus={onCardFocus}
             firstCardRef={rowIndex === 0 ? setFirstCardNode : undefined}
           />
         ))}
@@ -295,7 +299,12 @@ const Row = React.memo(function Row({
   onCardFocusChange,
   onRowLayout,
   firstCardRef,
+  openCol,
+  onCardFocus,
 }: {
+  // The open card in this row (see OpenCardRow), and the screen-wide handler that opens it.
+  openCol: number | null;
+  onCardFocus: (row: number, col: number, focused: boolean) => void;
   items: Movie[];
   rowIndex: number;
   lang: Lang;
@@ -306,9 +315,23 @@ const Row = React.memo(function Row({
 }) {
   return (
     <View style={styles.row} onLayout={(e) => onRowLayout(rowIndex, e)}>
-      {items.map((movie, i) => (
-        <MovieCard key={movie.id} ref={i === 0 ? firstCardRef : undefined} movie={movie} lang={lang} onSelect={onSelect} onFocusChange={(f) => onCardFocusChange(rowIndex, f)} width={CARD_WIDTH} />
-      ))}
+      <OpenCardRow
+        items={items}
+        row={rowIndex}
+        openCol={openCol}
+        onCardFocus={onCardFocus}
+        onFocusIndex={() => onCardFocusChange(rowIndex, true)}
+        cardWidth={CARD_WIDTH}
+        originX={spacing.contentStart}
+        openLeftFrom={Math.ceil(NUM_COLUMNS / 2)}
+        lang={lang}
+        onSelect={onSelect}
+        cardRef={firstCardRef ? (i: number, node: View | null) => {
+          if (i !== 0) return;
+          if (typeof firstCardRef === "function") (firstCardRef as (n: View | null) => void)(node);
+          else (firstCardRef as React.MutableRefObject<View | null>).current = node;
+        } : undefined}
+      />
     </View>
   );
 });

@@ -1,5 +1,5 @@
 import React, { useCallback, useContext, useMemo, useRef, useState } from "react";
-import { Animated, Pressable, PressableProps, StyleSheet, View, ViewStyle } from "react-native";
+import { Animated, Pressable, PressableProps, StyleSheet, View, ViewStyle, findNodeHandle } from "react-native";
 
 // Module-level constant, not a fresh object literal per render - every Focusable instance in the
 // app (there can easily be 100+ simultaneously mounted across Home's rails) shares this exact
@@ -58,6 +58,9 @@ interface Props extends Omit<PressableProps, "children"> {
   nextFocusDown?: number;
   nextFocusLeft?: number;
   nextFocusRight?: number;
+  // The last card of a row: RIGHT stays on it instead of Android's own search jumping to the row
+  // below (an explicit nextFocusRight wins if given).
+  trapRight?: boolean;
 }
 
 // Shared focus-animation primitive: every card/button in the app scales in with a spring
@@ -72,7 +75,7 @@ interface Props extends Omit<PressableProps, "children"> {
 // pointing directly at another Focusable, instead of trusting Android's geometric nearest-
 // neighbor guess, which is what produced the sidebar's unpredictable wrap-around.
 const Focusable = React.forwardRef<View, Props>(function Focusable(
-  { scaleTo = 1.06, children, style, focusRadius, clipFocusOverflow, onFocus, onBlur, onFocusChange, ...rest },
+  { scaleTo = 1.06, children, style, focusRadius, clipFocusOverflow, onFocus, onBlur, onFocusChange, trapRight, ...rest },
   ref
 ) {
   const scope = useContext(FocusScopeContext);
@@ -84,9 +87,16 @@ const Focusable = React.forwardRef<View, Props>(function Focusable(
   const everBlockedRef = useRef(false);
   if (blocked) everBlockedRef.current = true;
   if (scope && rest.hasTVPreferredFocus) scope.fallback.current = ownRef;
+  const [selfHandle, setSelfHandle] = useState<number | undefined>(undefined);
+  const trapRightRef = useRef(trapRight);
+  trapRightRef.current = trapRight;
   const setRef = useCallback(
     (node: View | null) => {
       ownRef.current = node;
+      if (node && trapRightRef.current) {
+        const tag = findNodeHandle(node) ?? undefined;
+        setSelfHandle((prev) => (prev === tag ? prev : tag));
+      }
       if (typeof ref === "function") ref(node);
       else if (ref) ref.current = node;
     },
@@ -176,6 +186,7 @@ const Focusable = React.forwardRef<View, Props>(function Focusable(
       onFocus={handleFocus}
       onBlur={handleBlur}
       {...rest}
+      nextFocusRight={rest.nextFocusRight ?? (trapRight ? selfHandle ?? (ownRef.current ? findNodeHandle(ownRef.current) ?? undefined : undefined) : undefined)}
       hasTVPreferredFocus={everBlockedRef.current ? false : rest.hasTVPreferredFocus}
     >
       <Animated.View style={[style, { transform: [{ scale }] }]}>

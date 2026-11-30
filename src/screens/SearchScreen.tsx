@@ -2,8 +2,9 @@ import React, { startTransition, useCallback, useEffect, useMemo, useRef, useSta
 import { View, Text, TextInput, ScrollView, Dimensions, ActivityIndicator, StyleSheet, NativeModules, NativeEventEmitter } from "react-native";
 import { Search as SearchIcon, SearchX, History } from "lucide-react-native";
 import type { Movie } from "../api";
-import { searchMovies } from "../api";
+import { searchMovies, fetchMoviesPage } from "../api";
 import MovieCard, { CARD_TOTAL_WIDTH } from "../components/MovieCard";
+import OpenCardRow, { useOpenCell } from "../components/OpenCardRow";
 import VirtualKeyboard from "../components/VirtualKeyboard";
 import Focusable from "../components/Focusable";
 import { colors, font, radius, spacing } from "../theme";
@@ -168,12 +169,38 @@ export default function SearchScreen({ lang, onSelect: onSelectProp }: Props) {
     series: t("series", lang),
   };
 
+  // Before anything is typed, the page offers the most watched titles instead of an empty column.
+  const [popular, setPopular] = useState<Movie[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      fetchMoviesPage("movie", 1, NUM_COLUMNS, "popularity").catch(() => null),
+      fetchMoviesPage("series", 1, NUM_COLUMNS, "popularity").catch(() => null),
+    ]).then(([movies, shows]) => {
+      if (cancelled) return;
+      const a = movies?.items ?? [];
+      const b = shows?.items ?? [];
+      const mixed: Movie[] = [];
+      for (let i = 0; i < Math.max(a.length, b.length); i++) {
+        if (a[i]) mixed.push(a[i]);
+        if (b[i]) mixed.push(b[i]);
+      }
+      setPopular(mixed.slice(0, NUM_COLUMNS * 2));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const availablePopular = useAvailableOnly(popular);
+  const showingPopular = !query.trim();
+  const gridItems = showingPopular ? availablePopular : filtered;
+
   // Chunked into rows once here - see BrowseScreen's own identical `rows` for why.
   const rows = useMemo(() => {
     const out: Movie[][] = [];
-    for (let i = 0; i < filtered.length; i += NUM_COLUMNS) out.push(filtered.slice(i, i + NUM_COLUMNS));
+    for (let i = 0; i < gridItems.length; i += NUM_COLUMNS) out.push(gridItems.slice(i, i + NUM_COLUMNS));
     return out;
-  }, [filtered]);
+  }, [gridItems]);
 
   const handleCardFocusChange = useCallback(
     (rowIndex: number, focused: boolean) => {
@@ -186,6 +213,7 @@ export default function SearchScreen({ lang, onSelect: onSelectProp }: Props) {
     rowOffsets.current[rowIndex] = e.nativeEvent.layout.y;
   }, []);
 
+  const { openCell, onCardFocus } = useOpenCell();
   const trimmed = query.trim();
   const totalMatches = typeFilter === "all" ? availableResults.length : availableResults.filter((m) => m.type === typeFilter).length;
   const ar = lang === "ar";
@@ -197,83 +225,73 @@ export default function SearchScreen({ lang, onSelect: onSelectProp }: Props) {
             <View style={styles.titleBar} />
             <Text style={styles.title}>{ar ? "البحث" : "Search"}</Text>
           </View>
-          {/* Field and keyboard in one panel - one input surface. */}
-          <View style={styles.inputPanel}>
-          <View style={styles.searchBar}>
-            <SearchIcon size={s(20)} color={colors.textMuted} strokeWidth={2.2} />
-            {/* showSoftInputOnFocus=false: the custom VirtualKeyboard below drives `query`; this
-                TextInput is only a styled display of it (with a real blinking caret). */}
-            <TextInput
-              value={query}
-              editable={false}
-              showSoftInputOnFocus={false}
-              placeholder={t("searchPlaceholder", lang)}
-              placeholderTextColor={colors.textFaint}
-              style={styles.input}
-            />
+          {/* What's typed, large, on a thin line - no box. The keyboard below types into it. */}
+          <View style={styles.queryRow}>
+            <SearchIcon size={s(22)} color={trimmed ? "#fff" : colors.textFaint} strokeWidth={2.2} />
+            <Text numberOfLines={1} style={[styles.queryText, !query && styles.queryPlaceholder]}>
+              {query || t("searchPlaceholder", lang)}
+            </Text>
+            {!!query && <View style={styles.caret} />}
           </View>
+          <View style={[styles.queryLine, !!trimmed && styles.queryLineActive]} />
           <VirtualKeyboard onKey={typeChar} onSpace={typeSpace} onBackspace={deleteChar} />
-          </View>
         </View>
 
         <View style={styles.resultsCol}>
           <View style={styles.resultsHeader}>
-            <View style={styles.filterRow}>
-              {(["all", "movie", "series"] as TypeFilter[]).map((k) => (
-                <Focusable key={k} onPress={() => setTypeFilter(k)} scaleTo={1.04} focusRadius={CONTROL_H / 2}>
-                  {(focused: boolean) => (
-                    <View style={[styles.filterPill, typeFilter === k && !focused && styles.filterPillActive, focused && styles.filterPillFocused]}>
-                      <Text style={[styles.filterPillText, typeFilter === k && styles.filterPillTextActive, focused && styles.filterPillTextFocused]}>
-                        {filterLabels[k]}
-                      </Text>
-                    </View>
-                  )}
-                </Focusable>
-              ))}
+            <View style={styles.headingCol}>
+              <Text numberOfLines={1} style={styles.heading}>
+                {showingPopular ? (ar ? "الأكثر شعبية" : "Popular now") : ar ? `نتائج «${trimmed}»` : `Results for "${trimmed}"`}
+              </Text>
+              {!showingPopular && !loading && totalMatches > 0 && (
+                <Text style={styles.resultsCount}>{ar ? `${totalMatches} نتيجة` : `${totalMatches} results`}</Text>
+              )}
             </View>
-            {!!trimmed && !loading && totalMatches > 0 && (
-              <Text style={styles.resultsCount}>{ar ? `${totalMatches} نتيجة` : `${totalMatches} results`}</Text>
+            {!showingPopular && (
+              <View style={styles.filterRow}>
+                {(["all", "movie", "series"] as TypeFilter[]).map((k) => (
+                  <Focusable key={k} onPress={() => setTypeFilter(k)} scaleTo={1.04} focusRadius={CONTROL_H / 2} trapRight={k === "series"}>
+                    {(focused: boolean) => (
+                      <View style={[styles.filterPill, typeFilter === k && !focused && styles.filterPillActive, focused && styles.filterPillFocused]}>
+                        <Text style={[styles.filterPillText, typeFilter === k && styles.filterPillTextActive, focused && styles.filterPillTextFocused]}>
+                          {filterLabels[k]}
+                        </Text>
+                      </View>
+                    )}
+                  </Focusable>
+                ))}
+              </View>
             )}
           </View>
 
-          {loading && filtered.length === 0 && (
+          {showingPopular && recent.length > 0 && (
+            <View style={styles.recentBox}>
+              <View style={styles.recentHeader}>
+                <History size={s(15)} color={colors.textMuted} strokeWidth={2} />
+                <Text style={styles.recentTitle}>{ar ? "عمليات البحث الأخيرة" : "Recent searches"}</Text>
+              </View>
+              <View style={styles.recentChips}>
+                {recent.map((q, i) => (
+                  <Focusable key={q} onPress={() => setQuery(q)} scaleTo={1.04} focusRadius={s(18)} trapRight={i === recent.length - 1}>
+                    {(focused: boolean) => (
+                      <View style={[styles.chip, focused && styles.chipFocused]}>
+                        <Text numberOfLines={1} style={[styles.chipText, focused && styles.chipTextFocused]}>{q}</Text>
+                      </View>
+                    )}
+                  </Focusable>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {!showingPopular && loading && filtered.length === 0 && (
             <View style={styles.stateBox}>
               <ActivityIndicator color="#fff" />
               <Text style={styles.stateTitle}>{t("searching", lang)}</Text>
             </View>
           )}
 
-          {!loading && !trimmed && (
-            recent.length > 0 ? (
-              <View style={styles.recentBox}>
-                <View style={styles.recentHeader}>
-                  <History size={s(16)} color={colors.textMuted} strokeWidth={2} />
-                  <Text style={styles.recentTitle}>{ar ? "عمليات البحث الأخيرة" : "Recent searches"}</Text>
-                </View>
-                <View style={styles.recentChips}>
-                  {recent.map((q) => (
-                    <Focusable key={q} onPress={() => setQuery(q)} scaleTo={1.04} focusRadius={s(20)}>
-                      {(focused: boolean) => (
-                        <View style={[styles.chip, focused && styles.chipFocused]}>
-                          <Text numberOfLines={1} style={[styles.chipText, focused && styles.chipTextFocused]}>{q}</Text>
-                        </View>
-                      )}
-                    </Focusable>
-                  ))}
-                </View>
-              </View>
-            ) : (
-              <View style={styles.stateBox}>
-                <View style={styles.stateIcon}>
-                  <SearchIcon size={s(24)} color={colors.textMuted} strokeWidth={1.8} />
-                </View>
-                <Text style={styles.stateTitle}>{t("searchHint", lang)}</Text>
-                <Text style={styles.stateHint}>{ar ? "اكتب اسم فيلم أو مسلسل بالعربية أو الإنجليزية." : "Type a movie or series name in Arabic or English."}</Text>
-              </View>
-            )
-          )}
-
-          {!loading && !!trimmed && filtered.length === 0 && (
+          {!showingPopular && !loading && filtered.length === 0 && (
             <View style={styles.stateBox}>
               <View style={styles.stateIcon}>
                 <SearchX size={s(24)} color={colors.textMuted} strokeWidth={1.8} />
@@ -283,23 +301,25 @@ export default function SearchScreen({ lang, onSelect: onSelectProp }: Props) {
             </View>
           )}
 
-          {filtered.length > 0 && (
+          {gridItems.length > 0 && (
             <ScrollView
               ref={gridScrollRef}
               contentContainerStyle={styles.grid}
               showsVerticalScrollIndicator={false}
               scrollsChildToFocus={false}
-              style={loading ? styles.gridLoading : undefined}
+              style={!showingPopular && loading ? styles.gridLoading : undefined}
             >
               {rows.map((rowItems, rowIndex) => (
                 <Row
-                  key={rowIndex}
+                  key={`${showingPopular ? "p" : "r"}${rowIndex}`}
                   items={rowItems}
                   rowIndex={rowIndex}
                   lang={lang}
                   onSelect={onSelect}
                   onCardFocusChange={handleCardFocusChange}
                   onRowLayout={onRowLayout}
+                  openCol={openCell && openCell.row === rowIndex ? openCell.col : null}
+                  onCardFocus={onCardFocus}
                 />
               ))}
             </ScrollView>
@@ -318,7 +338,12 @@ const Row = React.memo(function Row({
   onSelect,
   onCardFocusChange,
   onRowLayout,
+  openCol,
+  onCardFocus,
 }: {
+  // The open card in this row (see OpenCardRow), and the screen-wide handler that opens it.
+  openCol: number | null;
+  onCardFocus: (row: number, col: number, focused: boolean) => void;
   items: Movie[];
   rowIndex: number;
   lang: Lang;
@@ -328,9 +353,17 @@ const Row = React.memo(function Row({
 }) {
   return (
     <View style={styles.row} onLayout={(e) => onRowLayout(rowIndex, e)}>
-      {items.map((movie) => (
-        <MovieCard key={movie.id} movie={movie} lang={lang} onSelect={onSelect} onFocusChange={(f) => onCardFocusChange(rowIndex, f)} />
-      ))}
+      <OpenCardRow
+        items={items}
+        row={rowIndex}
+        openCol={openCol}
+        onCardFocus={onCardFocus}
+        onFocusIndex={() => onCardFocusChange(rowIndex, true)}
+        cardWidth={CARD_TOTAL_WIDTH - s(16)}
+        openLeftFrom={Math.ceil(NUM_COLUMNS / 2)}
+        lang={lang}
+        onSelect={onSelect}
+      />
     </View>
   );
 });
@@ -347,49 +380,36 @@ const styles = StyleSheet.create({
   titleRow: {
     height: TITLE_ROW_H,
     marginTop: s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height / 2 - TITLE_ROW_H / 2 - ROOT_PADDING_TOP,
-    marginBottom: s(16),
+    marginBottom: s(18),
     flexDirection: "row",
     alignItems: "center",
     gap: s(10),
   },
   titleBar: { width: s(4), height: s(18), borderRadius: 3, backgroundColor: "#fff" },
   title: { color: "#fff", fontSize: fs(19), fontFamily: font.semiBold, includeFontPadding: false },
-  searchBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: s(12),
-    height: CONTROL_H,
-    borderRadius: CONTROL_H / 2,
-    paddingHorizontal: s(20),
-    alignSelf: "stretch",
-    backgroundColor: "#0b0b0d",
-    borderWidth: 1,
-    borderColor: "#2b2b31",
-  },
-  inputPanel: {
-    padding: s(14),
-    paddingBottom: s(16),
-    borderRadius: s(22),
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: "#1f1f1f",
-  },
-  input: { flex: 1, color: "#fff", fontSize: fs(18), fontFamily: font.semiBold, padding: 0, includeFontPadding: false },
-  // Lined up with the search field on the left (same top as it).
+  queryRow: { flexDirection: "row", alignItems: "center", gap: s(12), height: s(46), paddingHorizontal: s(4) },
+  queryText: { flexShrink: 1, color: "#fff", fontSize: fs(24), fontFamily: font.semiBold, includeFontPadding: false },
+  queryPlaceholder: { color: colors.textFaint, fontFamily: font.regular, fontSize: fs(20) },
+  caret: { width: 2, height: s(26), backgroundColor: "#fff", marginLeft: -s(6) },
+  queryLine: { height: 2, borderRadius: 1, backgroundColor: "#2b2b31", marginTop: s(6), marginBottom: s(6) },
+  queryLineActive: { backgroundColor: "#fff" },
   resultsHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginTop: s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height / 2 - TITLE_ROW_H / 2 - ROOT_PADDING_TOP + TITLE_ROW_H + s(16) + s(14),
-    height: CONTROL_H,
-    marginBottom: s(8),
+    gap: s(16),
+    marginTop: s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height / 2 - TITLE_ROW_H / 2 - ROOT_PADDING_TOP,
+    minHeight: TITLE_ROW_H,
+    marginBottom: s(10),
   },
+  headingCol: { flexShrink: 1, flexDirection: "row", alignItems: "baseline", gap: s(12) },
+  heading: { flexShrink: 1, color: "#fff", fontSize: fs(19), fontFamily: font.semiBold },
   filterRow: { flexDirection: "row", gap: s(10) },
   filterPill: {
-    height: CONTROL_H,
-    minWidth: s(108),
-    paddingHorizontal: s(24),
-    borderRadius: CONTROL_H / 2,
+    height: s(40),
+    minWidth: s(90),
+    paddingHorizontal: s(20),
+    borderRadius: s(20),
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#141417",
@@ -418,7 +438,7 @@ const styles = StyleSheet.create({
   stateTitle: { color: "#fff", fontSize: fs(15), fontFamily: font.semiBold, textAlign: "center" },
   stateHint: { color: colors.textMuted, fontSize: fs(13), fontFamily: font.regular, textAlign: "center" },
   // Recent searches
-  recentBox: { marginTop: s(24), gap: s(14) },
+  recentBox: { marginBottom: s(14), gap: s(10) },
   recentHeader: { flexDirection: "row", alignItems: "center", gap: s(8) },
   recentTitle: { color: colors.textSecondary, fontSize: fs(14), fontFamily: font.semiBold },
   recentChips: { flexDirection: "row", flexWrap: "wrap", gap: s(10) },

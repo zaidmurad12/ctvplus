@@ -4,7 +4,7 @@ import LinearGradient from "react-native-linear-gradient";
 import { Bookmark, History, Play } from "lucide-react-native";
 import type { Movie } from "../api";
 import { posterUrl } from "../api";
-import MovieCard from "../components/MovieCard";
+import OpenCardRow, { useOpenCell } from "../components/OpenCardRow";
 import Focusable from "../components/Focusable";
 import FocusRing from "../components/FocusRing";
 import LogoImage from "../components/LogoImage";
@@ -94,6 +94,7 @@ export default function LibraryScreen({ lang, watchLater, history, lastEpisodes,
     return out;
   }, [history, progress, lastEpisodes]);
 
+  const { openCell, onCardFocus } = useOpenCell();
   const ar = lang === "ar";
   return (
     // A fixed page (no vertical scrolling) - the title stays beside the sidebar logo; only the two
@@ -109,7 +110,7 @@ export default function LibraryScreen({ lang, watchLater, history, lastEpisodes,
           <View style={styles.railClip}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.railContent}>
               {continueItems.map((item) => (
-                <ContinueCard key={item.movie.id} item={item} lang={lang} onSelect={onSelect} onFocus={() => scrollToRail(0)} />
+                <ContinueCard key={item.movie.id} item={item} lang={lang} onSelect={onSelect} onFocus={() => scrollToRail(0)} last={item === continueItems[continueItems.length - 1]} />
               ))}
             </ScrollView>
           </View>
@@ -126,6 +127,8 @@ export default function LibraryScreen({ lang, watchLater, history, lastEpisodes,
         onSelect={onSelect}
         onLayout={(y) => (railOffsets.current[1] = y)}
         onFocusChange={() => scrollToRail(1)}
+        openCol={openCell && openCell.row === 1 ? openCell.col : null}
+        onCardFocus={onCardFocus}
       />
     </View>
   );
@@ -146,11 +149,13 @@ const ContinueCard = React.memo(function ContinueCard({
   lang,
   onSelect,
   onFocus,
+  last,
 }: {
   item: ContinueItem;
   lang: Lang;
   onSelect: (movie: Movie) => void;
   onFocus: () => void;
+  last?: boolean;
 }) {
   const { movie, fraction, remainingMin, season, episode } = item;
   const ar = lang === "ar";
@@ -163,7 +168,7 @@ const ContinueCard = React.memo(function ContinueCard({
         ? ar ? `متبقي ${remainingMin} د` : `${remainingMin} min left`
         : null;
   return (
-    <Focusable onPress={() => onSelect(movie)} onFocusChange={(f) => f && onFocus()} style={styles.continueCard} scaleTo={1} focusRadius={s(12)}>
+    <Focusable onPress={() => onSelect(movie)} onFocusChange={(f) => f && onFocus()} trapRight={last} style={styles.continueCard} scaleTo={1} focusRadius={s(12)}>
       {(focused: boolean) => (
         <View>
           <View style={styles.continueFrame}>
@@ -216,7 +221,11 @@ function Rail({
   onSelect,
   onLayout,
   onFocusChange,
+  openCol,
+  onCardFocus,
 }: {
+  openCol: number | null;
+  onCardFocus: (row: number, col: number, focused: boolean) => void;
   title: string;
   icon: "favorites" | "history";
   items: Movie[];
@@ -244,9 +253,18 @@ function Rail({
       ) : (
         <View style={styles.railClip}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.railContent}>
-            {items.map((movie) => (
-              <MovieCard key={movie.id} movie={movie} lang={lang} onSelect={onSelect} onFocusChange={(f) => f && onFocusChange()} width={CARD_WIDTH_FILL} />
-            ))}
+            <OpenCardRow
+              items={items}
+              row={1}
+              openCol={openCol}
+              onCardFocus={onCardFocus}
+              onFocusIndex={() => onFocusChange()}
+              cardWidth={CARD_WIDTH_FILL}
+              originX={spacing.contentStart - spacing.sidebarWidth}
+              originY={s(16)}
+              lang={lang}
+              onSelect={onSelect}
+            />
           </ScrollView>
         </View>
       )}

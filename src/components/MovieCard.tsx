@@ -39,10 +39,12 @@ interface Props {
   width?: number;
   // The Home rows draw one outline around the poster AND its open panel instead (see HomeScreen).
   ringHidden?: boolean;
+  // Last card of its row - RIGHT stops here (see Focusable's trapRight).
+  trapRight?: boolean;
 }
 
 const MovieCard = React.forwardRef<View, Props>(function MovieCard(
-  { movie, lang = "ar", onSelect, onFocusChange, nextFocusLeft, nextFocusRight, nextFocusUp, showImage = true, hasTVPreferredFocus, width, ringHidden },
+  { movie, lang = "ar", onSelect, onFocusChange, nextFocusLeft, nextFocusRight, nextFocusUp, showImage = true, hasTVPreferredFocus, width, ringHidden, trapRight },
   ref
 ) {
   const cardStyle = useMemo(() => (width ? [styles.card, { width }] : styles.card), [width]);
@@ -56,6 +58,7 @@ const MovieCard = React.forwardRef<View, Props>(function MovieCard(
       nextFocusRight={nextFocusRight}
       nextFocusUp={nextFocusUp}
       hasTVPreferredFocus={hasTVPreferredFocus}
+      trapRight={trapRight}
       style={cardStyle}
       // No scale-on-focus (was 1.045) - per explicit request, to cut the animation work this
       // fires on every single focus change while browsing a grid/rail. posterFrameFocused's own

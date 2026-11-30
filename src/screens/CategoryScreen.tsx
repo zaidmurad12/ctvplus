@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator, NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import type { Category, Movie } from "../api";
 import MovieCard from "../components/MovieCard";
+import OpenCardRow, { useOpenCell } from "../components/OpenCardRow";
 import { colors, font, SIDEBAR_LOGO } from "../theme";
 import { GRID_START, NUM_COLUMNS, CARD_WIDTH_FILL } from "../gridLayout";
 import { useSidebarHomeHandle } from "../focusRefs";
@@ -109,6 +110,7 @@ export default function CategoryScreen({ category, lang, onSelectMovie, onBack }
     setRenderedRowCount((n) => (n < rows.length ? n + ROWS_PER_BATCH : n));
   }, [rows.length]);
 
+  const { openCell, onCardFocus } = useOpenCell();
   return (
     <View style={styles.root}>
       <ScrollView
@@ -133,6 +135,8 @@ export default function CategoryScreen({ category, lang, onSelectMovie, onBack }
             onSelect={onSelectMovie}
             onCardFocusChange={handleCardFocusChange}
             onRowLayout={onRowLayout}
+            openCol={openCell && openCell.row === rowIndex ? openCell.col : null}
+            onCardFocus={onCardFocus}
             revealImages={Math.abs(rowIndex - focusedRow) <= IMAGE_REVEAL_RADIUS}
             firstRow={rowIndex === 0}
             homeHandle={homeHandle}
@@ -153,7 +157,12 @@ const Row = React.memo(function Row({
   revealImages,
   firstRow,
   homeHandle,
+  openCol,
+  onCardFocus,
 }: {
+  // The open card in this row (see OpenCardRow), and the screen-wide handler that opens it.
+  openCol: number | null;
+  onCardFocus: (row: number, col: number, focused: boolean) => void;
   items: Movie[];
   rowIndex: number;
   lang: Lang;
@@ -166,19 +175,20 @@ const Row = React.memo(function Row({
 }) {
   return (
     <View style={styles.row} onLayout={(e) => onRowLayout(rowIndex, e)}>
-      {items.map((movie, i) => (
-        <MovieCard
-          key={movie.id}
-          movie={movie}
-          lang={lang}
-          onSelect={onSelect}
-          onFocusChange={(f) => onCardFocusChange(rowIndex, f)}
-          showImage={revealImages}
-          hasTVPreferredFocus={firstRow && i === 0}
-          width={CARD_WIDTH_FILL}
-          nextFocusLeft={i === 0 ? homeHandle ?? undefined : undefined}
-        />
-      ))}
+      <OpenCardRow
+        items={items}
+        row={rowIndex}
+        openCol={openCol}
+        onCardFocus={onCardFocus}
+        onFocusIndex={() => onCardFocusChange(rowIndex, true)}
+        cardWidth={CARD_WIDTH_FILL}
+        openLeftFrom={Math.ceil(NUM_COLUMNS / 2)}
+        lang={lang}
+        onSelect={onSelect}
+        showImage={revealImages}
+        preferFirst={firstRow}
+        firstCardLeft={homeHandle ?? undefined}
+      />
     </View>
   );
 });
