@@ -902,7 +902,7 @@ const styles = StyleSheet.create({
   // just behind extra padding, so it can't paint through the sidebar's transparent gaps.
   detachedStrip: { display: "none" },
   railClip: { marginLeft: spacing.sidebarWidth, overflow: "hidden" },
-  railTitleBar: { width: s(4), height: s(17), borderRadius: 3, backgroundColor: colors.accentRed },
+  railTitleBar: { width: s(4), height: s(17), borderRadius: 3, backgroundColor: "#fff" },
   railTitle: { color: "#fff", fontSize: fs(17), fontFamily: font.bold, letterSpacing: 0.2 },
   // paddingLeft here is contentStart *minus* the sidebarWidth railClip's own marginLeft above
   // already accounts for - without it the first card sits flush against this box's own x=0 with
