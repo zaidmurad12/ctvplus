@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, Image, ScrollView, StyleSheet, Dimensions, ActivityIndicator, Animated, ToastAndroid, NativeModules, NativeEventEmitter, findNodeHandle } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
-import { Play, Bookmark, Users, Check, ChevronDown, Languages } from "lucide-react-native";
+import { Play, Bookmark, Users, Check, ChevronDown, Languages, Scissors } from "lucide-react-native";
 import type { Movie, Season, Episode, StreamServer, SubtitleTrack, SourceVersion, PlaybackMapping } from "../api";
 import { findSourceVersions, posterUrl, fetchCollection, fetchMovieDetail, fetchShowDetail, fetchEpisodePlayback, fetchCinemanaMoviePlayback, fetchCeeMoviePlayback, findCinemanaMatch, findCeeMatch, bestQualityLabel } from "../api";
 import { pickBestServers } from "../streamSelect";
@@ -107,8 +107,13 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
             return null;
           })
         );
-        const best = bestQualityLabel(results.flatMap((result) => result?.servers ?? []));
+        const allServers = results.flatMap((result) => result?.servers ?? []);
+        const best = bestQualityLabel(allServers);
         if (!cancelled && best) setMovie((prev) => ({ ...prev, quality: best }));
+        // Same video lists carry the source's family-viewing marks - no extra request for the badge.
+        if (!cancelled && allServers.some((server) => !!server.skips?.scenes.length)) {
+          setMovie((prev) => ({ ...prev, hasFamilyFilter: true }));
+        }
       })
       .catch((err) => console.error("[MovieDetailsScreen] fetchDetail failed:", err))
       .finally(() => {
@@ -634,6 +639,12 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
             {!!movie.quality && (
               <View style={styles.qualityBadge}>
                 <Text style={styles.qualityBadgeText}>{movie.quality}</Text>
+              </View>
+            )}
+            {!!movie.hasFamilyFilter && (
+              <View style={styles.familyBadge}>
+                <Scissors size={s(13)} color="#fff" />
+                <Text style={styles.qualityBadgeText}>{lang === "ar" ? "فلتر عائلي" : "Family filter"}</Text>
               </View>
             )}
             {/* Same round accent badge as MovieCard's own partBadge (a franchise entry's card
@@ -1280,6 +1291,7 @@ const styles = StyleSheet.create({
   ageBadgeText: { color: "#fff", fontSize: fs(11), fontFamily: font.black },
   // Same box as ageBadge, with a solid white frame - the work's best available resolution, right after the age rating.
   qualityBadge: { borderWidth: 1.5, borderColor: "#fff", borderRadius: 4, paddingHorizontal: s(6), paddingVertical: s(1) },
+  familyBadge: { flexDirection: "row", alignItems: "center", gap: s(5), borderWidth: 1.5, borderColor: "#fff", borderRadius: 4, paddingHorizontal: s(6), paddingVertical: s(1) },
   qualityBadgeText: { color: "#fff", fontSize: fs(11), fontFamily: font.black },
   // Matches ageBadge's own bordered-pill look (right above) rather than the poster-corner
   // partBadge's flush-tag treatment - this one sits inline among other plain-bordered meta

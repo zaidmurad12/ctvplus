@@ -1406,6 +1406,8 @@ export interface Movie {
   ageRating?: string;
   country?: string;
   quality?: string;
+  // The matched source marks scenes for family viewing (see mapCinemanaSkips) - a scissors badge on the details page.
+  hasFamilyFilter?: boolean;
   trailerUrl?: string;
   language?: string;
   views?: number;

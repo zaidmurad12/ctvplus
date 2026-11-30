@@ -1063,8 +1063,8 @@ export default function VideoPlayerScreen({
       const scene = marks.scenes.find((r) => t >= r.start - 0.15 && t < r.end - 0.1);
       if (scene) {
         sceneSeekRef.current = { target: scene.end, at: Date.now() };
+        // Silently - no notice on screen (owner's request).
         playerRef.current?.seek(scene.end + 0.05);
-        ToastAndroid.show(lang === "ar" ? "تم تخطي مشهد (المشاهدة العائلية)" : "Scene skipped (family viewing)", ToastAndroid.SHORT);
         return;
       }
       near = marks.scenes.some((r) => r.start > t && r.start - t < 4);
