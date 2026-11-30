@@ -13,6 +13,7 @@ import { colors, font, spacing, SIDEBAR_LOGO } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, pickText, t } from "../i18n";
 import { loadJson, storageKeys } from "../storage";
+import { useSidebarHomeHandle } from "../focusRefs";
 
 interface Props {
   lang: Lang;
@@ -95,6 +96,8 @@ export default function LibraryScreen({ lang, watchLater, history, lastEpisodes,
   }, [history, progress, lastEpisodes]);
 
   const { openCell, onCardFocus } = useOpenCell();
+  // LEFT from the first card of a row goes straight to the sidebar.
+  const homeHandle = useSidebarHomeHandle() ?? undefined;
   const ar = lang === "ar";
   return (
     // A fixed page (no vertical scrolling) - the title stays beside the sidebar logo; only the two
@@ -110,7 +113,7 @@ export default function LibraryScreen({ lang, watchLater, history, lastEpisodes,
           <View style={styles.railClip}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.railContent}>
               {continueItems.map((item) => (
-                <ContinueCard key={item.movie.id} item={item} lang={lang} onSelect={onSelect} onFocus={() => scrollToRail(0)} last={item === continueItems[continueItems.length - 1]} />
+                <ContinueCard key={item.movie.id} item={item} lang={lang} onSelect={onSelect} onFocus={() => scrollToRail(0)} last={item === continueItems[continueItems.length - 1]} leftHandle={item === continueItems[0] ? homeHandle : undefined} />
               ))}
             </ScrollView>
           </View>
@@ -129,6 +132,7 @@ export default function LibraryScreen({ lang, watchLater, history, lastEpisodes,
         onFocusChange={() => scrollToRail(1)}
         openCol={openCell && openCell.row === 1 ? openCell.col : null}
         onCardFocus={onCardFocus}
+        homeHandle={homeHandle}
       />
     </View>
   );
@@ -150,7 +154,9 @@ const ContinueCard = React.memo(function ContinueCard({
   onSelect,
   onFocus,
   last,
+  leftHandle,
 }: {
+  leftHandle?: number;
   item: ContinueItem;
   lang: Lang;
   onSelect: (movie: Movie) => void;
@@ -168,7 +174,7 @@ const ContinueCard = React.memo(function ContinueCard({
         ? ar ? `متبقي ${remainingMin} د` : `${remainingMin} min left`
         : null;
   return (
-    <Focusable onPress={() => onSelect(movie)} onFocusChange={(f) => f && onFocus()} trapRight={last} style={styles.continueCard} scaleTo={1} focusRadius={s(12)}>
+    <Focusable onPress={() => onSelect(movie)} onFocusChange={(f) => f && onFocus()} trapRight={last} nextFocusLeft={leftHandle} style={styles.continueCard} scaleTo={1} focusRadius={s(12)}>
       {(focused: boolean) => (
         <View>
           <View style={styles.continueFrame}>
@@ -223,7 +229,9 @@ function Rail({
   onFocusChange,
   openCol,
   onCardFocus,
+  homeHandle,
 }: {
+  homeHandle?: number;
   openCol: number | null;
   onCardFocus: (row: number, col: number, focused: boolean) => void;
   title: string;
@@ -262,6 +270,7 @@ function Rail({
               cardWidth={CARD_WIDTH_FILL}
               originX={spacing.contentStart - spacing.sidebarWidth}
               originY={s(16)}
+              firstCardLeft={homeHandle}
               lang={lang}
               onSelect={onSelect}
             />

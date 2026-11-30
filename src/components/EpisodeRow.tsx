@@ -119,10 +119,16 @@ const EpisodeCard = React.memo(function EpisodeCard({
               </View>
             )
           )}
+          {isPlayingNow && <View style={styles.nowPlayingLine} pointerEvents="none" />}
           <View style={styles.statusCorner} pointerEvents="none">
             {isPlayingNow ? (
               <View style={styles.nowPlayingPill}>
-                <Play size={s(10)} color="#000" fill="#000" />
+                {/* Three bars of different heights - the familiar "playing" mark. */}
+                <View style={styles.eqBars}>
+                  <View style={[styles.eqBar, { height: s(7) }]} />
+                  <View style={[styles.eqBar, { height: s(11) }]} />
+                  <View style={[styles.eqBar, { height: s(5) }]} />
+                </View>
                 <Text style={styles.nowPlayingText}>{lang === "ar" ? "يُعرض الآن" : "Now playing"}</Text>
               </View>
             ) : !ep.hasPlayableStream ? (
@@ -403,17 +409,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: s(8),
     paddingVertical: s(6),
   },
-  statusCorner: { position: "absolute", right: s(6), bottom: s(6) },
+  statusCorner: { position: "absolute", right: s(8), bottom: s(10) },
   durationBadge: { backgroundColor: "rgba(0,0,0,0.75)", borderRadius: 4, paddingHorizontal: s(6), paddingVertical: s(2) },
   durationText: { color: "#fff", fontSize: fs(12), fontFamily: font.bold },
   nowPlayingPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: s(5),
-    backgroundColor: "#fff",
-    borderRadius: s(10),
-    paddingHorizontal: s(8),
-    paddingVertical: s(2),
+    gap: s(7),
+    backgroundColor: "rgba(0,0,0,0.72)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.28)",
+    borderRadius: s(6),
+    paddingHorizontal: s(9),
+    paddingVertical: s(4),
   },
-  nowPlayingText: { color: "#000", fontSize: fs(11), fontFamily: font.bold },
+  eqBars: { flexDirection: "row", alignItems: "flex-end", gap: s(2), height: s(11) },
+  eqBar: { width: s(2.5), borderRadius: 1, backgroundColor: "#fff" },
+  nowPlayingText: { color: "#fff", fontSize: fs(11.5), fontFamily: font.semiBold, includeFontPadding: false },
+  // A thin white line along the bottom of the playing episode's picture.
+  nowPlayingLine: { position: "absolute", left: 0, right: 0, bottom: 0, height: s(3), backgroundColor: "#fff" },
 });

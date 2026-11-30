@@ -21,6 +21,8 @@ import { SIDEBAR_LOGO } from "../theme";
 // Rows are 10 keys wide (see VirtualKeyboard), the whole keyboard 36% of the screen. The search bar above is exactly as wide as the keyboard under
 // it, so the two read as one block.
 const KEYBOARD_COL_WIDTH = Math.round(Dimensions.get("window").width * 0.36);
+// The input panel's inner padding (the keyboard sits inside it).
+const PANEL_PAD = s(20);
 const SEARCH_BAR_WIDTH = KEYBOARD_COL_WIDTH;
 const GRID_END_PADDING = s(24);
 const GRID_GAP = s(32);
@@ -29,10 +31,10 @@ const CONTROL_H = s(48);
 // body's own `gap` now separates three children (keyboardCol, the divider line, resultsCol),
 // not two - it applies twice, plus the divider's own 1px width, so both have to come off here
 // too or the grid's column count would be computed one column too generous.
-const NUM_COLUMNS = Math.max(
-  2,
-  Math.floor((Dimensions.get("window").width - spacing.contentStart - KEYBOARD_COL_WIDTH - GRID_GAP * 2 - GRID_END_PADDING) / CARD_TOTAL_WIDTH)
-);
+// Results fill their column exactly: as many ~150-wide posters as fit, widened to use the leftover.
+const RESULTS_W = Dimensions.get("window").width - spacing.contentStart - KEYBOARD_COL_WIDTH - GRID_GAP - GRID_END_PADDING - s(4);
+const NUM_COLUMNS = Math.max(3, Math.floor(RESULTS_W / (s(150) + s(16))));
+const RESULT_CARD_W = Math.floor(RESULTS_W / NUM_COLUMNS) - s(16);
 const ROW_GAP = s(30);
 
 type TypeFilter = "all" | "movie" | "series";
@@ -235,6 +237,9 @@ export default function SearchScreen({ lang, onSelect: onSelectProp }: Props) {
           </View>
           <View style={[styles.queryLine, !!trimmed && styles.queryLineActive]} />
           <VirtualKeyboard onKey={typeChar} onSpace={typeSpace} onBackspace={deleteChar} />
+          <Text style={styles.panelHint}>
+            {ar ? "يمكنك أيضًا الكتابة بأزرار الأرقام في الريموت." : "You can also type with the remote's number keys."}
+          </Text>
         </View>
 
         <View style={styles.resultsCol}>
@@ -359,7 +364,7 @@ const Row = React.memo(function Row({
         openCol={openCol}
         onCardFocus={onCardFocus}
         onFocusIndex={() => onCardFocusChange(rowIndex, true)}
-        cardWidth={CARD_TOTAL_WIDTH - s(16)}
+        cardWidth={RESULT_CARD_W}
         openLeftFrom={Math.ceil(NUM_COLUMNS / 2)}
         lang={lang}
         onSelect={onSelect}
@@ -373,14 +378,25 @@ const TITLE_ROW_H = fs(19) * 1.8;
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg, paddingLeft: spacing.contentStart, paddingTop: ROOT_PADDING_TOP },
-  body: { flex: 1, flexDirection: "row", gap: GRID_GAP * 2 },
-  keyboardCol: { width: KEYBOARD_COL_WIDTH },
+  body: { flex: 1, flexDirection: "row", gap: GRID_GAP },
+  // One rounded panel, top to bottom: title, what's typed, keyboard.
+  keyboardCol: {
+    width: KEYBOARD_COL_WIDTH,
+    marginBottom: s(24),
+    paddingHorizontal: PANEL_PAD,
+    paddingBottom: PANEL_PAD,
+    borderRadius: s(24),
+    backgroundColor: "#0e0e11",
+    borderWidth: 1,
+    borderColor: "#1c1c21",
+  },
+  panelHint: { color: colors.textFaint, fontSize: fs(12), fontFamily: font.regular, marginTop: s(14), textAlign: "center" },
   resultsCol: { flex: 1, paddingRight: GRID_END_PADDING },
-  // Same title placement as every other page (centred on the sidebar logo).
+  // Same title height as every other page (centred on the sidebar logo), inside the panel.
   titleRow: {
     height: TITLE_ROW_H,
     marginTop: s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height / 2 - TITLE_ROW_H / 2 - ROOT_PADDING_TOP,
-    marginBottom: s(18),
+    marginBottom: s(14),
     flexDirection: "row",
     alignItems: "center",
     gap: s(10),
@@ -388,10 +404,10 @@ const styles = StyleSheet.create({
   titleBar: { width: s(4), height: s(18), borderRadius: 3, backgroundColor: "#fff" },
   title: { color: "#fff", fontSize: fs(19), fontFamily: font.semiBold, includeFontPadding: false },
   queryRow: { flexDirection: "row", alignItems: "center", gap: s(12), height: s(46), paddingHorizontal: s(4) },
-  queryText: { flexShrink: 1, color: "#fff", fontSize: fs(24), fontFamily: font.semiBold, includeFontPadding: false },
+  queryText: { flexShrink: 1, color: "#fff", fontSize: fs(22), fontFamily: font.semiBold, includeFontPadding: false },
   queryPlaceholder: { color: colors.textFaint, fontFamily: font.regular, fontSize: fs(20) },
   caret: { width: 2, height: s(26), backgroundColor: "#fff", marginLeft: -s(6) },
-  queryLine: { height: 2, borderRadius: 1, backgroundColor: "#2b2b31", marginTop: s(6), marginBottom: s(6) },
+  queryLine: { height: 2, borderRadius: 1, backgroundColor: "#2b2b31", marginTop: s(6), marginBottom: s(4) },
   queryLineActive: { backgroundColor: "#fff" },
   resultsHeader: {
     flexDirection: "row",

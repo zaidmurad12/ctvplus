@@ -30,7 +30,7 @@ const RECENT_CATEGORY_ID = "recent";
 // whatever slack sat between each row's own actual content (title + strip) and this number - the
 // tighter this is to that real content height, the less empty space shows between rows.
 // Poster rows: title + strip (poster + its title/meta underneath).
-const ROW_HEIGHT = s(330);
+const ROW_HEIGHT = s(362);
 // Taller than before (was 360, then 410) - per explicit request, now that the story text
 // underneath the logo is gone entirely: the extra room goes to the backdrop itself (this View
 // clips its own Image to exactly this height), showing more of the poster/backdrop instead of
@@ -74,7 +74,7 @@ const HERO_SWAP_DELAY_MS = 1000;
 // ROW_WINDOW_STEP more as focus comes within ROW_WINDOW_AHEAD of the last built one - about 40
 // cards on Home instead of all 100 at once (5 rows x 20). Proven behind the experimental switch
 // (v180): Home went from 343-711 to 612-763 frames per 20s on the TV.
-const ROW_WINDOW_START = 8;
+const ROW_WINDOW_START = 14;
 const ROW_WINDOW_STEP = 6;
 const ROW_WINDOW_AHEAD = 3;
 // Every card in a row is a live view (Focusable + gradient + text + image), so this is the single biggest
@@ -87,7 +87,7 @@ const INITIAL_ROWS = 3;
 // One card's footprint along a row: recentCard's width plus its two side margins.
 // Home rows show portrait posters; the focused one turns into a landscape panel in its place (the
 // portrait poster is covered), and the posters after it slide right to make room.
-const RAIL_POSTER_W = s(140);
+const RAIL_POSTER_W = s(160);
 const RAIL_POSTER_H = Math.round(RAIL_POSTER_W * 1.5);
 const RAIL_CARD_MARGIN = s(8); // MovieCard's own side margin
 const RAIL_STEP = RAIL_POSTER_W + 2 * RAIL_CARD_MARGIN;

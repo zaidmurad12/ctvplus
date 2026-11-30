@@ -92,7 +92,7 @@ const ROW_SETTLE_MS = 300;
 // already does as the viewer scrolls further).
 const INITIAL_ROWS = 24;
 // How much a pressed filter stepper's value + chevrons grow (see FilterStepperView).
-const ACTIVATED_SCALE = 1.35;
+const ACTIVATED_SCALE = 1.06;
 const ROWS_PER_BATCH = 24;
 
 // See VideoPlayer.tsx's own identical helper (word-for-word, not shared only because the two
@@ -996,25 +996,26 @@ function FilterStepperView({
     Animated.spring(grow, { toValue: isActivated ? ACTIVATED_SCALE : 1, useNativeDriver: true, speed: 20, bounciness: 6 }).start();
   }, [isActivated, grow]);
 
-  const tint = isActive ? "#fff" : colors.textMuted;
+  // A pill: label | value, with small up/down arrows - outlined white when it's the one the D-pad is
+  // on, filled white while choosing (up/down then change the value, OK keeps it).
+  const tint = isActivated ? "#000" : isActive ? "#fff" : colors.textMuted;
 
   return (
-    <View style={styles.stepperRow}>
-      <Text style={styles.stepperCategoryLabel}>{label}</Text>
-      {/* No background/border at all, in either state - per explicit request, focus reads purely
-          through the value/chevrons turning white (they're gray otherwise), not a filled pill. */}
-      <Animated.View style={[styles.stepperValueRow, { transform: [{ scale: grow }] }]}>
-        <Animated.View style={{ transform: [{ translateY: upBounce.interpolate({ inputRange: [0, 1], outputRange: [0, -s(4)] }) }] }}>
-          <ChevronUp size={s(12)} color={tint} strokeWidth={2.5} />
+    <Animated.View style={[styles.stepperPill, isActive && styles.stepperPillActive, isActivated && styles.stepperPillChoosing, { transform: [{ scale: grow }] }]}>
+      <Text style={[styles.stepperCategoryLabel, isActivated && styles.stepperLabelChoosing]}>{label}</Text>
+      <View style={[styles.stepperDivider, isActivated && styles.stepperDividerChoosing]} />
+      <Text numberOfLines={1} style={[styles.stepperValue, isActive && styles.stepperValueFocused, isActivated && styles.stepperValueChoosing]}>
+        {value}
+      </Text>
+      <View style={styles.stepperArrows}>
+        <Animated.View style={{ transform: [{ translateY: upBounce.interpolate({ inputRange: [0, 1], outputRange: [0, -s(3)] }) }] }}>
+          <ChevronUp size={s(11)} color={tint} strokeWidth={2.6} />
         </Animated.View>
-        <Text numberOfLines={1} style={[styles.stepperValue, isActive && styles.stepperValueFocused]}>
-          {value}
-        </Text>
-        <Animated.View style={{ transform: [{ translateY: downBounce.interpolate({ inputRange: [0, 1], outputRange: [0, s(4)] }) }] }}>
-          <ChevronDown size={s(12)} color={tint} strokeWidth={2.5} />
+        <Animated.View style={{ transform: [{ translateY: downBounce.interpolate({ inputRange: [0, 1], outputRange: [0, s(3)] }) }] }}>
+          <ChevronDown size={s(11)} color={tint} strokeWidth={2.6} />
         </Animated.View>
-      </Animated.View>
-    </View>
+      </View>
+    </Animated.View>
   );
 }
 
@@ -1039,7 +1040,7 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: "row", alignItems: "center", gap: s(10) },
   titleBar: { width: s(4), height: s(18), borderRadius: 3, backgroundColor: "#fff" },
   title: { color: "#fff", fontSize: fs(19), fontFamily: font.semiBold, includeFontPadding: false },
-  filters: { flexDirection: "row", gap: s(28) },
+  filters: { flexDirection: "row", gap: s(12) },
   // Label beside the control (was above it) and the control itself has no background/border of
   // its own by default (was a filled/outlined pill) - per explicit request. The whole row is one
   // Focusable now (see FilterBar's own comment), so the color/chevron-motion treatment below is
@@ -1047,7 +1048,26 @@ const styles = StyleSheet.create({
   // own real focus.
   stepperRow: { flexDirection: "row", alignItems: "center", gap: s(8) },
   // fs(13)/fs(14) at rest - the pressed stepper grows by ACTIVATED_SCALE (see FilterStepperView).
-  stepperCategoryLabel: { color: colors.textMuted, fontSize: fs(13), fontFamily: font.regular },
+  stepperPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: s(10),
+    height: s(44),
+    paddingLeft: s(18),
+    paddingRight: s(14),
+    borderRadius: s(22),
+    backgroundColor: "#141417",
+    borderWidth: 1.5,
+    borderColor: "#2b2b31",
+  },
+  stepperPillActive: { borderColor: "#fff" },
+  stepperPillChoosing: { backgroundColor: "#fff", borderColor: "#fff" },
+  stepperDivider: { width: 1, height: s(16), backgroundColor: "#34343a" },
+  stepperDividerChoosing: { backgroundColor: "rgba(0,0,0,0.2)" },
+  stepperArrows: { alignItems: "center", gap: -s(2) },
+  stepperLabelChoosing: { color: "rgba(0,0,0,0.6)" },
+  stepperValueChoosing: { color: "#000" },
+  stepperCategoryLabel: { color: colors.textMuted, fontSize: fs(12.5), fontFamily: font.regular, includeFontPadding: false },
   // No flexDirection (defaults to column) - chevron above, value, chevron below, matching the
   // video player's own season indicator shape.
   stepperValueRow: {
@@ -1059,7 +1079,7 @@ const styles = StyleSheet.create({
   },
   // Gray by default, white on focus - the only focus indicator now (see FilterBar's own comment
   // on why there's no background/border at all here anymore).
-  stepperValue: { color: colors.textMuted, fontSize: fs(14), fontFamily: font.semiBold, textAlign: "center" },
+  stepperValue: { color: colors.textSecondary, fontSize: fs(14), fontFamily: font.semiBold, textAlign: "center", includeFontPadding: false },
   stepperValueFocused: { color: "#fff" },
   emptyText: { color: colors.textFaint, fontSize: fs(14), fontFamily: font.semiBold, marginTop: s(40) },
   loadingFooter: { marginVertical: s(24) },

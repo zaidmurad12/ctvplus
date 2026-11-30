@@ -1,6 +1,7 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, Image, ScrollView, StyleSheet, ActivityIndicator, findNodeHandle } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
+import { Swords, Drama, Popcorn, FingerprintPattern, Zap, Skull, Eye, Rocket, WandSparkles, Compass, Palette, Users, Baby, Heart, Landmark, Shield, Clapperboard, Music, Sun } from "lucide-react-native";
 import type { Movie } from "../api";
 import { fetchMoviesPage, posterUrl } from "../api";
 import Focusable from "../components/Focusable";
@@ -11,6 +12,7 @@ import { colors, font, spacing, SIDEBAR_LOGO } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, languageName } from "../i18n";
 import { OnlyAvailableContext } from "../availability";
+import { useSidebarHomeHandle } from "../focusRefs";
 
 // "Categories": pick a genre (picture cards), then browse it as one open-ended row per language
 // (English first, then Arabic, ...), films or series, sorted by newest / most watched / top rated -
@@ -27,36 +29,36 @@ const SORT_TO_BACKEND: Record<SortKey, "releaseDate" | "popularity" | "rating"> 
 
 // The catalog keeps TMDB's English genre names, and TMDB names some TV genres differently - each
 // category says what to ask for per kind; null = that kind has no such genre.
-const GENRES: { key: string; ar: string; en: string; movie: string | null; tv: string | null }[] = [
-  { key: "action", ar: "أكشن", en: "Action", movie: "Action", tv: "Action & Adventure" },
-  { key: "drama", ar: "دراما", en: "Drama", movie: "Drama", tv: "Drama" },
-  { key: "comedy", ar: "كوميديا", en: "Comedy", movie: "Comedy", tv: "Comedy" },
-  { key: "crime", ar: "جريمة", en: "Crime", movie: "Crime", tv: "Crime" },
-  { key: "thriller", ar: "تشويق", en: "Thriller", movie: "Thriller", tv: null },
-  { key: "horror", ar: "رعب", en: "Horror", movie: "Horror", tv: null },
-  { key: "mystery", ar: "غموض", en: "Mystery", movie: "Mystery", tv: "Mystery" },
-  { key: "scifi", ar: "خيال علمي", en: "Sci-Fi", movie: "Science Fiction", tv: "Sci-Fi & Fantasy" },
-  { key: "fantasy", ar: "فانتازيا", en: "Fantasy", movie: "Fantasy", tv: "Sci-Fi & Fantasy" },
-  { key: "adventure", ar: "مغامرة", en: "Adventure", movie: "Adventure", tv: "Action & Adventure" },
-  { key: "animation", ar: "رسوم متحركة", en: "Animation", movie: "Animation", tv: "Animation" },
-  { key: "family", ar: "عائلي", en: "Family", movie: "Family", tv: "Family" },
-  { key: "kids", ar: "أطفال", en: "Kids", movie: null, tv: "Kids" },
-  { key: "romance", ar: "رومانسي", en: "Romance", movie: "Romance", tv: null },
-  { key: "history", ar: "تاريخي", en: "History", movie: "History", tv: null },
-  { key: "war", ar: "حرب", en: "War", movie: "War", tv: "War & Politics" },
-  { key: "documentary", ar: "وثائقي", en: "Documentary", movie: "Documentary", tv: "Documentary" },
-  { key: "music", ar: "موسيقى", en: "Music", movie: "Music", tv: null },
-  { key: "western", ar: "وسترن", en: "Western", movie: "Western", tv: "Western" },
+const GENRES: { key: string; ar: string; en: string; movie: string | null; tv: string | null; Icon: typeof Swords }[] = [
+  { key: "action", ar: "أكشن", en: "Action", movie: "Action", tv: "Action & Adventure", Icon: Swords },
+  { key: "drama", ar: "دراما", en: "Drama", movie: "Drama", tv: "Drama", Icon: Drama },
+  { key: "comedy", ar: "كوميديا", en: "Comedy", movie: "Comedy", tv: "Comedy", Icon: Popcorn },
+  { key: "crime", ar: "جريمة", en: "Crime", movie: "Crime", tv: "Crime", Icon: FingerprintPattern },
+  { key: "thriller", ar: "تشويق", en: "Thriller", movie: "Thriller", tv: null, Icon: Zap },
+  { key: "horror", ar: "رعب", en: "Horror", movie: "Horror", tv: null, Icon: Skull },
+  { key: "mystery", ar: "غموض", en: "Mystery", movie: "Mystery", tv: "Mystery", Icon: Eye },
+  { key: "scifi", ar: "خيال علمي", en: "Sci-Fi", movie: "Science Fiction", tv: "Sci-Fi & Fantasy", Icon: Rocket },
+  { key: "fantasy", ar: "فانتازيا", en: "Fantasy", movie: "Fantasy", tv: "Sci-Fi & Fantasy", Icon: WandSparkles },
+  { key: "adventure", ar: "مغامرة", en: "Adventure", movie: "Adventure", tv: "Action & Adventure", Icon: Compass },
+  { key: "animation", ar: "رسوم متحركة", en: "Animation", movie: "Animation", tv: "Animation", Icon: Palette },
+  { key: "family", ar: "عائلي", en: "Family", movie: "Family", tv: "Family", Icon: Users },
+  { key: "kids", ar: "أطفال", en: "Kids", movie: null, tv: "Kids", Icon: Baby },
+  { key: "romance", ar: "رومانسي", en: "Romance", movie: "Romance", tv: null, Icon: Heart },
+  { key: "history", ar: "تاريخي", en: "History", movie: "History", tv: null, Icon: Landmark },
+  { key: "war", ar: "حرب", en: "War", movie: "War", tv: "War & Politics", Icon: Shield },
+  { key: "documentary", ar: "وثائقي", en: "Documentary", movie: "Documentary", tv: "Documentary", Icon: Clapperboard },
+  { key: "music", ar: "موسيقى", en: "Music", movie: "Music", tv: null, Icon: Music },
+  { key: "western", ar: "وسترن", en: "Western", movie: "Western", tv: "Western", Icon: Sun },
 ];
 
 const LANGUAGES = ["en", "ar", "tr", "ko", "hi", "ja", "es", "fr", "zh", "ru", "it", "de", "fa"];
 
 const PAGE_SIZE = 20;
-const POSTER_W = s(132);
+const POSTER_W = s(150);
 const STEP = POSTER_W + 2 * s(8);
 const LOAD_AHEAD_ROWS = 2;
 const LOAD_MORE_WHEN_LEFT = 6;
-const GENRE_CARD_W = s(196);
+const GENRE_CARD_W = s(224);
 const GENRE_CARD_H = Math.round((GENRE_CARD_W * 9) / 16);
 const RAIL_PAD_LEFT = spacing.contentStart - spacing.sidebarWidth;
 const RAIL_PAD_TOP = s(14);
@@ -85,9 +87,12 @@ function useGenreArt(kind: Kind, availableOnly: boolean): Record<string, string 
           continue;
         }
         try {
-          const res = await fetchMoviesPage(kind, 1, 1, "popularity", undefined, genre, availableOnly);
-          const m = res.items[0];
-          const uri = m ? posterUrl(m.backdrop || m.poster, "w342") || null : null;
+          // A few of its most watched titles, taking the first picture no other category already
+          // shows (one blockbuster often tops several genres at once).
+          const res = await fetchMoviesPage(kind, 1, 8, "popularity", undefined, genre, availableOnly);
+          const used = new Set(Array.from(genreArtCache.entries()).filter(([k]) => k.startsWith(`${kind}|`)).map(([, v]) => v));
+          const pick = res.items.find((m) => m.backdrop && !used.has(posterUrl(m.backdrop, "w780"))) ?? res.items.find((m) => m.backdrop) ?? res.items[0];
+          const uri = pick ? posterUrl(pick.backdrop || pick.poster, "w780") || null : null;
           genreArtCache.set(key, uri);
           if (!cancelled) setArt((prev) => ({ ...prev, [g.key]: uri }));
         } catch {
@@ -133,6 +138,8 @@ export default function GenresScreen({ lang, onSelect }: { lang: Lang; onSelect:
     rowOffsets.current[row] = y;
   }, []);
   const { openCell, onCardFocus } = useOpenCell();
+  // LEFT from the first card of any row goes straight to the sidebar (never into another row).
+  const homeHandle = useSidebarHomeHandle() ?? undefined;
 
   // The steppers (same control as the Movies/Series pages) and the genre cards under them.
   const filterBarRef = useRef<View | null>(null);
@@ -200,6 +207,7 @@ export default function GenresScreen({ lang, onSelect }: { lang: Lang; onSelect:
                 onFocusChange={(f) => f && genreScrollRef.current?.scrollTo({ x: Math.max(0, i * (GENRE_CARD_W + s(14)) - s(4)), animated: true })}
                 hasTVPreferredFocus={i === 0}
                 nextFocusUp={filterBarHandle}
+                nextFocusLeft={i === 0 ? homeHandle : undefined}
                 trapRight={i === GENRES.length - 1}
                 scaleTo={1}
                 focusRadius={s(12)}
@@ -210,13 +218,17 @@ export default function GenresScreen({ lang, onSelect }: { lang: Lang; onSelect:
                     <View style={[styles.genreClipBox, selected && styles.genreSelected]}>
                       {!!uri && <Image source={{ uri }} style={styles.genreImage} fadeDuration={0} />}
                       <LinearGradient
-                        colors={["rgba(0,0,0,0.15)", "rgba(0,0,0,0.45)", "rgba(0,0,0,0.88)"]}
-                        locations={[0, 0.5, 1]}
+                        colors={["rgba(0,0,0,0.05)", "rgba(0,0,0,0.35)", "rgba(0,0,0,0.9)"]}
+                        locations={[0, 0.45, 1]}
                         style={StyleSheet.absoluteFill}
                         pointerEvents="none"
                       />
-                      <Text numberOfLines={1} style={styles.genreName}>{ar ? g.ar : g.en}</Text>
-                      {selected && <View style={styles.genreSelectedBar} />}
+                      <View style={styles.genreLabelRow}>
+                        <View style={[styles.genreIcon, selected && styles.genreIconSelected]}>
+                          <g.Icon size={s(15)} color={selected ? "#000" : "#fff"} strokeWidth={2.2} />
+                        </View>
+                        <Text numberOfLines={1} style={styles.genreName}>{ar ? g.ar : g.en}</Text>
+                      </View>
                     </View>
                   </View>
                 )}
@@ -248,6 +260,7 @@ export default function GenresScreen({ lang, onSelect }: { lang: Lang; onSelect:
               canLoad={row <= loadUpTo}
               openCol={openCell && openCell.row === row ? openCell.col : null}
               onCardFocus={onCardFocus}
+              homeHandle={homeHandle}
               lang={lang}
               onSelect={onSelect}
               onFocusRow={onRowFocus}
@@ -270,11 +283,13 @@ const LanguageRow = React.memo(function LanguageRow({
   canLoad,
   openCol,
   onCardFocus,
+  homeHandle,
   lang,
   onSelect,
   onFocusRow,
   onLayoutRow,
 }: {
+  homeHandle?: number;
   row: number;
   language: string;
   kind: Kind;
@@ -366,6 +381,7 @@ const LanguageRow = React.memo(function LanguageRow({
               cardWidth={POSTER_W}
               originX={RAIL_PAD_LEFT}
               originY={RAIL_PAD_TOP}
+              firstCardLeft={homeHandle}
               lang={lang}
               onSelect={onSelect}
             />
@@ -411,10 +427,21 @@ const styles = StyleSheet.create({
     borderColor: "transparent",
     justifyContent: "flex-end",
   },
-  genreSelected: { borderColor: "#fff" },
+  genreSelected: { borderColor: "#fff", borderWidth: 2.5 },
   genreImage: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
-  genreName: { color: "#fff", fontSize: fs(16), fontFamily: font.bold, paddingHorizontal: s(12), paddingBottom: s(10) },
-  genreSelectedBar: { position: "absolute", top: s(8), right: s(8), width: s(8), height: s(8), borderRadius: s(4), backgroundColor: "#fff" },
+  genreLabelRow: { flexDirection: "row", alignItems: "center", gap: s(10), paddingHorizontal: s(12), paddingBottom: s(11) },
+  genreIcon: {
+    width: s(30),
+    height: s(30),
+    borderRadius: s(15),
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.45)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.35)",
+  },
+  genreIconSelected: { backgroundColor: "#fff", borderColor: "#fff" },
+  genreName: { flexShrink: 1, color: "#fff", fontSize: fs(16.5), fontFamily: font.bold },
   notice: { marginTop: s(60), marginLeft: spacing.contentStart },
   noticeText: { color: colors.textMuted, fontSize: fs(14), fontFamily: font.regular },
   rows: { flex: 1 },
