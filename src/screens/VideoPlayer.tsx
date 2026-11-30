@@ -92,6 +92,8 @@ const AGE_RATING_DISPLAY_MS = 6000;
 // See onError's own comment - how many times a link that already proved it works gets retried
 // (with a short pause between attempts) before this actually falls through to the next server /
 // the unavailable screen, and how long each pause is.
+// Stable empty list, so EpisodeRow's memo isn't broken by a fresh [] every render.
+const NO_SEASONS: Season[] = [];
 type PlayerControl = "playPause" | "subtitles" | "quality" | "family" | "nextEpisode" | "skipIntro";
 
 // The next playable episode: the next in its season, else the first playable one of a later season.
@@ -2350,6 +2352,7 @@ export default function VideoPlayerScreen({
       {episodeRowSeasonNumber !== null && episodeRowSeason && (
         <EpisodeRow
           season={episodeRowSeason}
+          seasons={movie.seasons ?? NO_SEASONS}
           backdrop={movie.backdrop}
           poster={movie.poster}
           activeIndex={episodeRowIndex}

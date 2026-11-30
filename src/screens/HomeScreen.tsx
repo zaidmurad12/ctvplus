@@ -82,6 +82,8 @@ const ROW_WINDOW_AHEAD = 3;
 // number to decide whether a row's own "View more" card should appear at all.
 const ROW_MAX_ITEMS = HOME_ROW_MAX_ITEMS;
 const INITIAL_ROWS = 3;
+// One card's footprint along a row: recentCard's width plus its two side margins.
+const RAIL_STEP = s(360) + 2 * s(6);
 
 interface Props {
   heroMovies: Movie[];
@@ -640,6 +642,11 @@ const CategoryRow = React.memo(function CategoryRow({
   const handleCardFocusChange = useCallback(
     (index: number, focused: boolean) => {
       if (!focused) return;
+      // One smooth, animated scroll that keeps the focused card at the row's start - in place of
+      // Android's own instant jump to the focused child (scrollsChildToFocus is off below), the
+      // same fix the vertical list already has; the jump-then-settle was what made moving along a
+      // row feel choppy.
+      hScrollRef.current?.scrollTo({ x: Math.max(0, index * RAIL_STEP), animated: true });
       onRowFocusChange(rowIndex, items[index]);
       if (index >= builtCardsRef.current - ROW_WINDOW_AHEAD) {
         setBuiltCards((n) => Math.min(items.length, n + ROW_WINDOW_STEP));
@@ -667,6 +674,7 @@ const CategoryRow = React.memo(function CategoryRow({
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.recentStripContent}
+          scrollsChildToFocus={false}
           style={detached && stripHeight.current > 0 ? styles.detachedStrip : undefined}
         >
           {items.slice(0, builtCards).map((movie, i) => (
@@ -707,6 +715,7 @@ const CategoryRow = React.memo(function CategoryRow({
             <Focusable
               ref={clamp.setRef(items.length)}
               onPress={handleOpenMore}
+              onFocusChange={(f) => f && hScrollRef.current?.scrollTo({ x: items.length * RAIL_STEP, animated: true })}
               nextFocusRight={clamp.clampRight()}
               style={styles.recentCard}
               scaleTo={1}

@@ -4,7 +4,7 @@ import LinearGradient from "react-native-linear-gradient";
 import { Check, Play } from "lucide-react-native";
 import type { Episode, Season } from "../api";
 import EpisodeArtwork from "./EpisodeArtwork";
-import SeasonButtonFace from "./SeasonButtonFace";
+import PlayerSeasonPicker from "./PlayerSeasonPicker";
 import FocusRing from "./FocusRing";
 import { colors, font } from "../theme";
 import { s, fs } from "../scale";
@@ -14,6 +14,8 @@ export type EpisodeRowZone = "cards" | "seasonButton" | "seasonPicking";
 
 interface Props {
   season: Season;
+  // Every season of the show, for the season button's open list.
+  seasons: Season[];
   backdrop?: string;
   poster?: string;
   // Which card is highlighted - driven entirely by the parent's own JS state (VideoPlayer's
@@ -147,6 +149,7 @@ const EpisodeCard = React.memo(function EpisodeCard({
 // player's own periodic re-renders.
 function EpisodeRow({
   season,
+  seasons,
   backdrop,
   poster,
   activeIndex,
@@ -224,11 +227,12 @@ function EpisodeRow({
       onLayout={(e) => onHeightChange?.(e.nativeEvent.layout.height)}
     >
       <View style={styles.seasonPicker} pointerEvents="none">
-        <SeasonButtonFace
+        <PlayerSeasonPicker
           season={season}
+          seasons={seasons}
           lang={lang}
           focused={focusZone !== "cards" && (hasPreviousSeason || hasNextSeason)}
-          active={focusZone === "seasonPicking"}
+          open={focusZone === "seasonPicking"}
         />
       </View>
       <Animated.View style={{ transform: [{ translateY: slideAnim }], opacity: fadeAnim }}>

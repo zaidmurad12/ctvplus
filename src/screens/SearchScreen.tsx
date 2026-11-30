@@ -182,7 +182,7 @@ export default function SearchScreen({ lang, onSelect }: Props) {
       </View>
         <View style={styles.filterRow}>
           {(["all", "movie", "series"] as TypeFilter[]).map((k) => (
-            <Focusable key={k} onPress={() => setTypeFilter(k)} scaleTo={1.04} focusRadius={s(12)}>
+            <Focusable key={k} onPress={() => setTypeFilter(k)} scaleTo={1.04} focusRadius={CONTROL_H / 2}>
               {(focused: boolean) => (
                 // No focusShadowTight - filterPillFocused already turns this solid white, and
                 // a white glow behind an already-white fill is redundant at best (rendered as
@@ -287,8 +287,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: s(12),
     height: CONTROL_H,
-    borderRadius: s(12),
-    paddingHorizontal: s(16),
+    borderRadius: CONTROL_H / 2,
+    paddingHorizontal: s(20),
     width: SEARCH_BAR_WIDTH,
     backgroundColor: "#141417",
     borderWidth: 1,
@@ -307,8 +307,8 @@ const styles = StyleSheet.create({
   filterPill: {
     height: CONTROL_H,
     minWidth: s(108),
-    paddingHorizontal: s(20),
-    borderRadius: s(12),
+    paddingHorizontal: s(24),
+    borderRadius: CONTROL_H / 2,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#141417",

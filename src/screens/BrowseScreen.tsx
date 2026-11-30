@@ -1,6 +1,7 @@
 import React, { useContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
+  Easing,
   View,
   Text,
   ScrollView,
@@ -15,7 +16,7 @@ import {
 import { ChevronUp, ChevronDown } from "lucide-react-native";
 import type { Movie } from "../api";
 import { fetchMoviesPage, savedMoviesPage } from "../api";
-import MovieCard from "../components/MovieCard";
+import MovieCard, { ExpandedPanel } from "../components/MovieCard";
 import { GRID_START, NUM_COLUMNS, CARD_WIDTH_FILL } from "../gridLayout";
 import Focusable from "../components/Focusable";
 import { colors, font, SIDEBAR_LOGO } from "../theme";
@@ -683,28 +684,96 @@ const Row = React.memo(function Row({
   // in BrowseScreen for why that was confirmed unreliable specifically for this transition).
   nextFocusUp?: number;
 }) {
+  // The open card (see ExpandedPanel): once focus rests on a card, its wide landscape panel opens and
+  // the row's other cards slide aside to make room - towards the right for a card in the left half,
+  // towards the left for one in the right half. Only transforms move (native-driven), never layout,
+  // and nothing is re-ordered, so focus is never disturbed.
+  const [openCol, setOpenCol] = useState<number | null>(null);
+  const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shifts = useRef<Animated.Value[]>([]);
+  if (shifts.current.length !== items.length) shifts.current = items.map((_, i) => shifts.current[i] ?? new Animated.Value(0));
+  const panelOpacity = useRef(new Animated.Value(0)).current;
+  useEffect(() => () => {
+    if (openTimer.current) clearTimeout(openTimer.current);
+  }, []);
+  const extra = PANEL_W - CARD_WIDTH_FILL;
+  const animateTo = useCallback(
+    (col: number | null) => {
+      const toLeft = col != null && col >= Math.ceil(NUM_COLUMNS / 2);
+      Animated.parallel([
+        ...shifts.current.map((v, i) =>
+          Animated.timing(v, {
+            toValue: col == null ? 0 : toLeft ? (i < col ? -extra : 0) : i > col ? extra : 0,
+            duration: 280,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          })
+        ),
+        Animated.timing(panelOpacity, { toValue: col == null ? 0 : 1, duration: col == null ? 120 : 260, useNativeDriver: true }),
+      ]).start();
+    },
+    [extra, panelOpacity]
+  );
+  const handleFocus = useCallback(
+    (colIndex: number, focused: boolean) => {
+      onCardFocusChange(rowIndex, colIndex, focused);
+      if (openTimer.current) clearTimeout(openTimer.current);
+      if (focused) {
+        const movie = items[colIndex];
+        if (!movie || !(movie.backdrop || movie.poster)) return;
+        openTimer.current = setTimeout(() => {
+          setOpenCol(colIndex);
+          animateTo(colIndex);
+        }, EXPAND_DELAY_MS);
+      } else {
+        setOpenCol((current) => {
+          if (current === colIndex) animateTo(null);
+          return current === colIndex ? null : current;
+        });
+      }
+    },
+    [onCardFocusChange, rowIndex, items, animateTo]
+  );
+  const openMovie = openCol != null ? items[openCol] : undefined;
+  const openLeft =
+    openCol == null
+      ? 0
+      : openCol >= Math.ceil(NUM_COLUMNS / 2)
+        ? openCol * CELL_W + CARD_MARGIN + CARD_WIDTH_FILL - PANEL_W
+        : openCol * CELL_W + CARD_MARGIN;
   return (
     <View style={styles.row} onLayout={(e) => onRowLayout(rowIndex, e)}>
       {items.map((movie, colIndex) => (
-        <MovieCard
-          key={movie.id}
-          ref={rowIndex === 0 && colIndex === 0 ? firstCellRef : undefined}
-          movie={movie}
-          lang={lang}
-          onSelect={onSelect}
-          onFocusChange={(f) => onCardFocusChange(rowIndex, colIndex, f)}
-          nextFocusLeft={colIndex === 0 ? homeHandle ?? undefined : undefined}
-          nextFocusUp={nextFocusUp}
-          hasTVPreferredFocus={rowIndex === 0 && colIndex === 0}
-          showImage={revealImages}
-          width={CARD_WIDTH_FILL}
-          // Cards on the right half of the row open their wide panel towards the left.
-          expand={colIndex >= Math.ceil(NUM_COLUMNS / 2) ? "left" : "right"}
-        />
+        <Animated.View key={movie.id} style={{ transform: [{ translateX: shifts.current[colIndex] }] }}>
+          <MovieCard
+            ref={rowIndex === 0 && colIndex === 0 ? firstCellRef : undefined}
+            movie={movie}
+            lang={lang}
+            onSelect={onSelect}
+            onFocusChange={(f) => handleFocus(colIndex, f)}
+            nextFocusLeft={colIndex === 0 ? homeHandle ?? undefined : undefined}
+            nextFocusUp={nextFocusUp}
+            hasTVPreferredFocus={rowIndex === 0 && colIndex === 0}
+            showImage={revealImages}
+            width={CARD_WIDTH_FILL}
+          />
+        </Animated.View>
       ))}
+      {/* Last child of the row, so it draws over the cards without any zIndex. */}
+      {!!openMovie && (
+        <ExpandedPanel movie={openMovie} lang={lang} width={PANEL_W} height={POSTER_H} left={openLeft} opacity={panelOpacity} />
+      )}
     </View>
   );
 });
+
+// Focus has to rest this long before a card opens - moving quickly across the grid never loads the
+// big pictures of the cards passed on the way.
+const EXPAND_DELAY_MS = 380;
+const CARD_MARGIN = s(8);
+const CELL_W = CARD_WIDTH_FILL + 2 * CARD_MARGIN;
+const POSTER_H = Math.round(CARD_WIDTH_FILL * 1.5);
+const PANEL_W = Math.round((POSTER_H * 16) / 9);
 
 // Replaces the old per-stepper open/close dropdown, then a later per-stepper cycling design,
 // entirely - this is now ONE single native Focusable spanning the whole filter row, with which

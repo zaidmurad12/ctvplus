@@ -991,7 +991,7 @@ const styles = StyleSheet.create({
   // to a couple of characters plus an ellipsis - reported as "dots right after the icon". Widened
   // enough for the longer label ("Subtitle Settings"/"إعدادات الترجمة") to render on one full line
   // with room to spare, in either language.
-  nav: { width: s(320), paddingLeft: spacing.contentStart, paddingRight: s(16), gap: s(8) },
+  nav: { width: s(370), paddingLeft: spacing.contentStart + s(10), paddingRight: s(20), gap: s(8) },
   // Centered on the sidebar logo's vertical center (it used to sit above the logo, right under
   // root's paddingTop): the row's middle lands on logo top + half the logo's height.
   pageTitleRow: {

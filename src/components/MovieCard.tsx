@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useMemo } from "react";
 import { View, Text, Image, StyleSheet, Animated } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
 import LogoImage from "./LogoImage";
@@ -37,53 +37,19 @@ interface Props {
   // instead of leaving the leftover width empty at the end. These bigger cards also get bigger
   // title/meta text, so the text doesn't look undersized next to the poster.
   width?: number;
-  // Movies/Series pages: once focus rests on the card, a wide panel (the title's landscape picture
-  // with its details over it) opens over the card. "left" opens it towards the left - the last
-  // columns, so it stays on screen.
-  expand?: "right" | "left";
 }
 
-// Focus has to rest this long before the panel opens - moving quickly across the grid never loads
-// the big pictures of the cards passed on the way.
-const EXPAND_DELAY_MS = 380;
-
 const MovieCard = React.forwardRef<View, Props>(function MovieCard(
-  { movie, lang = "ar", onSelect, onFocusChange, nextFocusLeft, nextFocusRight, nextFocusUp, showImage = true, hasTVPreferredFocus, width, expand },
+  { movie, lang = "ar", onSelect, onFocusChange, nextFocusLeft, nextFocusRight, nextFocusUp, showImage = true, hasTVPreferredFocus, width },
   ref
 ) {
   const cardStyle = useMemo(() => (width ? [styles.card, { width }] : styles.card), [width]);
   const big = !!width;
-  const canExpand = !!expand && !!width && !!(movie.backdrop || movie.poster);
-  const [expanded, setExpanded] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const fade = useRef(new Animated.Value(0)).current;
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
-  const handleFocusChange = (focused: boolean) => {
-    onFocusChange?.(focused);
-    if (!canExpand) return;
-    if (timer.current) clearTimeout(timer.current);
-    if (focused) {
-      timer.current = setTimeout(() => {
-        fade.setValue(0);
-        setExpanded(true);
-        Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }).start();
-      }, EXPAND_DELAY_MS);
-    } else {
-      setExpanded(false);
-    }
-  };
-  // The open panel has to draw over the neighbouring cards of its row (zIndex works between siblings).
-  const wrapStyle = expanded ? styles.wrapRaised : undefined;
-  const posterH = width ? width * 1.5 : 0;
-  const panelW = Math.round((posterH * 16) / 9);
-  const story = expanded ? pickText(movie.storyAr, movie.storyEn, lang) : "";
-  const card = (
+  return (
     <Focusable
       ref={ref}
       onPress={() => onSelect(movie)}
-      onFocusChange={handleFocusChange}
+      onFocusChange={onFocusChange}
       nextFocusLeft={nextFocusLeft}
       nextFocusRight={nextFocusRight}
       nextFocusUp={nextFocusUp}
@@ -104,7 +70,7 @@ const MovieCard = React.forwardRef<View, Props>(function MovieCard(
               transform's rounding happened to shortchange). The image's own rounded clip is
               now a separate inner view that only masks the image, never the border. */}
           <View style={styles.posterFrame}>
-            <FocusRing visible={focused && !expanded} radius={s(8)} />
+            <FocusRing visible={focused} radius={s(8)} />
             <View style={styles.posterClip}>
               {showImage && (
                 <Image source={{ uri: posterUrl(movie.poster || movie.backdrop, "w342") }} style={styles.poster} fadeDuration={0} />
@@ -131,83 +97,10 @@ const MovieCard = React.forwardRef<View, Props>(function MovieCard(
       )}
     </Focusable>
   );
-  if (!canExpand) return card;
-  return (
-    <View style={wrapStyle}>
-      {card}
-      {expanded && (
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.panel,
-            { width: panelW, height: posterH, opacity: fade },
-            expand === "left" ? { right: s(8) } : { left: s(8) },
-          ]}
-        >
-          <FocusRing visible radius={s(10)} />
-          <View style={styles.panelClip}>
-            <Image
-              source={{ uri: posterUrl(movie.backdrop || movie.poster, "w780") }}
-              style={styles.panelImage}
-              resizeMode="cover"
-              fadeDuration={0}
-            />
-            <LinearGradient
-              colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.35)", "rgba(0,0,0,0.92)"]}
-              locations={[0, 0.45, 1]}
-              style={StyleSheet.absoluteFill}
-            />
-            <View style={styles.panelInfo}>
-              {movie.logoUrl || movie.titleLogo ? (
-                <LogoImage uri={posterUrl(movie.logoUrl || movie.titleLogo, "w342")} height={s(46)} maxWidth={panelW * 0.55} />
-              ) : (
-                <Text numberOfLines={1} style={styles.panelTitle}>{pickText(movie.titleAr, movie.titleEn, lang)}</Text>
-              )}
-              <View style={styles.panelMeta}>
-                {!!movie.rating && (
-                  <>
-                    <View style={styles.imdbBadge}>
-                      <Text style={[styles.imdbBadgeText, styles.imdbBadgeTextBig]}>IMDb</Text>
-                    </View>
-                    <Text style={styles.panelRating}>{movie.rating}</Text>
-                  </>
-                )}
-                {!!movie.ageRating && (
-                  <View style={styles.panelAge}>
-                    <Text style={styles.panelAgeText}>{movie.ageRating}</Text>
-                  </View>
-                )}
-                {/* One Text per fact with a dot between - joined into one string, Arabic and Latin
-                    facts reorder each other (bidi) into an unreadable line. */}
-                {[
-                  movie.type === "series" ? t("series", lang) : t("movies", lang),
-                  movie.year,
-                  movie.duration,
-                  ...(movie.genres ?? []).slice(0, 2).map((g) => genreName(g, lang)),
-                ]
-                  .filter(Boolean)
-                  .map((fact, i) => (
-                    <React.Fragment key={i}>
-                      {i > 0 && <View style={styles.panelDot} />}
-                      <Text numberOfLines={1} style={styles.panelFacts}>{String(fact)}</Text>
-                    </React.Fragment>
-                  ))}
-              </View>
-              {!!story && (
-                <Text numberOfLines={2} style={styles.panelStory}>
-                  {story}
-                </Text>
-              )}
-            </View>
-          </View>
-        </Animated.View>
-      )}
-    </View>
-  );
 });
 
+
 const styles = StyleSheet.create({
-  wrapRaised: { zIndex: 20, elevation: 20 },
   // Pinned to the poster's top edge, as tall as the poster, so it never reaches the row below.
   panel: { position: "absolute", top: 0, borderRadius: s(10), backgroundColor: colors.cardBg },
   panelClip: { flex: 1, borderRadius: s(10), overflow: "hidden" },
@@ -278,6 +171,92 @@ const styles = StyleSheet.create({
   rating: { color: "#fff", fontSize: fs(11), fontFamily: font.black },
   dot: { color: colors.border, fontSize: fs(11) },
   year: { color: colors.textMuted, fontSize: fs(11), fontFamily: font.bold },
+});
+
+
+// The Movies/Series grid's open card: the title's landscape picture with its details over it, drawn
+// by the row on top of its cards (see BrowseScreen's Row - it is the row's last child, so it sits
+// above the cards without any zIndex: changing zIndex re-orders native views, which threw focus
+// off the card).
+export const ExpandedPanel = React.memo(function ExpandedPanel({
+  movie,
+  lang,
+  width,
+  height,
+  left,
+  opacity,
+}: {
+  movie: Movie;
+  lang: Lang;
+  width: number;
+  height: number;
+  left: number;
+  opacity: Animated.Value;
+}) {
+  const story = pickText(movie.storyAr, movie.storyEn, lang);
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[styles.panel, { width, height, left, opacity }]}
+    >
+      <FocusRing visible radius={s(10)} />
+      <View style={styles.panelClip}>
+        <Image
+          source={{ uri: posterUrl(movie.backdrop || movie.poster, "w780") }}
+          style={styles.panelImage}
+          resizeMode="cover"
+          fadeDuration={0}
+        />
+        <LinearGradient
+          colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.35)", "rgba(0,0,0,0.92)"]}
+          locations={[0, 0.45, 1]}
+          style={StyleSheet.absoluteFill}
+        />
+        <View style={styles.panelInfo}>
+          {movie.logoUrl || movie.titleLogo ? (
+            <LogoImage uri={posterUrl(movie.logoUrl || movie.titleLogo, "w342")} height={s(46)} maxWidth={width * 0.55} />
+          ) : (
+            <Text numberOfLines={1} style={styles.panelTitle}>{pickText(movie.titleAr, movie.titleEn, lang)}</Text>
+          )}
+          <View style={styles.panelMeta}>
+            {!!movie.rating && (
+              <>
+                <View style={styles.imdbBadge}>
+                  <Text style={[styles.imdbBadgeText, styles.imdbBadgeTextBig]}>IMDb</Text>
+                </View>
+                <Text style={styles.panelRating}>{movie.rating}</Text>
+              </>
+            )}
+            {!!movie.ageRating && (
+              <View style={styles.panelAge}>
+                <Text style={styles.panelAgeText}>{movie.ageRating}</Text>
+              </View>
+            )}
+            {/* One Text per fact with a dot between - joined into one string, Arabic and Latin
+                facts reorder each other (bidi) into an unreadable line. */}
+            {[
+              movie.type === "series" ? t("series", lang) : t("movies", lang),
+              movie.year,
+              movie.duration,
+              ...(movie.genres ?? []).slice(0, 2).map((g) => genreName(g, lang)),
+            ]
+              .filter(Boolean)
+              .map((fact, i) => (
+                <React.Fragment key={i}>
+                  {i > 0 && <View style={styles.panelDot} />}
+                  <Text numberOfLines={1} style={styles.panelFacts}>{String(fact)}</Text>
+                </React.Fragment>
+              ))}
+          </View>
+          {!!story && (
+            <Text numberOfLines={2} style={styles.panelStory}>
+              {story}
+            </Text>
+          )}
+        </View>
+      </View>
+    </Animated.View>
+  );
 });
 
 export default React.memo(MovieCard);
