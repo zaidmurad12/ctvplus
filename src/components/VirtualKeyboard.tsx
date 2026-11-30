@@ -15,8 +15,6 @@ import { s, fs } from "../scale";
 // leads the first row (it is the most common letter and is what "ال" needs); "لا" has no key of its own
 // since it is just ل then ا.
 const COLUMNS = 9;
-// Dark gray rule between cells and around the whole keyboard.
-const GRID_COLOR = "#2a2a2a";
 const AR_LOGICAL_ROWS: string[][] = [
   ["ا", "أ", "ب", "ت", "ث", "ج", "ح", "خ", "د"],
   ["ذ", "ر", "ز", "س", "ش", "ص", "ض", "ط", "ظ"],
@@ -52,8 +50,12 @@ interface Props {
 // control row (symbols / language / space / delete) at the bottom. Only the keyboard's OUTER corners
 // are rounded (the top corners of the digit grid at 1 and 0, the bottom corners of the control grid);
 // the letter grid stays square.
-const BLOCK_GAP = s(12);
+const BLOCK_GAP = s(10);
 const OUTER_RADIUS = s(12);
+// Each key is its own rounded tile inside a cell the same size the grid cells used to be - the
+// small gutter comes out of the cell, so the keyboard keeps exactly its old footprint.
+const KEY_GUTTER = s(2.5);
+const KEY_RADIUS = s(8);
 
 // The system's own on-screen keyboard is what a focused TextInput would normally bring up -
 // built as a real in-app D-pad-navigable keyboard instead so both Arabic and English are
@@ -84,7 +86,7 @@ function VirtualKeyboard({ onKey, onBackspace, onSpace }: Props) {
   return (
     <View style={styles.panel}>
       <View style={[styles.block, styles.blockTop]}>
-        <Row keys={NUMBER_ROW} onKey={typeKey} lastRow />
+        <Row keys={NUMBER_ROW} onKey={typeKey} lastRow tone="digit" />
       </View>
 
       <View style={styles.block}>
@@ -106,6 +108,7 @@ function VirtualKeyboard({ onKey, onBackspace, onSpace }: Props) {
             label={showSymbols ? (kbLang === "ar" ? "أب" : "ABC") : "#+="}
             flexGrow={1.5}
             tall
+            tone="control"
             lastRow
             large
             onPress={() => setShowSymbols((v) => !v)}
@@ -116,12 +119,13 @@ function VirtualKeyboard({ onKey, onBackspace, onSpace }: Props) {
               icon={Globe}
               flexGrow={1.2}
               tall
+              tone="control"
               lastRow
               onPress={() => setKbLang((l) => (l === "ar" ? "en" : "ar"))}
             />
           )}
-          <Key label={kbLang === "ar" ? "مسافة" : "space"} flexGrow={showSymbols ? 7.5 : 6.3} tall lastRow large onPress={onSpace} />
-          <Key label="" icon={Delete} flexGrow={1.5} tall lastRow lastCol onPress={onBackspace} />
+          <Key label={kbLang === "ar" ? "مسافة" : "space"} flexGrow={showSymbols ? 7.5 : 6.3} tall lastRow large tone="control" onPress={onSpace} />
+          <Key label="" icon={Delete} flexGrow={1.5} tall lastRow lastCol tone="control" onPress={onBackspace} />
         </View>
       </View>
     </View>
@@ -134,12 +138,14 @@ function Row({
   preferredKey,
   rtl,
   lastRow,
+  tone,
 }: {
   keys: string[];
   onKey: (ch: string) => void;
   preferredKey?: string;
   rtl?: boolean;
   lastRow?: boolean;
+  tone?: "letter" | "digit" | "control";
 }) {
   // Empty cells keep a short row's keys the same width as a full row's; an Arabic row starts at the
   // right edge, so its filler goes on the left.
@@ -161,6 +167,7 @@ function Row({
           lastCol={!rtl ? padCount === 0 && i === keys.length - 1 : i === keys.length - 1}
           onPress={() => onKey(ch)}
           hasTVPreferredFocus={ch === preferredKey}
+          tone={tone}
         />
       ))}
       {!rtl && pads}
@@ -174,10 +181,9 @@ function Key({
   flexGrow,
   icon: Icon,
   hasTVPreferredFocus,
-  lastRow,
-  lastCol,
   tall,
   large,
+  tone = "letter",
 }: {
   label: string;
   onPress: () => void;
@@ -188,6 +194,8 @@ function Key({
   lastCol?: boolean;
   tall?: boolean;
   large?: boolean;
+  // Digits, letters and the control keys each get their own shade, so the three groups read apart.
+  tone?: "letter" | "digit" | "control";
 }) {
   // Focusable's own `style` prop only ever reaches its *inner* Animated.View, not the
   // Pressable wrapping it (the same issue the video player's seek-bar touch targets ran into)
@@ -195,8 +203,8 @@ function Key({
   // since the Pressable itself shrink-wraps to content and never adopts that flexGrow. A plain
   // flex-grow View here does the row-sharing; Focusable inside it just fills that space.
   return (
-    <View style={{ flexGrow, flexBasis: 0 }}>
-      <Focusable onPress={onPress} scaleTo={1} hasTVPreferredFocus={hasTVPreferredFocus} style={styles.keyTouch}>
+    <View style={[styles.cell, tall && styles.cellTall, { flexGrow, flexBasis: 0 }]}>
+      <Focusable onPress={onPress} scaleTo={1} hasTVPreferredFocus={hasTVPreferredFocus} style={styles.keyTouch} focusRadius={KEY_RADIUS}>
         {(focused: boolean) => (
           // No focusShadowTight - keyFocused already turns this solid white, and a white glow
           // behind an already-white fill is redundant at best (rendered as a visible hatch
@@ -204,9 +212,8 @@ function Key({
           <View
             style={[
               styles.key,
-              tall && styles.keyTall,
-              lastCol && styles.noRight,
-              lastRow && styles.noBottom,
+              tone === "digit" && styles.keyDigit,
+              tone === "control" && styles.keyControl,
               focused && styles.keyFocused,
             ]}
           >
@@ -238,31 +245,36 @@ function Key({
 
 const styles = StyleSheet.create({
   panel: { marginTop: s(20), gap: BLOCK_GAP },
-  // A bordered grid: every key is a cell whose right/bottom edge is a thin dark-gray rule (dropped on the
-  // block's last column/row, where the block's own border already sits), so neighbors share ONE line.
-  // overflow:hidden is what clips a focused (white) corner key to the rounded corner.
-  block: { borderWidth: 1, borderColor: GRID_COLOR, overflow: "hidden" },
-  blockTop: { borderTopLeftRadius: OUTER_RADIUS, borderTopRightRadius: OUTER_RADIUS },
-  blockBottom: { borderBottomLeftRadius: OUTER_RADIUS, borderBottomRightRadius: OUTER_RADIUS },
+  block: {},
+  blockTop: {},
+  blockBottom: {},
   row: { flexDirection: "row" },
-  padCell: { flexGrow: 1, flexBasis: 0, height: s(40), borderRightWidth: 1, borderBottomWidth: 1, borderColor: GRID_COLOR },
-  noRight: { borderRightWidth: 0 },
-  noBottom: { borderBottomWidth: 0 },
-  keyTouch: { width: "100%" },
+  padCell: { flexGrow: 1, flexBasis: 0, height: s(40) },
+  noRight: {},
+  noBottom: {},
+  cell: { height: s(40), padding: KEY_GUTTER },
+  cellTall: { height: s(48) },
+  keyTouch: { width: "100%", height: "100%" },
+  // Solid fills (not rgba over black - see theme.ts on why those render differently per TV), with a
+  // darker bottom edge that gives each key a little depth without any shadow/GPU layer.
   key: {
-    height: s(40),
-    borderRightWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: GRID_COLOR,
+    flex: 1,
+    borderRadius: KEY_RADIUS,
+    backgroundColor: "#1d1d21",
+    borderWidth: 1,
+    borderColor: "#2b2b31",
+    borderBottomColor: "#0b0b0d",
+    borderBottomWidth: 2,
     alignItems: "center",
     justifyContent: "center",
   },
-  keyTall: { height: s(48) },
-  keyFocused: { backgroundColor: "#fff" },
-  keyText: { color: "#fff", fontSize: fs(14), fontFamily: font.bold },
-  keyTextLarge: { fontSize: fs(19) },
+  keyDigit: { backgroundColor: "#17171a", borderColor: "#25252a" },
+  keyControl: { backgroundColor: "#2a2a30", borderColor: "#38383f" },
+  keyFocused: { backgroundColor: "#fff", borderColor: "#fff", borderBottomColor: "#bdbdbd" },
+  keyText: { color: "#f2f2f2", fontSize: fs(14), fontFamily: font.bold },
+  keyTextLarge: { fontSize: fs(17) },
   keyTextLatin: { fontSize: fs(20) },
-  keyTextDigit: { fontSize: fs(18) },
+  keyTextDigit: { fontSize: fs(18), color: "#cfcfd4" },
   // Arabic glyphs are drawn lower/smaller than Latin ones at the same size - brought up to read about the same.
   keyTextArabic: { fontSize: fs(19) },
   keyTextFocused: { color: "#000" },
