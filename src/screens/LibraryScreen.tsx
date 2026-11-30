@@ -13,7 +13,7 @@ import { colors, font, spacing, SIDEBAR_LOGO } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, pickText, t } from "../i18n";
 import { loadJson, storageKeys } from "../storage";
-import { useSidebarHomeHandle } from "../focusRefs";
+import { useSidebarHomeHandle, registerLibraryEntry } from "../focusRefs";
 
 interface Props {
   lang: Lang;
@@ -116,6 +116,10 @@ export default function LibraryScreen({ lang, watchLater, history, lastEpisodes,
   // On entering - and again once "continue watching" has loaded (it reads saved progress first, so
   // it can appear a moment after the page) - focus goes to its first card.
   const hasContinue = continueItems.length > 0;
+  // RIGHT from the sidebar lands on the same first card (see registerLibraryEntry).
+  useEffect(() => {
+    registerLibraryEntry(hasContinue ? firstContinueRef.current : firstFavouriteRef.current);
+  }, [hasContinue, continueHandle, favouriteHandle]);
   useEffect(() => {
     if (!active) return;
     const timers = [80, 250, 500].map((ms) =>

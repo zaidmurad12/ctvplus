@@ -72,3 +72,26 @@ export function useSettingsEntryHandle(): number | null {
   }, []);
   return settingsFocus.entryHandle;
 }
+
+// My List's first card ("continue watching", else the first favourite) - RIGHT from the sidebar
+// lands there while My List is open. Without it Android picked the favourites (level with the
+// sidebar icon), and "continue watching" above them was out of reach.
+const libraryFocus: { entryHandle: number | null } = { entryHandle: null };
+const libraryListeners = new Set<() => void>();
+export function registerLibraryEntry(instance: unknown) {
+  const handle = instance ? findNodeHandle(instance as any) ?? null : null;
+  if (handle === libraryFocus.entryHandle) return;
+  libraryFocus.entryHandle = handle;
+  libraryListeners.forEach((fn) => fn());
+}
+export function useLibraryEntryHandle(): number | null {
+  const [, rerender] = useState(0);
+  useEffect(() => {
+    const fn = () => rerender((t) => t + 1);
+    libraryListeners.add(fn);
+    return () => {
+      libraryListeners.delete(fn);
+    };
+  }, []);
+  return libraryFocus.entryHandle;
+}

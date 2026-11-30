@@ -5,7 +5,7 @@ import Focusable from "./Focusable";
 import Logo from "./Logo";
 import { colors, SIDEBAR_LOGO } from "../theme";
 import { s } from "../scale";
-import { registerSidebarHome, useSettingsEntryHandle } from "../focusRefs";
+import { registerSidebarHome, useSettingsEntryHandle, useLibraryEntryHandle } from "../focusRefs";
 
 // "favorites" (Watch Later) and "history" (Watch History) used to be two separate icons/
 // screens here - merged into one "library" entry/screen since they're both just "things this
@@ -56,6 +56,7 @@ export default function Sidebar({ active, onSelect }: Props) {
   }
 
   const settingsEntry = useSettingsEntryHandle();
+  const libraryEntry = useLibraryEntryHandle();
   const handleOf = (i: number) => {
     const node = itemRefs.current[i];
     return node ? findNodeHandle(node) ?? undefined : undefined;
@@ -65,7 +66,7 @@ export default function Sidebar({ active, onSelect }: Props) {
     <View style={styles.root} pointerEvents="box-none">
       <View style={styles.logo}>
         {/* Within the sidebar column (a little narrower than it), centred in the logo slot. */}
-        <Logo height={SIDEBAR_LOGO.height} maxWidth={s(74)} />
+        <Logo height={SIDEBAR_LOGO.height} maxWidth={s(84)} />
       </View>
       <View style={styles.iconsWrap}>
         {ITEMS.map(({ section, Icon }, i) => (
@@ -82,7 +83,13 @@ export default function Sidebar({ active, onSelect }: Props) {
             // is a no-op instead of wrapping around.
             nextFocusUp={i > 0 ? handleOf(i - 1) : handleOf(0)}
             nextFocusDown={i < ITEMS.length - 1 ? handleOf(i + 1) : handleOf(ITEMS.length - 1)}
-            nextFocusRight={section === "settings" && active === "settings" ? settingsEntry ?? undefined : undefined}
+            nextFocusRight={
+              section === "settings" && active === "settings"
+                ? settingsEntry ?? undefined
+                : active === "library"
+                  ? libraryEntry ?? undefined
+                  : undefined
+            }
             focusRadius={s(12)}
             clipFocusOverflow
           >
