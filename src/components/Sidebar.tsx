@@ -64,7 +64,8 @@ export default function Sidebar({ active, onSelect }: Props) {
   return (
     <View style={styles.root} pointerEvents="box-none">
       <View style={styles.logo}>
-        <Logo height={SIDEBAR_LOGO.height} />
+        {/* Within the sidebar column (a little narrower than it), centred in the logo slot. */}
+        <Logo height={SIDEBAR_LOGO.height} maxWidth={s(74)} />
       </View>
       <View style={styles.iconsWrap}>
         {ITEMS.map(({ section, Icon }, i) => (

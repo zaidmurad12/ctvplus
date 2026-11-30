@@ -23,7 +23,7 @@ export default function SplashScreen({ posters }: Props) {
       )}
       <View style={styles.dim} />
       <View style={styles.center}>
-        <Logo height={56} />
+        <Logo height={s(60)} maxWidth={s(300)} />
         <ActivityIndicator size="large" color="#ffffff" />
       </View>
     </View>

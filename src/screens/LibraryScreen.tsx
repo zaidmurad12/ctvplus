@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, Image, ScrollView, StyleSheet } from "react-native";
+import { View, Text, Image, ScrollView, StyleSheet, findNodeHandle } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
 import { Bookmark, History, Play } from "lucide-react-native";
 import type { Movie } from "../api";
@@ -101,16 +101,28 @@ export default function LibraryScreen({ lang, watchLater, history, lastEpisodes,
   // sidebar would land (often the favourites, leaving "continue watching" out of reach).
   const firstContinueRef = useRef<View | null>(null);
   const firstFavouriteRef = useRef<View | null>(null);
-  const setFirstFavourite = useCallback((i: number, node: View | null) => {
-    if (i === 0) firstFavouriteRef.current = node;
+  // Explicit UP/DOWN between the two rails (Android's own guess between them wasn't reliable).
+  const [continueHandle, setContinueHandle] = useState<number | undefined>(undefined);
+  const [favouriteHandle, setFavouriteHandle] = useState<number | undefined>(undefined);
+  const setFirstContinue = useCallback((node: View | null) => {
+    firstContinueRef.current = node;
+    setContinueHandle(node ? findNodeHandle(node) ?? undefined : undefined);
   }, []);
+  const setFirstFavourite = useCallback((i: number, node: View | null) => {
+    if (i !== 0) return;
+    firstFavouriteRef.current = node;
+    setFavouriteHandle(node ? findNodeHandle(node) ?? undefined : undefined);
+  }, []);
+  // On entering - and again once "continue watching" has loaded (it reads saved progress first, so
+  // it can appear a moment after the page) - focus goes to its first card.
+  const hasContinue = continueItems.length > 0;
   useEffect(() => {
     if (!active) return;
     const timers = [80, 250, 500].map((ms) =>
       setTimeout(() => ((firstContinueRef.current ?? firstFavouriteRef.current) as any)?.focus?.(), ms)
     );
     return () => timers.forEach(clearTimeout);
-  }, [active]);
+  }, [active, hasContinue]);
   // LEFT from the first card of a row goes straight to the sidebar.
   const homeHandle = useSidebarHomeHandle() ?? undefined;
   const ar = lang === "ar";
@@ -128,7 +140,7 @@ export default function LibraryScreen({ lang, watchLater, history, lastEpisodes,
           <View style={styles.railClip}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.railContent}>
               {continueItems.map((item) => (
-                <ContinueCard key={item.movie.id} item={item} lang={lang} onSelect={onSelect} onFocus={() => scrollToRail(0)} last={item === continueItems[continueItems.length - 1]} leftHandle={item === continueItems[0] ? homeHandle : undefined} setRef={item === continueItems[0] ? (n: View | null) => { firstContinueRef.current = n; } : undefined} />
+                <ContinueCard key={item.movie.id} item={item} lang={lang} onSelect={onSelect} onFocus={() => scrollToRail(0)} last={item === continueItems[continueItems.length - 1]} leftHandle={item === continueItems[0] ? homeHandle : undefined} setRef={item === continueItems[0] ? setFirstContinue : undefined} downHandle={favouriteHandle} />
               ))}
             </ScrollView>
           </View>
@@ -149,6 +161,7 @@ export default function LibraryScreen({ lang, watchLater, history, lastEpisodes,
         onCardFocus={onCardFocus}
         homeHandle={homeHandle}
         cardRef={setFirstFavourite}
+        upHandle={hasContinue ? continueHandle : undefined}
       />
     </View>
   );
@@ -172,7 +185,9 @@ const ContinueCard = React.memo(function ContinueCard({
   last,
   leftHandle,
   setRef,
+  downHandle,
 }: {
+  downHandle?: number;
   setRef?: (node: View | null) => void;
   leftHandle?: number;
   item: ContinueItem;
@@ -192,7 +207,7 @@ const ContinueCard = React.memo(function ContinueCard({
         ? ar ? `متبقي ${remainingMin} د` : `${remainingMin} min left`
         : null;
   return (
-    <Focusable ref={setRef} onPress={() => onSelect(movie)} onFocusChange={(f) => f && onFocus()} trapRight={last} nextFocusLeft={leftHandle} style={styles.continueCard} scaleTo={1} focusRadius={s(12)}>
+    <Focusable ref={setRef} nextFocusDown={downHandle} onPress={() => onSelect(movie)} onFocusChange={(f) => f && onFocus()} trapRight={last} nextFocusLeft={leftHandle} style={styles.continueCard} scaleTo={1} focusRadius={s(12)}>
       {(focused: boolean) => (
         <View>
           <View style={styles.continueFrame}>
@@ -249,7 +264,9 @@ function Rail({
   onCardFocus,
   homeHandle,
   cardRef,
+  upHandle,
 }: {
+  upHandle?: number;
   cardRef?: (index: number, node: View | null) => void;
   homeHandle?: number;
   openCol: number | null;
@@ -291,6 +308,7 @@ function Rail({
               originX={spacing.contentStart - spacing.sidebarWidth}
               originY={s(16)}
               firstCardLeft={homeHandle}
+              firstCardUp={upHandle}
               cardRef={cardRef}
               lang={lang}
               onSelect={onSelect}

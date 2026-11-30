@@ -1071,10 +1071,10 @@ const styles = StyleSheet.create({
   // part - previewImage is sized to the whole picture and pinned to the bottom, so the rest is
   // clipped off the top by overflow:hidden.
   // A whole 16:9 "screen" with the line where the player puts subtitles (near the bottom).
+  // A wide, short strip (as before) showing the lower part of the still, where subtitles sit.
   previewFrame: {
     width: "100%",
-    aspectRatio: 16 / 9,
-    maxHeight: s(300),
+    height: s(170),
     borderRadius: s(16),
     backgroundColor: "#000",
     alignItems: "center",
@@ -1084,7 +1084,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#262626",
   },
-  previewImage: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
+  previewImage: { position: "absolute", left: 0, right: 0, bottom: 0, width: "100%", aspectRatio: 16 / 9 },
   previewBadge: {
     position: "absolute",
     top: s(12),
