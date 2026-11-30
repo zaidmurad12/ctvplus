@@ -119,19 +119,16 @@ const EpisodeCard = React.memo(function EpisodeCard({
               </View>
             )
           )}
-          {isPlayingNow && <View style={styles.nowPlayingLine} pointerEvents="none" />}
-          <View style={styles.statusCorner} pointerEvents="none">
-            {isPlayingNow ? (
-              <View style={styles.nowPlayingPill}>
-                {/* Three bars of different heights - the familiar "playing" mark. */}
-                <View style={styles.eqBars}>
-                  <View style={[styles.eqBar, { height: s(7) }]} />
-                  <View style={[styles.eqBar, { height: s(11) }]} />
-                  <View style={[styles.eqBar, { height: s(5) }]} />
-                </View>
-                <Text style={styles.nowPlayingText}>{lang === "ar" ? "يُعرض الآن" : "Now playing"}</Text>
+          {/* The episode playing now: a white circle with a check in the middle of its picture. */}
+          {isPlayingNow && (
+            <View style={styles.nowPlayingCenter} pointerEvents="none">
+              <View style={styles.nowPlayingCircle}>
+                <Check size={s(22)} color="#000" strokeWidth={3.2} />
               </View>
-            ) : !ep.hasPlayableStream ? (
+            </View>
+          )}
+          <View style={styles.statusCorner} pointerEvents="none">
+            {isPlayingNow ? null : !ep.hasPlayableStream ? (
               <View style={styles.comingSoonBadge}>
                 <Text style={styles.comingSoonText}>
                   {upcomingLabel(ep.airDate, lang) ?? (lang === "ar" ? "قريبًا" : "Coming Soon")}
@@ -426,6 +423,13 @@ const styles = StyleSheet.create({
   eqBars: { flexDirection: "row", alignItems: "flex-end", gap: s(2), height: s(11) },
   eqBar: { width: s(2.5), borderRadius: 1, backgroundColor: "#fff" },
   nowPlayingText: { color: "#fff", fontSize: fs(11.5), fontFamily: font.semiBold, includeFontPadding: false },
-  // A thin white line along the bottom of the playing episode's picture.
-  nowPlayingLine: { position: "absolute", left: 0, right: 0, bottom: 0, height: s(3), backgroundColor: "#fff" },
+  nowPlayingCenter: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.35)" },
+  nowPlayingCircle: {
+    width: s(44),
+    height: s(44),
+    borderRadius: s(22),
+    backgroundColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+  },
 });

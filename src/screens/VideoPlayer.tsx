@@ -2191,6 +2191,8 @@ export default function VideoPlayerScreen({
         <Animated.View
           style={[
             styles.bottomScrim,
+            // Fades out with the episode cards when the controls hide - no dark band left behind.
+            barsHidden && styles.hidden,
             {
               height: episodeRowAnim.interpolate({
                 inputRange: [0, 1],

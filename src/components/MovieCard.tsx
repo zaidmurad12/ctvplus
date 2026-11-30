@@ -78,7 +78,7 @@ const MovieCard = React.forwardRef<View, Props>(function MovieCard(
             <FocusRing visible={focused && !ringHidden} radius={s(8)} />
             <View style={styles.posterClip}>
               {showImage && (
-                <Image source={{ uri: posterUrl(movie.poster || movie.backdrop, "w342") }} style={styles.poster} fadeDuration={0} />
+                <Image source={{ uri: posterUrl(movie.poster || movie.backdrop, "w342") }} style={styles.poster} fadeDuration={0} resizeMethod="resize" />
               )}
               {!!movie.partNumber && (
                 <View style={styles.partBadge}>
@@ -217,6 +217,7 @@ export const ExpandedPanel = React.memo(function ExpandedPanel({
           source={{ uri: posterUrl(movie.backdrop || movie.poster, "w780") }}
           style={styles.panelImage}
           resizeMode="cover"
+          resizeMethod="resize"
           fadeDuration={0}
           onLoad={onReady}
           onError={onReady}

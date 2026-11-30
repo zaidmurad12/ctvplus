@@ -180,7 +180,7 @@ const ContinueCard = React.memo(function ContinueCard({
           <View style={styles.continueFrame}>
             <FocusRing visible={focused} radius={s(12)} />
             <View style={styles.continueClip}>
-              <Image source={{ uri: posterUrl(movie.backdrop || movie.poster, "w342") }} style={styles.continueImage} fadeDuration={0} />
+              <Image source={{ uri: posterUrl(movie.backdrop || movie.poster, "w342") }} style={styles.continueImage} fadeDuration={0} resizeMethod="resize" />
               <LinearGradient
                 colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.25)", "rgba(0,0,0,0.85)"]}
                 locations={[0, 0.45, 1]}

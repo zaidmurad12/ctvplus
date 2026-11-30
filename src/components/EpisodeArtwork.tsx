@@ -30,6 +30,8 @@ export default function EpisodeArtwork({
         source={{ uri }}
         style={styles.image}
         resizeMode="cover"
+        // Decoded at the card's size - the blur (for a backdrop stand-in) then runs on a small bitmap.
+        resizeMethod="resize"
         blurRadius={isStill ? 0 : s(14)}
         fadeDuration={0}
         onError={() => setFailed((current) => [...current, uri])}
