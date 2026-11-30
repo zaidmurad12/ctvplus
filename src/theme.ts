@@ -81,4 +81,7 @@ export const SIDEBAR_LOGO = { top: 40, height: 28 };
 // sidebar column, so it can be a readable size. Page titles on the same line start after it
 // (PAGE_TITLE_LEFT) instead of overlapping it.
 export const LOGO_SLOT = { left: 8, width: 136 };
-export const PAGE_TITLE_LEFT = s(LOGO_SLOT.left + LOGO_SLOT.width + 24);
+// The logo's real on-screen width: its slot width, unless the slot's height (SIDEBAR_LOGO.height)
+// caps it first (the wordmark is about 6.9 : 1). Titles start a small gap after the logo itself.
+export const LOGO_WIDTH = Math.min(s(LOGO_SLOT.width), SIDEBAR_LOGO.height * (3056 / 444));
+export const PAGE_TITLE_LEFT = s(LOGO_SLOT.left) + LOGO_WIDTH + s(14);

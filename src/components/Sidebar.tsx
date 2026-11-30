@@ -3,7 +3,7 @@ import { View, StyleSheet, findNodeHandle } from "react-native";
 import { Home, Search, Tv, Film, Bookmark, Settings } from "lucide-react-native";
 import Focusable from "./Focusable";
 import Logo from "./Logo";
-import { colors, SIDEBAR_LOGO, LOGO_SLOT } from "../theme";
+import { colors, SIDEBAR_LOGO, LOGO_SLOT, LOGO_WIDTH } from "../theme";
 import { s } from "../scale";
 import { registerSidebarHome, useSettingsEntryHandle, useLibraryEntryHandle } from "../focusRefs";
 
@@ -66,7 +66,7 @@ export default function Sidebar({ active, onSelect }: Props) {
     <View style={styles.root} pointerEvents="box-none">
       <View style={styles.logo}>
         {/* Its own slot at the top-left (LOGO_SLOT) - page titles on this line start after it. */}
-        <Logo height={SIDEBAR_LOGO.height} maxWidth={s(LOGO_SLOT.width)} />
+        <Logo height={SIDEBAR_LOGO.height} maxWidth={LOGO_WIDTH} />
       </View>
       <View style={styles.iconsWrap}>
         {ITEMS.map(({ section, Icon }, i) => (

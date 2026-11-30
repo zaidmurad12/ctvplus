@@ -249,7 +249,7 @@ function Key({
           >
             {Icon ? (
               <View style={styles.iconKey}>
-                <Icon size={s(22)} strokeWidth={2} color={focused ? "#000" : "#fff"} />
+                <Icon size={s(22)} strokeWidth={2} color={focused ? "#000" : tone === "control" ? "#a1a1aa" : "#fff"} />
                 {!!label && <Text style={[styles.iconKeyLabel, focused && styles.keyTextFocused]}>{label}</Text>}
               </View>
             ) : (
@@ -260,6 +260,7 @@ function Key({
                   LATIN_LETTER.test(label) && styles.keyTextLatin,
                   DIGIT.test(label) && styles.keyTextDigit,
                   ARABIC_LETTER.test(label) && styles.keyTextArabic,
+                  tone === "control" && styles.keyTextControl,
                   focused && styles.keyTextFocused,
                 ]}
               >
@@ -275,11 +276,11 @@ function Key({
 
 const styles = StyleSheet.create({
   panel: { marginTop: s(20), gap: BLOCK_GAP },
-  // Three separate dark rounded panels - digits, letters, and the bottom (control) row - with a gap
-  // between them. The same padding on all three keeps the key columns lined up.
-  block: { paddingHorizontal: s(5), paddingVertical: s(5), backgroundColor: "#0c0c0f", borderRadius: s(14), borderWidth: 1, borderColor: "#1c1c21" },
-  blockTop: { backgroundColor: "#0c0c0f", borderRadius: s(14), paddingVertical: s(5), borderWidth: 1, borderColor: "#1c1c21" },
-  blockBottom: { backgroundColor: "#0c0c0f", borderRadius: s(14), paddingVertical: s(5), borderWidth: 1, borderColor: "#1c1c21" },
+  // Design "simple" (chosen by the owner): plain characters, no key tiles or panels - the focused key is
+  // a white rounded square. A thin line under the digits and above the bottom row separates them.
+  block: {},
+  blockTop: { borderBottomWidth: 1, borderBottomColor: "#222226", paddingBottom: s(6) },
+  blockBottom: { borderTopWidth: 1, borderTopColor: "#222226", paddingTop: s(6) },
   row: { flexDirection: "row" },
   padCell: { flexGrow: 1, flexBasis: 0, height: KEY_H },
   noRight: {},
@@ -291,23 +292,19 @@ const styles = StyleSheet.create({
   // darker bottom edge that gives each key a little depth without any shadow/GPU layer.
   key: {
     flex: 1,
-    borderRadius: KEY_RADIUS,
-    backgroundColor: "#1d1d21",
-    borderWidth: 1,
-    borderColor: "#2b2b31",
-    borderBottomColor: "#0b0b0d",
-    borderBottomWidth: 2,
+    borderRadius: s(10),
     alignItems: "center",
     justifyContent: "center",
   },
-  keyDigit: { backgroundColor: "#17171a", borderColor: "#25252a" },
-  keyControl: { backgroundColor: "#2a2a30", borderColor: "#38383f" },
-  keyFocused: { backgroundColor: "#fff", borderColor: "#fff", borderBottomColor: "#bdbdbd" },
+  keyDigit: {},
+  keyControl: {},
+  keyFocused: { backgroundColor: "#fff" },
+  keyTextControl: { color: "#a1a1aa" },
   // No font padding and vertically centred - the glyph sits in the middle of the key, not high in it.
-  keyText: { color: "#f2f2f2", fontSize: fs(14), fontFamily: font.bold, includeFontPadding: false, textAlignVertical: "center", textAlign: "center" },
+  keyText: { color: "#d9d9de", fontSize: fs(14), fontFamily: font.bold, includeFontPadding: false, textAlignVertical: "center", textAlign: "center" },
   keyTextLarge: { fontSize: fs(17) },
   keyTextLatin: { fontSize: fs(20) },
-  keyTextDigit: { fontSize: fs(18), color: "#cfcfd4" },
+  keyTextDigit: { fontSize: fs(17), color: "#8f8f97" },
   // Arabic glyphs are drawn lower/smaller than Latin ones at the same size - brought up to read about the same.
   keyTextArabic: { fontSize: fs(19) },
   keyTextFocused: { color: "#000" },

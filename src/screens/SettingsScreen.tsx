@@ -24,6 +24,7 @@ import {
   subtitleFontWeight,
   subtitleFontSize,
   availableWeights,
+  resolveWeight,
   SUBTITLE_WEIGHTS,
   SubtitleWeightKey,
   SubtitleLanguage,
@@ -412,7 +413,9 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
                   ref={subtitle.setRef("font")}
                   options={SUBTITLE_FONTS.map((f) => ({ key: f.key, label: lang === "ar" ? f.labelAr : f.labelEn, fontFamily: f.family }))}
                   value={subtitleSettings.font}
-                  onChange={(key) => patch({ font: key as SubtitleFontKey })}
+                  // Switching font also moves the weight to one this font has (never leaves a weight
+                  // the new font lacks saved - that state crashed the settings page).
+                  onChange={(key) => patch({ font: key as SubtitleFontKey, weight: resolveWeight(key as SubtitleFontKey, subtitleSettings.weight) })}
                   nextFocusUp={subtitle.handleOf("language")}
                   nextFocusDown={subtitle.handleOf("weight")}
                   nextFocusLeft={nav.handleOf("subtitles")}
@@ -422,6 +425,8 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
               {/* Only the weights the chosen font actually has (its bundled files). */}
               <SettingsRow title={lang === "ar" ? "وزن الخط" : "Font weight"} description={lang === "ar" ? "سماكة حروف الترجمة - حسب الأوزان المتوفرة للخط المختار." : "How thick the subtitle letters are - the weights the chosen font has."}>
                 <SegmentedControl
+                  // Rebuilt for each font (its option count changes) instead of re-shaped in place.
+                  key={subtitleSettings.font}
                   ref={subtitle.setRef("weight")}
                   options={SUBTITLE_WEIGHTS.filter((w) => availableWeights(subtitleSettings.font).includes(w.key)).map((w) => ({
                     key: w.key,
@@ -1039,7 +1044,8 @@ const styles = StyleSheet.create({
   // to a couple of characters plus an ellipsis - reported as "dots right after the icon". Widened
   // enough for the longer label ("Subtitle Settings"/"إعدادات الترجمة") to render on one full line
   // with room to spare, in either language.
-  nav: { width: s(370), paddingLeft: spacing.contentStart + s(10), paddingRight: s(20), gap: s(8) },
+  // Wider (was 370) so every section name fits on any screen, and a little further in from the sidebar.
+  nav: { width: s(440), paddingLeft: spacing.contentStart + s(24), paddingRight: s(24), gap: s(8) },
   // Centered on the sidebar logo's vertical center (it used to sit above the logo, right under
   // root's paddingTop): the row's middle lands on logo top + half the logo's height.
   pageTitleRow: {
@@ -1047,7 +1053,7 @@ const styles = StyleSheet.create({
     marginTop: s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height / 2 - PAGE_TITLE_ROW_H / 2 - ROOT_PADDING_TOP,
     marginBottom: s(12),
     // The nav column starts at contentStart + 10; the title moves on to clear the logo.
-    marginLeft: PAGE_TITLE_LEFT - (spacing.contentStart + s(10)),
+    marginLeft: Math.max(0, PAGE_TITLE_LEFT - (spacing.contentStart + s(24))),
     justifyContent: "center",
   },
   pageTitle: { color: "#fff", fontSize: fs(19), fontFamily: font.semiBold, includeFontPadding: false },
@@ -1084,8 +1090,9 @@ const styles = StyleSheet.create({
   // A visually distinct panel (not just the bare background) for the content side - this,
   // more than any individual control, is what separates "a screen with some settings on it"
   // from a page that reads as an actual settings app.
-  panel: { flex: 1, marginRight: s(40) },
-  content: { paddingTop: s(40), paddingBottom: s(56), paddingHorizontal: s(8), maxWidth: s(860) },
+  panel: { flex: 1, marginRight: s(32) },
+  // Fills the space beside the menu (it was capped, leaving a wide empty strip on big screens).
+  content: { paddingTop: s(40), paddingBottom: s(56), paddingHorizontal: s(8) },
   previewBox: { marginBottom: s(20) },
   previewLabel: { color: colors.textMuted, fontSize: fs(12.5), lineHeight: fs(20), fontFamily: font.regular, marginBottom: s(10) },
   // Taller (was s(84)) now that it shows a real still, with the line near the bottom the way the

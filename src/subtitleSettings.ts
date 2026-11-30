@@ -26,7 +26,7 @@ export function availableWeights(font: SubtitleFontKey): SubtitleWeightKey[] {
   return SUBTITLE_WEIGHTS.map((w) => w.key).filter((k) => k in FONT_WEIGHT_FILES[font]);
 }
 // A weight the chosen font doesn't have falls back to the nearest lighter one it does.
-function resolveWeight(font: SubtitleFontKey, weight: SubtitleWeightKey | undefined): SubtitleWeightKey {
+export function resolveWeight(font: SubtitleFontKey, weight: SubtitleWeightKey | undefined): SubtitleWeightKey {
   const order: SubtitleWeightKey[] = ["regular", "semibold", "bold", "black"];
   const have = availableWeights(font);
   let i = order.indexOf(weight ?? "regular");
