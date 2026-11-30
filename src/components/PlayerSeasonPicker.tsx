@@ -35,19 +35,26 @@ export default function PlayerSeasonPicker({
     <View style={styles.wrap}>
       {open && !single && (
         <View style={styles.list}>
-          {start > 0 && <ChevronUp size={s(14)} color={colors.textMuted} style={styles.more} />}
+          <View style={styles.listHeader}>
+            <Text style={styles.listTitle}>{lang === "ar" ? "المواسم" : "Seasons"}</Text>
+            <Text style={styles.listCount}>{`${index + 1} / ${seasons.length}`}</Text>
+          </View>
+          {start > 0 && <ChevronUp size={s(14)} color={colors.textFaint} style={styles.more} />}
           {shown.map((sn) => {
             const current = sn.number === season.number;
             return (
               <View key={sn.id} style={[styles.item, current && styles.itemCurrent]}>
+                <View style={styles.itemCheck}>{current && <Check size={s(14)} color="#000" strokeWidth={3} />}</View>
                 <Text numberOfLines={1} style={[styles.itemText, current && styles.itemTextCurrent]}>
                   {seasonLabel(sn, lang)}
                 </Text>
-                {current && <Check size={s(14)} color="#000" strokeWidth={3} />}
+                <Text style={[styles.itemMeta, current && styles.itemMetaCurrent]}>
+                  {lang === "ar" ? `${sn.episodes.length} حلقة` : `${sn.episodes.length} ep`}
+                </Text>
               </View>
             );
           })}
-          {start + VISIBLE < seasons.length && <ChevronDown size={s(14)} color={colors.textMuted} style={styles.more} />}
+          {start + VISIBLE < seasons.length && <ChevronDown size={s(14)} color={colors.textFaint} style={styles.more} />}
         </View>
       )}
       <View style={[styles.button, focused && !open && styles.buttonFocused, open && styles.buttonOpen]}>
@@ -74,28 +81,44 @@ const styles = StyleSheet.create({
     position: "absolute",
     bottom: "100%",
     left: 0,
-    marginBottom: s(10),
-    minWidth: s(200),
-    padding: s(6),
-    gap: s(4),
-    borderRadius: s(14),
-    backgroundColor: "#141414",
+    marginBottom: s(12),
+    width: s(280),
+    paddingHorizontal: s(8),
+    paddingTop: s(10),
+    paddingBottom: s(8),
+    gap: s(2),
+    borderRadius: s(16),
+    backgroundColor: "rgba(16,16,18,0.96)",
     borderWidth: 1,
-    borderColor: "#2a2a2a",
+    borderColor: "#2a2a2e",
   },
-  more: { alignSelf: "center" },
-  item: {
+  listHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: s(16),
-    paddingHorizontal: s(14),
-    paddingVertical: s(8),
-    borderRadius: s(10),
+    paddingHorizontal: s(12),
+    paddingBottom: s(8),
+    marginBottom: s(4),
+    borderBottomWidth: 1,
+    borderBottomColor: "#26262a",
+  },
+  listTitle: { color: "#fff", fontSize: fs(14), fontFamily: font.semiBold },
+  listCount: { color: colors.textFaint, fontSize: fs(12), fontFamily: font.regular },
+  more: { alignSelf: "center", marginVertical: s(2) },
+  item: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: s(10),
+    height: s(42),
+    paddingHorizontal: s(12),
+    borderRadius: s(21),
   },
   itemCurrent: { backgroundColor: "#fff" },
-  itemText: { color: colors.textSecondary, fontSize: fs(14), fontFamily: font.semiBold },
+  itemCheck: { width: s(16), alignItems: "center" },
+  itemText: { flex: 1, color: colors.textSecondary, fontSize: fs(14), fontFamily: font.semiBold },
   itemTextCurrent: { color: "#000" },
+  itemMeta: { color: colors.textFaint, fontSize: fs(12), fontFamily: font.regular },
+  itemMetaCurrent: { color: "rgba(0,0,0,0.55)" },
   button: {
     flexDirection: "row",
     alignItems: "center",

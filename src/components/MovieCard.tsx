@@ -184,20 +184,24 @@ export const ExpandedPanel = React.memo(function ExpandedPanel({
   width,
   height,
   left,
+  top = 0,
   opacity,
+  onReady,
 }: {
   movie: Movie;
   lang: Lang;
   width: number;
   height: number;
   left: number;
+  top?: number;
   opacity: Animated.Value;
+  // Called once the picture has loaded (or failed) - the opening animation waits for it.
+  onReady?: () => void;
 }) {
-  const story = pickText(movie.storyAr, movie.storyEn, lang);
   return (
     <Animated.View
       pointerEvents="none"
-      style={[styles.panel, { width, height, left, opacity }]}
+      style={[styles.panel, { width, height, left, top, opacity }]}
     >
       <FocusRing visible radius={s(10)} />
       <View style={styles.panelClip}>
@@ -206,6 +210,8 @@ export const ExpandedPanel = React.memo(function ExpandedPanel({
           style={styles.panelImage}
           resizeMode="cover"
           fadeDuration={0}
+          onLoad={onReady}
+          onError={onReady}
         />
         <LinearGradient
           colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.35)", "rgba(0,0,0,0.92)"]}
@@ -248,11 +254,6 @@ export const ExpandedPanel = React.memo(function ExpandedPanel({
                 </React.Fragment>
               ))}
           </View>
-          {!!story && (
-            <Text numberOfLines={2} style={styles.panelStory}>
-              {story}
-            </Text>
-          )}
         </View>
       </View>
     </Animated.View>

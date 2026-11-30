@@ -481,7 +481,8 @@ export default function App() {
       // fall back per-field. Spreading the current default first is what keeps an old save from
       // silently reading as "subtitles off" for every existing viewer the moment that field was
       // introduced.
-      setSubtitleSettings({ ...DEFAULT_SUBTITLE_SETTINGS, ...savedSubs });
+      // Font and colour are no longer choosable - whatever was picked before goes back to the default.
+      setSubtitleSettings({ ...DEFAULT_SUBTITLE_SETTINGS, ...savedSubs, font: DEFAULT_SUBTITLE_SETTINGS.font, color: DEFAULT_SUBTITLE_SETTINGS.color });
       setWatchLater(savedWatchLater);
       setHistory(savedHistory);
       setWatchedEpisodes(savedWatchedEpisodes);
@@ -981,7 +982,7 @@ export default function App() {
                     Library/Settings don't share. */}
                 <View style={[StyleSheet.absoluteFill, section !== "library" && styles.sectionHidden]}>
                   <Suspense fallback={<ScreenLoader />}>
-                    <LibraryScreen lang={lang} watchLater={watchLater} history={historyItems} onSelect={setSelectedMovie} />
+                    <LibraryScreen lang={lang} watchLater={watchLater} history={historyItems} lastEpisodes={lastEpisodes} active={section === "library"} onSelect={setSelectedMovie} />
                   </Suspense>
                 </View>
                 {section === "search" && (

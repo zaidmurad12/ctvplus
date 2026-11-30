@@ -36,6 +36,8 @@ const KEYS = {
   lastEpisodes: "cinemana.lastEpisodes",
   // Settings > family viewing: skip the scenes the source marks (see api.ts mapCinemanaSkips). On by default.
   familyFilter: "cinemana.familyFilter",
+  // Search queries that led to opening a title, newest first (see SearchScreen).
+  recentSearches: "cinemana.recentSearches",
 } as const;
 
 async function loadJson<T>(key: string, fallback: T): Promise<T> {

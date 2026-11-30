@@ -539,9 +539,23 @@ export default function BrowseScreen({ title, type, lang = "ar", emptyLabel, onS
   // every Row below, the same reasoning Home's own handleCardFocusChange uses, so a fresh
   // per-row closure here never becomes a reason for Row's own React.memo to consider its props
   // "changed".
+  // Which card is open (see Row/ExpandedPanel) - ONE value for the whole page, so focusing any card
+  // anywhere closes whatever was open before (a row on its own relied on blur events, which this TV
+  // doesn't always deliver, and left a row pushed apart after moving up or down).
+  const [openCell, setOpenCell] = useState<{ row: number; col: number } | null>(null);
+  const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (openTimerRef.current) clearTimeout(openTimerRef.current);
+  }, []);
   const handleCardFocusChange = useCallback(
-    (rowIndex: number, _colIndex: number, focused: boolean) => {
-      if (!focused) return;
+    (rowIndex: number, colIndex: number, focused: boolean) => {
+      if (openTimerRef.current) clearTimeout(openTimerRef.current);
+      if (!focused) {
+        setOpenCell((c) => (c && c.row === rowIndex && c.col === colIndex ? null : c));
+        return;
+      }
+      setOpenCell((c) => (c && (c.row !== rowIndex || c.col !== colIndex) ? null : c));
+      openTimerRef.current = setTimeout(() => setOpenCell({ row: rowIndex, col: colIndex }), EXPAND_DELAY_MS);
       scrollToRow(rowIndex);
       if (focusedRowTimerRef.current) clearTimeout(focusedRowTimerRef.current);
       focusedRowTimerRef.current = setTimeout(() => setFocusedRow(rowIndex), ROW_SETTLE_MS);
@@ -588,6 +602,7 @@ export default function BrowseScreen({ title, type, lang = "ar", emptyLabel, onS
       homeHandle={homeHandle}
       onCardFocusChange={handleCardFocusChange}
       onRowLayout={onRowLayout}
+      openCol={openCell && openCell.row === rowIndex ? openCell.col : null}
       revealImages={Math.abs(rowIndex - focusedRow) <= IMAGE_REVEAL_RADIUS}
       firstCellRef={rowIndex === 0 ? firstCellRef : undefined}
       nextFocusUp={rowIndex === 0 ? filterBarHandle : undefined}
@@ -662,7 +677,10 @@ const Row = React.memo(function Row({
   revealImages,
   firstCellRef,
   nextFocusUp,
+  openCol,
 }: {
+  // The open card's column in this row, or null (see BrowseScreen's openCell).
+  openCol: number | null;
   items: Movie[];
   rowIndex: number;
   lang: Lang;
@@ -684,63 +702,65 @@ const Row = React.memo(function Row({
   // in BrowseScreen for why that was confirmed unreliable specifically for this transition).
   nextFocusUp?: number;
 }) {
-  // The open card (see ExpandedPanel): once focus rests on a card, its wide landscape panel opens and
-  // the row's other cards slide aside to make room - towards the right for a card in the left half,
-  // towards the left for one in the right half. Only transforms move (native-driven), never layout,
-  // and nothing is re-ordered, so focus is never disturbed.
-  const [openCol, setOpenCol] = useState<number | null>(null);
-  const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The open card (see ExpandedPanel): its wide landscape panel opens and the row's other cards slide
+  // aside to make room - towards the right for a card in the left half, towards the left for one in
+  // the right half. Only transforms move (native-driven), never layout, and nothing is re-ordered,
+  // so focus is never disturbed. The slide starts once the panel's picture has loaded, so decoding
+  // it doesn't compete with the animation (that was the stutter).
   const shifts = useRef<Animated.Value[]>([]);
   if (shifts.current.length !== items.length) shifts.current = items.map((_, i) => shifts.current[i] ?? new Animated.Value(0));
   const panelOpacity = useRef(new Animated.Value(0)).current;
-  useEffect(() => () => {
-    if (openTimer.current) clearTimeout(openTimer.current);
-  }, []);
+  const [panelCol, setPanelCol] = useState<number | null>(null);
+  const pendingRef = useRef<number | null>(null);
   const extra = PANEL_W - CARD_WIDTH_FILL;
   const animateTo = useCallback(
-    (col: number | null) => {
+    (col: number | null, done?: () => void) => {
       const toLeft = col != null && col >= Math.ceil(NUM_COLUMNS / 2);
       Animated.parallel([
         ...shifts.current.map((v, i) =>
           Animated.timing(v, {
             toValue: col == null ? 0 : toLeft ? (i < col ? -extra : 0) : i > col ? extra : 0,
-            duration: 280,
-            easing: Easing.out(Easing.cubic),
+            duration: col == null ? 220 : 300,
+            easing: Easing.bezier(0.22, 1, 0.36, 1),
             useNativeDriver: true,
           })
         ),
-        Animated.timing(panelOpacity, { toValue: col == null ? 0 : 1, duration: col == null ? 120 : 260, useNativeDriver: true }),
-      ]).start();
+        Animated.timing(panelOpacity, { toValue: col == null ? 0 : 1, duration: col == null ? 140 : 240, useNativeDriver: true }),
+      ]).start(({ finished }) => finished && done?.());
     },
     [extra, panelOpacity]
   );
-  const handleFocus = useCallback(
-    (colIndex: number, focused: boolean) => {
-      onCardFocusChange(rowIndex, colIndex, focused);
-      if (openTimer.current) clearTimeout(openTimer.current);
-      if (focused) {
-        const movie = items[colIndex];
-        if (!movie || !(movie.backdrop || movie.poster)) return;
-        openTimer.current = setTimeout(() => {
-          setOpenCol(colIndex);
-          animateTo(colIndex);
-        }, EXPAND_DELAY_MS);
-      } else {
-        setOpenCol((current) => {
-          if (current === colIndex) animateTo(null);
-          return current === colIndex ? null : current;
-        });
-      }
-    },
-    [onCardFocusChange, rowIndex, items, animateTo]
+  const startOpen = useCallback(() => {
+    const col = pendingRef.current;
+    if (col == null) return;
+    pendingRef.current = null;
+    animateTo(col);
+  }, [animateTo]);
+  useEffect(() => {
+    if (openCol == null) {
+      pendingRef.current = null;
+      animateTo(null, () => setPanelCol(null));
+      return;
+    }
+    panelOpacity.setValue(0);
+    setPanelCol(openCol);
+    pendingRef.current = openCol;
+    // A picture that never reports loading still opens, a moment later.
+    const fallback = setTimeout(startOpen, 600);
+    return () => clearTimeout(fallback);
+  }, [openCol, animateTo, startOpen, panelOpacity]);
+  // One stable handler per card, so re-rendering the row (opening/closing) doesn't re-render cards.
+  const focusHandlers = useMemo(
+    () => items.map((_, i) => (f: boolean) => onCardFocusChange(rowIndex, i, f)),
+    [items, rowIndex, onCardFocusChange]
   );
-  const openMovie = openCol != null ? items[openCol] : undefined;
+  const openMovie = panelCol != null ? items[panelCol] : undefined;
   const openLeft =
-    openCol == null
+    panelCol == null
       ? 0
-      : openCol >= Math.ceil(NUM_COLUMNS / 2)
-        ? openCol * CELL_W + CARD_MARGIN + CARD_WIDTH_FILL - PANEL_W
-        : openCol * CELL_W + CARD_MARGIN;
+      : panelCol >= Math.ceil(NUM_COLUMNS / 2)
+        ? panelCol * CELL_W + CARD_MARGIN + CARD_WIDTH_FILL - PANEL_W
+        : panelCol * CELL_W + CARD_MARGIN;
   return (
     <View style={styles.row} onLayout={(e) => onRowLayout(rowIndex, e)}>
       {items.map((movie, colIndex) => (
@@ -750,7 +770,7 @@ const Row = React.memo(function Row({
             movie={movie}
             lang={lang}
             onSelect={onSelect}
-            onFocusChange={(f) => handleFocus(colIndex, f)}
+            onFocusChange={focusHandlers[colIndex]}
             nextFocusLeft={colIndex === 0 ? homeHandle ?? undefined : undefined}
             nextFocusUp={nextFocusUp}
             hasTVPreferredFocus={rowIndex === 0 && colIndex === 0}
@@ -761,7 +781,7 @@ const Row = React.memo(function Row({
       ))}
       {/* Last child of the row, so it draws over the cards without any zIndex. */}
       {!!openMovie && (
-        <ExpandedPanel movie={openMovie} lang={lang} width={PANEL_W} height={POSTER_H} left={openLeft} opacity={panelOpacity} />
+        <ExpandedPanel movie={openMovie} lang={lang} width={PANEL_W} height={POSTER_H} left={openLeft} opacity={panelOpacity} onReady={startOpen} />
       )}
     </View>
   );
@@ -1016,8 +1036,8 @@ const styles = StyleSheet.create({
     zIndex: 20,
   },
   titleRow: { flexDirection: "row", alignItems: "center", gap: s(10) },
-  titleBar: { width: s(5), height: s(20), borderRadius: 3, backgroundColor: "#fff" },
-  title: { color: "#fff", fontSize: fs(18), fontFamily: font.bold },
+  titleBar: { width: s(4), height: s(18), borderRadius: 3, backgroundColor: "#fff" },
+  title: { color: "#fff", fontSize: fs(19), fontFamily: font.semiBold, includeFontPadding: false },
   filters: { flexDirection: "row", gap: s(28) },
   // Label beside the control (was above it) and the control itself has no background/border of
   // its own by default (was a filled/outlined pill) - per explicit request. The whole row is one
@@ -1026,7 +1046,7 @@ const styles = StyleSheet.create({
   // own real focus.
   stepperRow: { flexDirection: "row", alignItems: "center", gap: s(8) },
   // fs(13)/fs(14) at rest - the pressed stepper grows by ACTIVATED_SCALE (see FilterStepperView).
-  stepperCategoryLabel: { color: colors.textMuted, fontSize: fs(13), fontFamily: font.bold },
+  stepperCategoryLabel: { color: colors.textMuted, fontSize: fs(13), fontFamily: font.regular },
   // No flexDirection (defaults to column) - chevron above, value, chevron below, matching the
   // video player's own season indicator shape.
   stepperValueRow: {
@@ -1038,10 +1058,10 @@ const styles = StyleSheet.create({
   },
   // Gray by default, white on focus - the only focus indicator now (see FilterBar's own comment
   // on why there's no background/border at all here anymore).
-  stepperValue: { color: colors.textMuted, fontSize: fs(14), fontFamily: font.bold, textAlign: "center" },
+  stepperValue: { color: colors.textMuted, fontSize: fs(14), fontFamily: font.semiBold, textAlign: "center" },
   stepperValueFocused: { color: "#fff" },
   emptyText: { color: colors.textFaint, fontSize: fs(14), fontFamily: font.semiBold, marginTop: s(40) },
   loadingFooter: { marginVertical: s(24) },
-  grid: { paddingRight: s(24), paddingBottom: s(40), paddingTop: s(10) },
+  grid: { paddingLeft: s(4), paddingRight: s(24), paddingBottom: s(40), paddingTop: s(14) },
   row: { flexDirection: "row", marginBottom: ROW_GAP },
 });

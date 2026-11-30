@@ -189,7 +189,7 @@ const HEADER_H = s(64);
 // on the sidebar logo, same title size.
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg, paddingLeft: GRID_START },
-  listContent: { paddingRight: s(24), paddingBottom: s(40), paddingTop: s(10) },
+  listContent: { paddingLeft: s(4), paddingRight: s(24), paddingBottom: s(40), paddingTop: s(14) },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -198,8 +198,8 @@ const styles = StyleSheet.create({
     marginTop: s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height / 2 - HEADER_H / 2,
     marginBottom: s(10),
   },
-  titleBar: { width: s(5), height: s(20), borderRadius: 3, backgroundColor: "#fff" },
-  title: { color: "#fff", fontSize: fs(18), fontFamily: font.bold },
+  titleBar: { width: s(4), height: s(18), borderRadius: 3, backgroundColor: "#fff" },
+  title: { color: "#fff", fontSize: fs(19), fontFamily: font.semiBold, includeFontPadding: false },
   count: { color: colors.textSecondary, fontSize: fs(13), fontFamily: font.bold, marginLeft: s(8) },
   row: { flexDirection: "row", marginBottom: ROW_GAP },
 });

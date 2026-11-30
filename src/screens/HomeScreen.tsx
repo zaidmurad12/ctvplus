@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { View, Text, Image, ScrollView, StyleSheet, ActivityIndicator, Animated, Dimensions } from "react-native";
+import { View, Text, Image, ScrollView, StyleSheet, ActivityIndicator, Animated, Dimensions, Easing } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
 import type { Category, Movie } from "../api";
 import { posterUrl, HOME_ROW_MAX_ITEMS } from "../api";
 import Focusable from "../components/Focusable";
+import { ExpandedPanel } from "../components/MovieCard";
 import FocusRing from "../components/FocusRing";
 import LogoImage from "../components/LogoImage";
 import { colors, font, focusShadow, spacing } from "../theme";
@@ -28,7 +29,8 @@ const RECENT_CATEGORY_ID = "recent";
 // (rowBlock below), not a shrink-wrap to content, so the gap between consecutive rows was
 // whatever slack sat between each row's own actual content (title + strip) and this number - the
 // tighter this is to that real content height, the less empty space shows between rows.
-const ROW_HEIGHT = s(258);
+// Taller than the card strip needs (was 258): room above and below the cards for the bigger open card.
+const ROW_HEIGHT = s(302);
 // Taller than before (was 360, then 410) - per explicit request, now that the story text
 // underneath the logo is gone entirely: the extra room goes to the backdrop itself (this View
 // clips its own Image to exactly this height), showing more of the poster/backdrop instead of
@@ -84,6 +86,13 @@ const ROW_MAX_ITEMS = HOME_ROW_MAX_ITEMS;
 const INITIAL_ROWS = 3;
 // One card's footprint along a row: recentCard's width plus its two side margins.
 const RAIL_STEP = s(360) + 2 * s(6);
+// The open card (see CategoryRow): 1.2x the card, centred on it vertically, opening to the right.
+const RAIL_CARD_W = s(360);
+const RAIL_CARD_H = Math.round((RAIL_CARD_W * 9) / 16);
+const RAIL_PANEL_W = Math.round(RAIL_CARD_W * 1.2);
+const RAIL_PANEL_H = Math.round(RAIL_CARD_H * 1.2);
+const RAIL_PAD_TOP = s(32);
+const RAIL_EXPAND_DELAY_MS = 420;
 
 interface Props {
   heroMovies: Movie[];
@@ -274,6 +283,21 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
     };
   }, [heroMovies, active, scheduleHeroAutoRotate]);
 
+  // Which card is open - one value for the whole page (see BrowseScreen's openCell for why).
+  const [openCell, setOpenCell] = useState<{ row: number; index: number } | null>(null);
+  const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (openTimerRef.current) clearTimeout(openTimerRef.current);
+  }, []);
+  const onCardOpenFocus = useCallback((row: number, index: number, focused: boolean) => {
+    if (openTimerRef.current) clearTimeout(openTimerRef.current);
+    if (!focused) {
+      setOpenCell((c) => (c && c.row === row && c.index === index ? null : c));
+      return;
+    }
+    setOpenCell((c) => (c && (c.row !== row || c.index !== index) ? null : c));
+    openTimerRef.current = setTimeout(() => setOpenCell({ row, index }), RAIL_EXPAND_DELAY_MS);
+  }, []);
   const onRowFocusChange = useCallback(
     (index: number, movie: Movie) => {
       scrollToRow(index);
@@ -531,6 +555,8 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
           <CategoryRow
             key={cat.id}
             title={pickText(cat.titleAr, cat.titleEn, lang)}
+            openIndex={openCell && openCell.row === index ? openCell.index : null}
+            onCardOpenFocus={onCardOpenFocus}
             items={rowItems[index]}
             // A row shows a head of ROW_MAX_ITEMS; the card at its end opens the rest. `cat.loadAll` is
             // only ever set when there's actually more to fetch - see api.ts's sectionsToCategories.
@@ -580,7 +606,11 @@ const CategoryRow = React.memo(function CategoryRow({
   isCurrent,
   detached,
   windowed,
+  openIndex,
+  onCardOpenFocus,
 }: {
+  openIndex: number | null;
+  onCardOpenFocus: (row: number, index: number, focused: boolean) => void;
   title: string;
   items: Movie[];
   // Set only when this row has a "View more" card at its end.
@@ -639,8 +669,54 @@ const CategoryRow = React.memo(function CategoryRow({
   }, [windowed, items.length]);
   const builtCardsRef = useRef(builtCards);
   builtCardsRef.current = builtCards;
+  // The open card: a bigger copy of the card (picture + details) drawn over the strip as its last
+  // child, the cards after it sliding right to make room - transforms only, native-driven, started
+  // once the bigger picture has loaded (see BrowseScreen's Row for the same reasoning).
+  const shifts = useRef<Animated.Value[]>([]);
+  const shiftCount = items.length + 1;
+  if (shifts.current.length !== shiftCount) shifts.current = Array.from({ length: shiftCount }, (_, i) => shifts.current[i] ?? new Animated.Value(0));
+  const panelOpacity = useRef(new Animated.Value(0)).current;
+  const [panelIndex, setPanelIndex] = useState<number | null>(null);
+  const pendingOpenRef = useRef<number | null>(null);
+  const animateOpen = useCallback(
+    (index: number | null, done?: () => void) => {
+      Animated.parallel([
+        ...shifts.current.map((v, i) =>
+          Animated.timing(v, {
+            toValue: index != null && i > index ? RAIL_PANEL_W - RAIL_CARD_W : 0,
+            duration: index == null ? 220 : 300,
+            easing: Easing.bezier(0.22, 1, 0.36, 1),
+            useNativeDriver: true,
+          })
+        ),
+        Animated.timing(panelOpacity, { toValue: index == null ? 0 : 1, duration: index == null ? 140 : 240, useNativeDriver: true }),
+      ]).start(({ finished }) => finished && done?.());
+    },
+    [panelOpacity]
+  );
+  const startOpen = useCallback(() => {
+    const index = pendingOpenRef.current;
+    if (index == null) return;
+    pendingOpenRef.current = null;
+    animateOpen(index);
+  }, [animateOpen]);
+  useEffect(() => {
+    if (openIndex == null) {
+      pendingOpenRef.current = null;
+      animateOpen(null, () => setPanelIndex(null));
+      return;
+    }
+    panelOpacity.setValue(0);
+    setPanelIndex(openIndex);
+    pendingOpenRef.current = openIndex;
+    const fallback = setTimeout(startOpen, 600);
+    return () => clearTimeout(fallback);
+  }, [openIndex, animateOpen, startOpen, panelOpacity]);
+  const panelMovie = panelIndex != null ? items[panelIndex] : undefined;
+
   const handleCardFocusChange = useCallback(
     (index: number, focused: boolean) => {
+      onCardOpenFocus(rowIndex, index, focused);
       if (!focused) return;
       // One smooth, animated scroll that keeps the focused card at the row's start - in place of
       // Android's own instant jump to the focused child (scrollsChildToFocus is off below), the
@@ -652,7 +728,7 @@ const CategoryRow = React.memo(function CategoryRow({
         setBuiltCards((n) => Math.min(items.length, n + ROW_WINDOW_STEP));
       }
     },
-    [onRowFocusChange, rowIndex, items]
+    [onRowFocusChange, onCardOpenFocus, rowIndex, items]
   );
 
   return (
@@ -678,8 +754,8 @@ const CategoryRow = React.memo(function CategoryRow({
           style={detached && stripHeight.current > 0 ? styles.detachedStrip : undefined}
         >
           {items.slice(0, builtCards).map((movie, i) => (
+            <Animated.View key={movie.id} style={{ transform: [{ translateX: shifts.current[i] }] }}>
             <RecentCard
-              key={movie.id}
               ref={(node: View | null) => {
                 clamp.setRef(i)(node);
                 if (i === 0 && firstCardRef) firstCardRef.current = node;
@@ -710,8 +786,10 @@ const CategoryRow = React.memo(function CategoryRow({
               nextFocusLeft={i === 0 ? homeHandle ?? undefined : undefined}
               nextFocusRight={i === items.length - 1 && !hasMore ? clamp.clampRight() : undefined}
             />
+            </Animated.View>
           ))}
           {hasMore && builtCards >= items.length && (
+            <Animated.View style={{ transform: [{ translateX: shifts.current[items.length] }] }}>
             <Focusable
               ref={clamp.setRef(items.length)}
               onPress={handleOpenMore}
@@ -729,6 +807,19 @@ const CategoryRow = React.memo(function CategoryRow({
                 </View>
               )}
             </Focusable>
+            </Animated.View>
+          )}
+          {!!panelMovie && panelIndex != null && (
+            <ExpandedPanel
+              movie={panelMovie}
+              lang={lang}
+              width={RAIL_PANEL_W}
+              height={RAIL_PANEL_H}
+              left={spacing.contentStart - spacing.sidebarWidth + panelIndex * RAIL_STEP + s(6)}
+              top={RAIL_PAD_TOP - (RAIL_PANEL_H - RAIL_CARD_H) / 2}
+              opacity={panelOpacity}
+              onReady={startOpen}
+            />
           )}
         </ScrollView>
       </View>
@@ -915,7 +1006,7 @@ const styles = StyleSheet.create({
   detachedStrip: { display: "none" },
   railClip: { marginLeft: spacing.sidebarWidth, overflow: "hidden" },
   railTitleBar: { width: s(4), height: s(17), borderRadius: 3, backgroundColor: "#fff" },
-  railTitle: { color: "#fff", fontSize: fs(17), fontFamily: font.bold, letterSpacing: 0.2 },
+  railTitle: { color: "#fff", fontSize: fs(17), fontFamily: font.semiBold, letterSpacing: 0.2 },
   // paddingLeft here is contentStart *minus* the sidebarWidth railClip's own marginLeft above
   // already accounts for - without it the first card sits flush against this box's own x=0 with
   // no buffer of its own. paddingTop/Bottom trimmed down (was 20/20) as part of shrinking
@@ -925,8 +1016,8 @@ const styles = StyleSheet.create({
   recentStripContent: {
     paddingLeft: spacing.contentStart - spacing.sidebarWidth,
     paddingRight: s(24),
-    paddingTop: s(10),
-    paddingBottom: s(10),
+    paddingTop: RAIL_PAD_TOP,
+    paddingBottom: RAIL_PAD_TOP,
   },
   imdbBadge: { backgroundColor: colors.imdbYellow, borderRadius: 3, paddingHorizontal: s(5), paddingVertical: 1 },
   imdbBadgeText: { color: "#000", fontSize: fs(9), fontFamily: font.black },

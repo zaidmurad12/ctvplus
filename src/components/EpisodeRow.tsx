@@ -317,7 +317,7 @@ const styles = StyleSheet.create({
   infoDuration: { color: colors.textMuted, fontSize: fs(13), lineHeight: fs(28), fontFamily: font.semiBold },
   infoStory: { color: colors.textSecondary, fontSize: fs(14), lineHeight: fs(21), fontFamily: font.semiBold },
   // Vertical room so the highlight ring outside the card isn't clipped by the scroll view.
-  list: { paddingHorizontal: s(LIST_PADDING), paddingVertical: s(8) },
+  list: { paddingHorizontal: s(LIST_PADDING), paddingVertical: s(12) },
   track: { height: thumbHeight + 2 * (s(CARD_PADDING) + CARD_BORDER) },
   cardSlot: { position: "absolute", top: 0 },
   // No gap/padding for a second child anymore - the title used to be a separate line below the

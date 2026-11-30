@@ -3,7 +3,8 @@ import { View, Text, ActivityIndicator, StyleSheet, NativeEventEmitter, NativeMo
 import { WebView } from "react-native-webview";
 import LinearGradient from "react-native-linear-gradient";
 import Video, { BufferingStrategyType, OnLoadData, OnProgressData, VideoRef, ViewType } from "react-native-video";
-import { Play, Pause, ShieldAlert, Subtitles, Settings, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Check, SkipForward, Scissors } from "lucide-react-native";
+import { Play, Pause, ShieldAlert, Subtitles, Settings, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Check, SkipForward } from "lucide-react-native";
+import FamilyFilterIcon from "../components/FamilyFilterIcon";
 import EpisodeRow, { type EpisodeRowZone } from "../components/EpisodeRow";
 import PlayerPauseInfo from "../components/PlayerPauseInfo";
 import type { Movie, Season, Episode, StreamServer, SkipRange } from "../api";
@@ -165,6 +166,9 @@ interface WatchProgressEntry {
   positionSeconds: number;
   durationSeconds: number;
   updatedAt: number;
+  // Only on the "series:<id>" entry (see saveWatchProgress): which episode it is about.
+  season?: number;
+  episode?: number;
 }
 const WATCH_PROGRESS_MAX = 300;
 let watchProgressMap: Record<string, WatchProgressEntry> | null = null;
@@ -492,87 +496,11 @@ export default function VideoPlayerScreen({
   // grows the further into the file you go, so no single constant offset can fix more than one
   // moment of it. subtitleSpeed corrects that proportionally; effectiveTime below applies both
   // (speed first, since it's the rate the whole raw timeline runs at, then the constant offset).
-  const [subtitleOffsetMs, setSubtitleOffsetMs] = useState(0);
-  const [subtitleSpeed, setSubtitleSpeed] = useState(1);
+  // No subtitle sync any more (no offset/speed, nothing saved per title, no server defaults) -
+  // removed at the owner's request to keep playback lighter. Cues play at the video's own time.
+  // The id this title's resume point is saved under (movie or episode).
   const syncStorageKey = episode?.id ?? movie.id;
-  const syncLoadedRef = useRef(false);
-  // Populated below, once subtitleTrack itself is computed further down this function - read
-  // through a ref here (not a direct reference) purely because of *source order*, not timing:
-  // this effect's own body only ever runs later, asynchronously (after loadJson's own await), by
-  // which point every effect from this same render (including the one that fills this ref) has
-  // already committed regardless of which one is textually declared first.
-  const subtitleTrackDefaultsRef = useRef<{ defaultOffsetMs: number; defaultSpeed: number } | undefined>(undefined);
-  useEffect(() => {
-    syncLoadedRef.current = false;
-    let cancelled = false;
-    loadJson<Record<string, SubtitleSyncEntry | number>>(storageKeys.subtitleDelays, {}).then((map) => {
-      if (cancelled) return;
-      const saved = map[syncStorageKey];
-      const serverOffsetMs = subtitleTrackDefaultsRef.current?.defaultOffsetMs ?? 0;
-      const serverSpeed = subtitleTrackDefaultsRef.current?.defaultSpeed ?? 1;
-      // A saved entry that recorded what the server default was *at save time* (see
-      // SubtitleSyncEntry's own comment) and no longer matches the server's current value means
-      // an admin has corrected this title's sync (via apps/admin's PreviewModal) since this local
-      // save was made - reported as "I saved a correction in the admin panel and the app never
-      // picked it up," because a local save, once it existed, used to win unconditionally forever
-      // regardless of how stale it got. Falling through to the (now-current) server default here
-      // instead of trusting the stale local one is what actually lets a later admin fix land on a
-      // device that already has an old save for this exact title. A legacy save with no recorded
-      // server-at-save values (plain-number format, or an object saved before this field existed)
-      // can't be judged either way, so it's still trusted as-is rather than discarded.
-      const isStaleAgainstNewServerDefault =
-        saved &&
-        typeof saved !== "number" &&
-        saved.serverOffsetMsAtSave !== undefined &&
-        saved.serverSpeedAtSave !== undefined &&
-        (saved.serverOffsetMsAtSave !== serverOffsetMs || saved.serverSpeedAtSave !== serverSpeed);
 
-      if (typeof saved === "number") {
-        // The pre-speed-correction save format (just a delay in ms, speed implicitly 1) - read
-        // the same way it always behaved instead of discarding it.
-        setSubtitleOffsetMs(saved);
-        setSubtitleSpeed(1);
-      } else if (saved && !isStaleAgainstNewServerDefault) {
-        setSubtitleOffsetMs(saved.offsetMs);
-        setSubtitleSpeed(saved.speed);
-      } else {
-        // Either no local override yet for this exact title, or one that turned out to be stale
-        // against a newer server default (see isStaleAgainstNewServerDefault above) - start from
-        // the backend's own manually-entered default instead of always defaulting to "no
-        // correction," so a viewer gets whatever the admin panel already has on file for this
-        // title, not silently reset to unsynced.
-        setSubtitleOffsetMs(serverOffsetMs);
-        setSubtitleSpeed(serverSpeed);
-      }
-      syncLoadedRef.current = true;
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [syncStorageKey]);
-  useEffect(() => {
-    if (!syncLoadedRef.current) return;
-    loadJson<Record<string, SubtitleSyncEntry | number>>(storageKeys.subtitleDelays, {}).then((map) => {
-      saveJson(storageKeys.subtitleDelays, {
-        ...map,
-        [syncStorageKey]: {
-          offsetMs: subtitleOffsetMs,
-          speed: subtitleSpeed,
-          // Recorded so a *future* admin correction (see isStaleAgainstNewServerDefault above)
-          // can tell this save apart from one that already reflects it.
-          serverOffsetMsAtSave: subtitleTrackDefaultsRef.current?.defaultOffsetMs ?? 0,
-          serverSpeedAtSave: subtitleTrackDefaultsRef.current?.defaultSpeed ?? 1,
-        },
-      });
-    });
-  }, [subtitleOffsetMs, subtitleSpeed, syncStorageKey]);
-
-  const handleManualOffsetChange = (ms: number) => {
-    setSubtitleOffsetMs(ms);
-  };
-  const handleManualSpeedChange = (sp: number) => {
-    setSubtitleSpeed(sp);
-  };
 
   // "Continue watching" - resumes from wherever this exact title (movie or episode) last
   // stopped, instead of always restarting from zero. Loaded once per syncStorageKey and consumed
@@ -614,6 +542,13 @@ export default function VideoPlayerScreen({
       delete map[syncStorageKey];
       if (!nearEnd && positionSeconds >= 10) {
         map[syncStorageKey] = { positionSeconds, durationSeconds, updatedAt: Date.now() };
+      }
+      // The Library's "continue watching" shows, per series, the episode reached and how far into it
+      // - one entry per series that always holds the latest episode played (finished ones included).
+      if (episode && season && positionSeconds >= 10) {
+        const key = `series:${movie.id}`;
+        delete map[key];
+        map[key] = { positionSeconds: nearEnd ? durationSeconds : positionSeconds, durationSeconds, updatedAt: Date.now(), season: season.number, episode: episode.number };
       }
       // Oldest entries dropped past the cap - the map is rewritten on every save during playback.
       const keys = Object.keys(map);
@@ -799,11 +734,6 @@ export default function VideoPlayerScreen({
   // falling back to whatever single track exists otherwise.
   const availableSubtitles = episode?.subtitles?.length ? episode.subtitles : movie.subtitles;
   const subtitleTrack = pickSubtitleTrack(availableSubtitles, subtitleSettings.language);
-  useEffect(() => {
-    subtitleTrackDefaultsRef.current = subtitleTrack
-      ? { defaultOffsetMs: subtitleTrack.defaultOffsetMs, defaultSpeed: subtitleTrack.defaultSpeed }
-      : undefined;
-  }, [subtitleTrack]);
   useEffect(() => {
     if (!subtitleTrack) {
       setCues([]);
@@ -1722,7 +1652,7 @@ export default function VideoPlayerScreen({
                   ytDurationRef.current = data.duration || 0;
                 }
                 const nextCue = subtitleSettings.enabled
-                  ? activeCueText(cues, (t - subtitleOffsetMs / 1000) / subtitleSpeed)
+                  ? activeCueText(cues, t)
                   : null;
                 setYtCueText((prev) => (prev === nextCue ? prev : nextCue));
               }
@@ -1918,10 +1848,6 @@ export default function VideoPlayerScreen({
             lang={lang}
             settings={subtitleSettings}
             onChangeSettings={onChangeSubtitleSettings}
-            offsetMs={subtitleOffsetMs}
-            onChangeOffset={handleManualOffsetChange}
-            speed={subtitleSpeed}
-            onChangeSpeed={handleManualSpeedChange}
             exitDownHandle={focusHandles.subtitlesBtn}
           />
         )}
@@ -2006,7 +1932,7 @@ export default function VideoPlayerScreen({
           // changed (the common case, several times a second), since React bails out on an
           // identical primitive value.
           const nextCue = subtitleSettings.enabled
-            ? activeCueText(cues, (data.currentTime - subtitleOffsetMs / 1000) / subtitleSpeed)
+            ? activeCueText(cues, data.currentTime)
             : null;
           cueStore.set(nextCue);
           // Throttled to roughly once every 10s of real time, independent of how often
@@ -2207,7 +2133,7 @@ export default function VideoPlayerScreen({
             />
             {hasFamilyScenes && (
               <CtrlButton
-                Icon={Scissors}
+                Icon={FamilyFilterIcon as unknown as typeof Play}
                 struck={!familyOn}
                 focusable={!subtitlePanelOpen && !qualityPanelOpen}
                 forceFocused={activeControl === "family"}
@@ -2374,10 +2300,6 @@ export default function VideoPlayerScreen({
           lang={lang}
           settings={subtitleSettings}
           onChangeSettings={onChangeSubtitleSettings}
-          offsetMs={subtitleOffsetMs}
-          onChangeOffset={handleManualOffsetChange}
-          speed={subtitleSpeed}
-          onChangeSpeed={handleManualSpeedChange}
           exitDownHandle={focusHandles.subtitlesBtn}
         />
       )}
@@ -2414,447 +2336,78 @@ function SubtitlePanel({
   lang,
   settings,
   onChangeSettings,
-  offsetMs,
-  onChangeOffset,
-  speed,
-  onChangeSpeed,
   exitDownHandle,
 }: {
   lang: Lang;
   settings: SubtitleSettings;
   onChangeSettings: (settings: SubtitleSettings) => void;
-  offsetMs: number;
-  onChangeOffset: (ms: number) => void;
-  speed: number;
-  onChangeSpeed: (speed: number) => void;
-  // The subtitles button's own node handle - the panel's last row points nextFocusDown here so DOWN off
-  // the bottom of the panel exits it instead of going nowhere.
   exitDownHandle?: number;
 }) {
-  const OFFSET_STEP_MS = 250;
-  // Raised from 15s - some real releases (a subtitle file muxed for a different cut/release of
-  // the same title) are off by more than that.
-  const MAX_OFFSET_MS = 60000;
-  const SPEED_STEP = 0.005;
-  const MIN_SPEED = 0.85;
-  const MAX_SPEED = 1.18;
-  const offsetSeconds = (offsetMs / 1000).toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
-  const offsetLabel = `${offsetMs > 0 ? "+" : ""}${offsetSeconds}`;
-  const speedLabel = `${(speed * 100).toFixed(1)}%`;
-  const sizeIndex = SUBTITLE_SIZES.findIndex((sz) => sz.key === settings.size);
-  // The panel had grown into one long scroll of settings *and* sync controls together (reported
-  // as "the subtitle settings list has gotten too long") - split into two collapsible sections,
-  // accordion-style (opening one closes the other), each collapsed to just its own header row
-  // when not the active one.
-  const [openSection, setOpenSection] = useState<"settings" | "sync">("settings");
-  // Even with the two sections above collapsed independently, "settings" alone still stacked
-  // five rows' worth of controls (two toggles, font, size, color) at once - still reported as
-  // "the list is too long." Font/size/color specifically (the ones with a real control body, not
-  // just a single-line toggle) now collapse the same way sectionA/B do, one level deeper: each
-  // shows only its own name until it's the one that's focused, then expands to reveal its control
-  // - moving to a different row's header collapses this one back down automatically, no press
-  // needed. Same idea applied to sync's delay/speed rows below.
-  const [openSettingRow, setOpenSettingRow] = useState<"language" | "font" | "size" | "color" | null>(null);
-  const [openSyncRow, setOpenSyncRow] = useState<"delay" | "speed" | null>(null);
-
-  // hasTVPreferredFocus alone doesn't reliably move real Android focus here: this panel mounts
-  // as a *new sibling* next to the subtitles button, which never itself lost focus - there's no
-  // "nothing is focused yet" moment for Android's initial-focus search to resolve into this
-  // subtree the way that prop assumes. Same fix already used elsewhere in this screen for the
-  // same underlying issue (see the play/pause retry-focus effect in VideoPlayerScreen): reach in
-  // imperatively and retry a few times with backoff, since a slow first layout pass can still
-  // lose the very first attempt.
-  const sectionAHeaderRef = useRef<View>(null);
-  useEffect(() => retryFocus(sectionAHeaderRef), []);
-
-  // Every row below chained explicitly (not left to Android's own default up/down neighbor
-  // search) - reported as focus getting stuck partway down this exact panel (never reaching the
-  // delay buttons, and so never reaching the exit-via-down handle past them either), the same
-  // class of default-geometry failure already seen elsewhere in this file. One ref per row -
-  // only the row's *first* focusable needs one, since that's the only handle a vertical
-  // chain between rows actually needs - resolved the same one-shot "bump on mount" way as
-  // VideoPlayerScreen's own focusHandles.
-  const sectionBHeaderRef = useRef<View>(null);
+  // Three things only: subtitles on/off, the shade behind them, and their size (left/right on the
+  // size row). Language/font/colour live in Settings or are gone; sync was removed entirely.
+  const sizeIndex = Math.max(0, SUBTITLE_SIZES.findIndex((sz) => sz.key === settings.size));
+  const sizePct = SUBTITLE_SIZES.length > 1 ? (sizeIndex / (SUBTITLE_SIZES.length - 1)) * 100 : 0;
   const toggle1Ref = useRef<View>(null);
   const toggle2Ref = useRef<View>(null);
-  const languageHeaderRef = useRef<View>(null);
-  const languageRef = useRef<View>(null);
-  const fontHeaderRef = useRef<View>(null);
-  const fontRef = useRef<View>(null);
-  const sizeHeaderRef = useRef<View>(null);
-  const colorHeaderRef = useRef<View>(null);
-  const swatchRef = useRef<View>(null);
-  const delayHeaderRef = useRef<View>(null);
-  const offsetLeftRef = useRef<View>(null);
-  const offsetRightRef = useRef<View>(null);
-  const speedHeaderRef = useRef<View>(null);
-  const speedLeftRef = useRef<View>(null);
-  const speedRightRef = useRef<View>(null);
-  const [panelHandleBump, bumpPanelHandles] = useState(0);
+  const sizeRef = useRef<View>(null);
+  useEffect(() => retryFocus(toggle1Ref), []);
+  const [handleBump, bumpHandles] = useState(0);
   useEffect(() => {
-    // A single bump right after mount has intermittently missed the *last* row added to this
-    // chain (reported as "can't go back up from the last row," while every other already-
-    // established hop in this same chain keeps working) - a second bump shortly after gives
-    // Android's own layout pass more time to fully settle every ref before nextFocusUp/Down are
-    // read off rowHandles one more time, same "first attempt can lose the race" story as
-    // retryFocus elsewhere in this file. Re-runs on every openSection/openSettingRow/openSyncRow
-    // change too, since expanding/collapsing any of them mounts/unmounts its own rows - the same
-    // handles need refreshing exactly like a fresh mount would.
-    bumpPanelHandles((b) => b + 1);
-    const timer = setTimeout(() => bumpPanelHandles((b) => b + 1), 300);
+    bumpHandles(1);
+    const timer = setTimeout(() => bumpHandles(2), 300);
     return () => clearTimeout(timer);
-  }, [openSection, openSettingRow, openSyncRow]);
-  const rowHandles = React.useMemo(
+  }, []);
+  const h = React.useMemo(
     () => ({
-      sectionAHeader: findNodeHandle(sectionAHeaderRef.current) ?? undefined,
-      sectionBHeader: findNodeHandle(sectionBHeaderRef.current) ?? undefined,
       toggle1: findNodeHandle(toggle1Ref.current) ?? undefined,
       toggle2: findNodeHandle(toggle2Ref.current) ?? undefined,
-      languageHeader: findNodeHandle(languageHeaderRef.current) ?? undefined,
-      language: findNodeHandle(languageRef.current) ?? undefined,
-      fontHeader: findNodeHandle(fontHeaderRef.current) ?? undefined,
-      font: findNodeHandle(fontRef.current) ?? undefined,
-      sizeHeader: findNodeHandle(sizeHeaderRef.current) ?? undefined,
-      colorHeader: findNodeHandle(colorHeaderRef.current) ?? undefined,
-      swatch: findNodeHandle(swatchRef.current) ?? undefined,
-      delayHeader: findNodeHandle(delayHeaderRef.current) ?? undefined,
-      offsetLeft: findNodeHandle(offsetLeftRef.current) ?? undefined,
-      offsetRight: findNodeHandle(offsetRightRef.current) ?? undefined,
-      speedHeader: findNodeHandle(speedHeaderRef.current) ?? undefined,
-      speedLeft: findNodeHandle(speedLeftRef.current) ?? undefined,
-      speedRight: findNodeHandle(speedRightRef.current) ?? undefined,
+      size: findNodeHandle(sizeRef.current) ?? undefined,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [panelHandleBump]
+    [handleBump]
   );
-
+  const ar = lang === "ar";
   return (
     <View style={styles.subtitlePanelWrap} pointerEvents="box-none">
       <View style={styles.subtitlePanel}>
-        <PanelSectionHeader
-          ref={sectionAHeaderRef}
-          hasTVPreferredFocus
-          expanded={openSection === "settings"}
-          label={lang === "ar" ? "إعدادات الترجمة" : "Subtitle settings"}
-          onPress={() => setOpenSection("settings")}
-          nextFocusDown={openSection === "settings" ? rowHandles.toggle1 : rowHandles.sectionBHeader}
-        />
-        {openSection === "settings" && (
-          <>
+        <Text style={styles.subtitlePanelTitle}>{ar ? "الترجمة" : "Subtitles"}</Text>
         <PanelToggleRow
           ref={toggle1Ref}
-          nextFocusUp={rowHandles.sectionAHeader}
-          nextFocusDown={rowHandles.toggle2}
-          label={lang === "ar" ? "تفعيل الترجمة" : "Activate translation"}
+          nextFocusUp={h.toggle1}
+          nextFocusDown={h.toggle2}
+          label={ar ? "تشغيل الترجمة" : "Show subtitles"}
           value={settings.enabled}
           onChange={(v) => onChangeSettings({ ...settings, enabled: v })}
         />
         <PanelToggleRow
           ref={toggle2Ref}
-          nextFocusUp={rowHandles.toggle1}
-          nextFocusDown={rowHandles.languageHeader}
-          label={lang === "ar" ? "ظل الترجمة" : "Subtitle shadow"}
-          description={lang === "ar" ? "تفعيل أو تعطيل الظل خلف الترجمة." : "Enable or disable shadow behind subtitles."}
+          nextFocusUp={h.toggle1}
+          nextFocusDown={h.size}
+          label={ar ? "تظليل الترجمة" : "Subtitle shade"}
           value={settings.background}
           onChange={(v) => onChangeSettings({ ...settings, background: v })}
           divider
         />
-
         <PanelSectionHeader
-          ref={languageHeaderRef}
-          expanded={openSettingRow === "language"}
-          label={lang === "ar" ? "لغة الترجمة" : "Subtitle language"}
-          onPress={() => setOpenSettingRow((r) => (r === "language" ? null : "language"))}
-          onFocusChange={(f) => f && setOpenSettingRow("language")}
-          nextFocusUp={rowHandles.toggle2}
-          nextFocusDown={openSettingRow === "language" ? rowHandles.language : rowHandles.fontHeader}
-        />
-        {openSettingRow === "language" && (
-          <View style={styles.panelSection}>
-            <View style={styles.segmented}>
-              {([
-                { key: "ar", label: "العربية" },
-                { key: "en", label: "English" },
-              ] as const).map((option, i) => (
-                <View key={option.key} style={styles.segmentItemWrap}>
-                  <Focusable
-                    ref={i === 0 ? languageRef : undefined}
-                    nextFocusUp={i === 0 ? rowHandles.languageHeader : undefined}
-                    nextFocusDown={rowHandles.fontHeader}
-                    onPress={() => onChangeSettings({ ...settings, language: option.key })}
-                    style={styles.segmentItemTouch}
-                    scaleTo={1.04}
-                    focusRadius={radius.pill}
-                    clipFocusOverflow
-                  >
-                    {(focused: boolean) => (
-                      <View style={[styles.segmentItem, settings.language === option.key && !focused && styles.segmentItemActive, focused && styles.segmentItemFocused]}>
-                        <Text
-                          style={[styles.segmentText, settings.language === option.key && styles.segmentTextActive, focused && styles.segmentTextFocused]}
-                          numberOfLines={1}
-                        >
-                          {option.label}
-                        </Text>
-                      </View>
-                    )}
-                  </Focusable>
-                </View>
-              ))}
-            </View>
-          </View>
-        )}
-
-        <PanelSectionHeader
-          ref={fontHeaderRef}
-          expanded={openSettingRow === "font"}
-          label={lang === "ar" ? "الخط" : "Font"}
-          onPress={() => setOpenSettingRow((r) => (r === "font" ? null : "font"))}
-          onFocusChange={(f) => f && setOpenSettingRow("font")}
-          nextFocusUp={openSettingRow === "language" ? rowHandles.language : rowHandles.languageHeader}
-          nextFocusDown={openSettingRow === "font" ? rowHandles.font : rowHandles.sizeHeader}
-        />
-        {openSettingRow === "font" && (
-          <View style={styles.panelSection}>
-            <View style={styles.segmented}>
-              {SUBTITLE_FONTS.map((f, i) => (
-                // A plain flex:1 View wrapper, not flex:1 on Focusable's own rendered child -
-                // Focusable's `style` prop only ever reaches its *inner* Animated.View, never the
-                // Pressable actually sitting in this row (same issue VirtualKeyboard's own keys
-                // ran into), so flex:1 on that inner View had no properly-sized flex parent to
-                // resolve against and collapsed to ~zero width - reported as the font options (and
-                // the delay buttons below, same pattern) simply not showing at all.
-                <View key={f.key} style={styles.segmentItemWrap}>
-                  <Focusable
-                    ref={i === 0 ? fontRef : undefined}
-                    nextFocusUp={i === 0 ? rowHandles.fontHeader : undefined}
-                    nextFocusDown={rowHandles.sizeHeader}
-                    onPress={() => onChangeSettings({ ...settings, font: f.key })}
-                    style={styles.segmentItemTouch}
-                    scaleTo={1.04}
-                    focusRadius={radius.pill}
-                    clipFocusOverflow
-                  >
-                    {(focused: boolean) => (
-                      <View style={[styles.segmentItem, settings.font === f.key && !focused && styles.segmentItemActive, focused && styles.segmentItemFocused]}>
-                        {/* Plain panel font, not each option's own typeface - a per-option preview
-                            looked nice but rendered completely blank on at least one real device
-                            (reported as "the font types don't show at all"), which is worse than
-                            losing the preview. */}
-                        <Text
-                          style={[styles.segmentText, settings.font === f.key && styles.segmentTextActive, focused && styles.segmentTextFocused]}
-                          numberOfLines={1}
-                        >
-                          {lang === "ar" ? f.labelAr : f.labelEn}
-                        </Text>
-                      </View>
-                    )}
-                  </Focusable>
-                </View>
-              ))}
-            </View>
-          </View>
-        )}
-
-        <PanelSectionHeader
-          ref={sizeHeaderRef}
-          expanded={openSettingRow === "size"}
-          label={lang === "ar" ? "حجم الخط" : "Font size"}
-          onPress={() => setOpenSettingRow((r) => (r === "size" ? null : "size"))}
-          onFocusChange={(f) => f && setOpenSettingRow("size")}
-          nextFocusUp={rowHandles.fontHeader}
-          nextFocusDown={rowHandles.colorHeader}
+          ref={sizeRef}
+          expanded
+          label={ar ? "حجم الخط  ‹ ›" : "Size  ‹ ›"}
+          onPress={() => {}}
+          nextFocusUp={h.toggle2}
+          nextFocusDown={exitDownHandle ?? h.size}
           onSeekKey={(direction) => {
-            const delta = direction === "right" ? 1 : -1;
-            const next = Math.max(0, Math.min(SUBTITLE_SIZES.length - 1, sizeIndex + delta));
+            const next = Math.max(0, Math.min(SUBTITLE_SIZES.length - 1, sizeIndex + (direction === "right" ? 1 : -1)));
             if (next !== sizeIndex) onChangeSettings({ ...settings, size: SUBTITLE_SIZES[next].key });
           }}
         />
-        {openSettingRow === "size" && (
-          <View style={styles.panelSection}>
-            <Text style={[styles.panelValueText, { marginBottom: s(6) }]}>{SUBTITLE_SIZES[sizeIndex].percent}%</Text>
-            {/* Plain visual now, not a second focusable row - see PanelSectionHeader's own
-                onSeekKey comment above for why left/right on the header itself (reached the
-                instant this section opens, no further "reach the slider" hop needed) replaces
-                what used to be a separate StepSlider one nextFocusDown further down. */}
-            <View style={styles.sizeSliderTrack}>
-              <View style={styles.sizeSliderTrackBg} pointerEvents="none" />
-              <View
-                style={[styles.sizeSliderTrackFill, { width: `${SUBTITLE_SIZES.length > 1 ? (sizeIndex / (SUBTITLE_SIZES.length - 1)) * 100 : 0}%` }]}
-                pointerEvents="none"
-              />
-              <View
-                style={[styles.sizeSliderThumb, { left: `${SUBTITLE_SIZES.length > 1 ? (sizeIndex / (SUBTITLE_SIZES.length - 1)) * 100 : 0}%` }]}
-                pointerEvents="none"
-              />
-            </View>
-          </View>
-        )}
-
-        <PanelSectionHeader
-          ref={colorHeaderRef}
-          expanded={openSettingRow === "color"}
-          label={lang === "ar" ? "لون الخط" : "Font color"}
-          onPress={() => setOpenSettingRow((r) => (r === "color" ? null : "color"))}
-          onFocusChange={(f) => f && setOpenSettingRow("color")}
-          nextFocusUp={rowHandles.sizeHeader}
-          nextFocusDown={openSettingRow === "color" ? rowHandles.swatch : rowHandles.sectionBHeader}
-        />
-        {openSettingRow === "color" && (
-          <View style={styles.panelSection}>
-            <View style={styles.panelSwatchRow}>
-              {SUBTITLE_COLORS.map((c, i) => (
-                <Focusable
-                  key={c}
-                  ref={i === 0 ? swatchRef : undefined}
-                  nextFocusUp={i === 0 ? rowHandles.colorHeader : undefined}
-                  nextFocusDown={rowHandles.sectionBHeader}
-                  onPress={() => onChangeSettings({ ...settings, color: c })}
-                  scaleTo={1.1}
-                  focusRadius={s(12)}
-                >
-                  {(focused: boolean) => (
-                    <View style={[styles.panelSwatch, { backgroundColor: c }, focused && styles.panelSwatchFocused]}>
-                      {settings.color === c && <Check size={s(12)} color="#000" strokeWidth={3.5} />}
-                    </View>
-                  )}
-                </Focusable>
-              ))}
-            </View>
-          </View>
-        )}
-          </>
-        )}
-
-        <PanelSectionHeader
-          ref={sectionBHeaderRef}
-          expanded={openSection === "sync"}
-          label={lang === "ar" ? "مزامنة الترجمة" : "Subtitle sync"}
-          onPress={() => setOpenSection("sync")}
-          nextFocusUp={openSection === "settings" ? rowHandles.colorHeader : rowHandles.sectionAHeader}
-          nextFocusDown={openSection === "sync" ? rowHandles.delayHeader : exitDownHandle}
-        />
-        {openSection === "sync" && (
-          <>
-
-        <PanelSectionHeader
-          ref={delayHeaderRef}
-          expanded={openSyncRow === "delay"}
-          label={lang === "ar" ? "توقيت الترجمة" : "Subtitle delay"}
-          onPress={() => setOpenSyncRow((r) => (r === "delay" ? null : "delay"))}
-          onFocusChange={(f) => f && setOpenSyncRow("delay")}
-          nextFocusUp={rowHandles.sectionBHeader}
-          nextFocusDown={openSyncRow === "delay" ? rowHandles.offsetLeft : rowHandles.speedHeader}
-        />
-        {openSyncRow === "delay" && (
         <View style={styles.panelSection}>
-          {/* Centered as one compact group (not stretched edge-to-edge) and each button a plain
-              fixed-size box, not flex:1 on Focusable's own rendered child - same collapsed-width
-              issue as the font row above (see its own comment): a flex value there has no
-              properly-sized parent to resolve against, since the Pressable it actually sits on
-              shrink-wraps to content instead of adopting it. */}
-          <View style={[styles.panelStepperRow, styles.panelStepperRowSpaced]}>
-            <Focusable
-              ref={offsetLeftRef}
-              nextFocusUp={rowHandles.delayHeader}
-              nextFocusDown={rowHandles.speedHeader}
-              onPress={() => onChangeOffset(Math.min(MAX_OFFSET_MS, offsetMs + OFFSET_STEP_MS))}
-              style={styles.delayStepTouch}
-              scaleTo={1.05}
-              focusRadius={s(10)}
-              clipFocusOverflow
-            >
-              {(focused: boolean) => (
-                <View style={[styles.delayStepBtn, focused && styles.segmentItemFocused]}>
-                  <ChevronLeft size={s(18)} color={focused ? "#000" : "#fff"} />
-                  <Text style={[styles.delayStepLabel, focused && styles.segmentTextFocused]}>{lang === "ar" ? "تأخير" : "Later"}</Text>
-                </View>
-              )}
-            </Focusable>
-            <View style={styles.delayValueBox}>
-              <Text style={styles.panelDelayText}>{offsetLabel}</Text>
-              <Text style={styles.delayValueUnit}>{lang === "ar" ? "ث" : "s"}</Text>
-            </View>
-            {/* Both buttons in this row get the same explicit nextFocusDown, since which one
-                currently has focus depends on the viewer's own last press and either should
-                continue to the next row the same way. */}
-            <Focusable
-              ref={offsetRightRef}
-              nextFocusUp={rowHandles.delayHeader}
-              nextFocusDown={rowHandles.speedHeader}
-              onPress={() => onChangeOffset(Math.max(-MAX_OFFSET_MS, offsetMs - OFFSET_STEP_MS))}
-              style={styles.delayStepTouch}
-              scaleTo={1.05}
-              focusRadius={s(10)}
-              clipFocusOverflow
-            >
-              {(focused: boolean) => (
-                <View style={[styles.delayStepBtn, focused && styles.segmentItemFocused]}>
-                  <Text style={[styles.delayStepLabel, focused && styles.segmentTextFocused]}>{lang === "ar" ? "تقديم" : "Earlier"}</Text>
-                  <ChevronRight size={s(18)} color={focused ? "#000" : "#fff"} />
-                </View>
-              )}
-            </Focusable>
+          <Text style={[styles.panelValueText, { marginBottom: s(6) }]}>{SUBTITLE_SIZES[sizeIndex].percent}%</Text>
+          <View style={styles.sizeSliderTrack}>
+            <View style={styles.sizeSliderTrackBg} pointerEvents="none" />
+            <View style={[styles.sizeSliderTrackFill, { width: `${sizePct}%` }]} pointerEvents="none" />
+            <View style={[styles.sizeSliderThumb, { left: `${sizePct}%` }]} pointerEvents="none" />
           </View>
         </View>
-        )}
-
-        {/* A plain constant offset can only ever be correct at one point in the file - this
-            corrects a frame-rate mismatch's proportional drift on top of that (see
-            subtitleOffsetMs/subtitleSpeed's own comment in VideoPlayerScreen). */}
-        <PanelSectionHeader
-          ref={speedHeaderRef}
-          expanded={openSyncRow === "speed"}
-          label={lang === "ar" ? "سرعة الترجمة" : "Subtitle speed"}
-          onPress={() => setOpenSyncRow((r) => (r === "speed" ? null : "speed"))}
-          onFocusChange={(f) => f && setOpenSyncRow("speed")}
-          nextFocusUp={rowHandles.delayHeader}
-          nextFocusDown={openSyncRow === "speed" ? rowHandles.speedLeft : exitDownHandle}
-        />
-        {openSyncRow === "speed" && (
-        <View style={styles.panelSection}>
-          <View style={[styles.panelStepperRow, styles.panelStepperRowSpaced]}>
-            <Focusable
-              ref={speedLeftRef}
-              nextFocusUp={rowHandles.speedHeader}
-              nextFocusDown={exitDownHandle}
-              onPress={() => onChangeSpeed(Math.min(MAX_SPEED, Math.round((speed + SPEED_STEP) * 1000) / 1000))}
-              style={styles.delayStepTouch}
-              scaleTo={1.05}
-              focusRadius={s(10)}
-              clipFocusOverflow
-            >
-              {(focused: boolean) => (
-                <View style={[styles.delayStepBtn, focused && styles.segmentItemFocused]}>
-                  <ChevronLeft size={s(18)} color={focused ? "#000" : "#fff"} />
-                  <Text style={[styles.delayStepLabel, focused && styles.segmentTextFocused]}>{lang === "ar" ? "أبطأ" : "Slower"}</Text>
-                </View>
-              )}
-            </Focusable>
-            <View style={styles.delayValueBox}>
-              <Text style={styles.panelDelayText}>{speedLabel}</Text>
-            </View>
-            <Focusable
-              ref={speedRightRef}
-              nextFocusUp={rowHandles.speedHeader}
-              nextFocusDown={exitDownHandle}
-              onPress={() => onChangeSpeed(Math.max(MIN_SPEED, Math.round((speed - SPEED_STEP) * 1000) / 1000))}
-              style={styles.delayStepTouch}
-              scaleTo={1.05}
-              focusRadius={s(10)}
-              clipFocusOverflow
-            >
-              {(focused: boolean) => (
-                <View style={[styles.delayStepBtn, focused && styles.segmentItemFocused]}>
-                  <Text style={[styles.delayStepLabel, focused && styles.segmentTextFocused]}>{lang === "ar" ? "أسرع" : "Faster"}</Text>
-                  <ChevronRight size={s(18)} color={focused ? "#000" : "#fff"} />
-                </View>
-              )}
-            </Focusable>
-          </View>
-        </View>
-        )}
-          </>
-        )}
       </View>
     </View>
   );
@@ -3423,6 +2976,7 @@ const styles = StyleSheet.create({
   // Narrower and less padded than before (was 340/18, then 300/14) - per-row collapsing (see
   // openSettingRow/openSyncRow above) already did most of the work of shrinking this panel; this
   // trims the remaining chrome around it further to match, per explicit follow-up request.
+  subtitlePanelTitle: { color: "#fff", fontSize: fs(15), fontFamily: font.semiBold, marginBottom: s(6), paddingHorizontal: s(4) },
   subtitlePanel: {
     width: s(270),
     backgroundColor: "rgba(15,15,17,0.82)",

@@ -1,94 +1,255 @@
-import React, { useRef } from "react";
-import { View, Text, ScrollView, StyleSheet } from "react-native";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { View, Text, Image, ScrollView, StyleSheet } from "react-native";
+import LinearGradient from "react-native-linear-gradient";
+import { Bookmark, History, Play } from "lucide-react-native";
 import type { Movie } from "../api";
+import { posterUrl } from "../api";
 import MovieCard from "../components/MovieCard";
+import Focusable from "../components/Focusable";
+import FocusRing from "../components/FocusRing";
+import LogoImage from "../components/LogoImage";
 import { CARD_WIDTH_FILL } from "../gridLayout";
 import { colors, font, spacing, SIDEBAR_LOGO } from "../theme";
 import { s, fs } from "../scale";
-import { Lang, t } from "../i18n";
+import { Lang, pickText, t } from "../i18n";
+import { loadJson, storageKeys } from "../storage";
 
 interface Props {
   lang: Lang;
   watchLater: Movie[];
   history: Movie[];
+  // Series id -> "season:episode" last played (App's lastEpisodes).
+  lastEpisodes: Record<string, string>;
+  // True while the Library is the visible section - progress is re-read each time it opens.
+  active: boolean;
   onSelect: (movie: Movie) => void;
 }
 
-const RAIL_TOP_PADDING = 28;
+interface ProgressEntry {
+  positionSeconds: number;
+  durationSeconds: number;
+  updatedAt: number;
+  season?: number;
+  episode?: number;
+}
 
-// Watch Later and Watch History used to be two separate sidebar sections/screens for what is,
-// from the viewer's point of view, the same idea: "things I've already engaged with". One
-// screen with both rails stacked (same rail layout HomeScreen already uses) reads as a single
-// library instead of two half-empty screens to check separately.
-export default function LibraryScreen({ lang, watchLater, history, onSelect }: Props) {
-  // Jumps this screen to reveal a whole rail the instant focus enters it, in one press either
-  // direction - the same "drive the scroll ourselves instead of trusting Android's own minimal
-  // auto-adjust" fix HomeScreen's own rails already rely on (see its scrollToRail), applied here
-  // since this screen's two rails used to rely entirely on that default behavior instead.
+interface ContinueItem {
+  movie: Movie;
+  fraction: number | null;
+  remainingMin: number | null;
+  season?: number;
+  episode?: number;
+}
+
+const RAIL_TOP_PADDING = 28;
+const CONTINUE_W = s(340);
+
+// The library: what you were watching (with how far you got), your favourites, and your history.
+export default function LibraryScreen({ lang, watchLater, history, lastEpisodes, active, onSelect }: Props) {
   const scrollRef = useRef<any>(null);
   const railOffsets = useRef<number[]>([]);
-  const lastScrolledTo = useRef<string | null>(null);
+  const lastScrolledTo = useRef<number | null>(null);
   const scrollToRail = (index: number) => {
-    const name = `rail-${index}`;
-    if (lastScrolledTo.current === name) return;
-    lastScrolledTo.current = name;
+    if (lastScrolledTo.current === index) return;
+    lastScrolledTo.current = index;
     const y = railOffsets.current[index];
     if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - RAIL_TOP_PADDING), animated: true });
   };
 
+  // Saved by the player (see VideoPlayer's saveWatchProgress): movie id -> position, and
+  // "series:<id>" -> the episode reached and the position in it.
+  const [progress, setProgress] = useState<Record<string, ProgressEntry>>({});
+  useEffect(() => {
+    if (!active) return;
+    loadJson<Record<string, ProgressEntry>>(storageKeys.watchProgress, {}).then((map) => setProgress(map ?? {}));
+  }, [active]);
+
+  const continueItems = useMemo<ContinueItem[]>(() => {
+    const out: ContinueItem[] = [];
+    for (const movie of history) {
+      if (movie.type === "series") {
+        const p = progress[`series:${movie.id}`];
+        const last = lastEpisodes[movie.id];
+        if (!p && !last) continue;
+        const [seasonFromLast, episodeFromLast] = (last ?? "").split(":").map((n) => Number(n));
+        const fraction = p && p.durationSeconds > 0 ? Math.min(1, p.positionSeconds / p.durationSeconds) : null;
+        out.push({
+          movie,
+          fraction,
+          remainingMin: p && p.durationSeconds > 0 ? Math.max(0, Math.round((p.durationSeconds - p.positionSeconds) / 60)) : null,
+          season: p?.season ?? (Number.isFinite(seasonFromLast) ? seasonFromLast : undefined),
+          episode: p?.episode ?? (Number.isFinite(episodeFromLast) ? episodeFromLast : undefined),
+        });
+      } else {
+        const p = progress[movie.id];
+        if (!p || !(p.durationSeconds > 0)) continue;
+        out.push({
+          movie,
+          fraction: Math.min(1, p.positionSeconds / p.durationSeconds),
+          remainingMin: Math.max(1, Math.round((p.durationSeconds - p.positionSeconds) / 60)),
+        });
+      }
+      if (out.length >= 20) break;
+    }
+    return out;
+  }, [history, progress, lastEpisodes]);
+
+  const ar = lang === "ar";
   return (
     <ScrollView ref={scrollRef} style={styles.root} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} scrollsChildToFocus={false}>
       <View style={styles.pageTitleRow}>
         <Text style={styles.pageTitle}>{t("library", lang)}</Text>
       </View>
 
+      {continueItems.length > 0 && (
+        <View style={styles.railBlock} onLayout={(e) => (railOffsets.current[0] = e.nativeEvent.layout.y)}>
+          <RailTitle title={ar ? "متابعة المشاهدة" : "Continue watching"} count={continueItems.length} />
+          <View style={styles.railClip}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.railContent}>
+              {continueItems.map((item) => (
+                <ContinueCard key={item.movie.id} item={item} lang={lang} onSelect={onSelect} onFocus={() => scrollToRail(0)} />
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      )}
+
       <Rail
         title={t("favorites", lang)}
+        icon="favorites"
         items={watchLater}
         emptyLabel={t("emptyWatchLater", lang)}
+        emptyHint={ar ? "اضغط زر الإضافة في صفحة أي عمل ليظهر هنا." : "Press the save button on any title's page to add it here."}
         lang={lang}
         onSelect={onSelect}
-        onLayout={(y) => { railOffsets.current[0] = y; }}
-        onFocusChange={() => scrollToRail(0)}
+        onLayout={(y) => (railOffsets.current[1] = y)}
+        onFocusChange={() => scrollToRail(1)}
       />
       <Rail
         title={t("history", lang)}
+        icon="history"
         items={history}
         emptyLabel={t("emptyHistory", lang)}
+        emptyHint={ar ? "الأعمال التي تشاهدها تظهر هنا تلقائيًا." : "Titles you watch show up here automatically."}
         lang={lang}
         onSelect={onSelect}
-        onLayout={(y) => { railOffsets.current[1] = y; }}
-        onFocusChange={() => scrollToRail(1)}
+        onLayout={(y) => (railOffsets.current[2] = y)}
+        onFocusChange={() => scrollToRail(2)}
       />
     </ScrollView>
   );
 }
 
+function RailTitle({ title, count }: { title: string; count: number }) {
+  return (
+    <View style={styles.railTitleRow}>
+      <View style={styles.railTitleBar} />
+      <Text style={styles.railTitle}>{title}</Text>
+      {count > 0 && <Text style={styles.railCount}>{count}</Text>}
+    </View>
+  );
+}
+
+const ContinueCard = React.memo(function ContinueCard({
+  item,
+  lang,
+  onSelect,
+  onFocus,
+}: {
+  item: ContinueItem;
+  lang: Lang;
+  onSelect: (movie: Movie) => void;
+  onFocus: () => void;
+}) {
+  const { movie, fraction, remainingMin, season, episode } = item;
+  const ar = lang === "ar";
+  const where =
+    season != null && episode != null ? (ar ? `الموسم ${season} • الحلقة ${episode}` : `Season ${season} • Episode ${episode}`) : null;
+  const left =
+    fraction != null && fraction >= 0.98
+      ? ar ? "شوهدت" : "Watched"
+      : remainingMin != null
+        ? ar ? `متبقي ${remainingMin} د` : `${remainingMin} min left`
+        : null;
+  return (
+    <Focusable onPress={() => onSelect(movie)} onFocusChange={(f) => f && onFocus()} style={styles.continueCard} scaleTo={1} focusRadius={s(12)}>
+      {(focused: boolean) => (
+        <View>
+          <View style={styles.continueFrame}>
+            <FocusRing visible={focused} radius={s(12)} />
+            <View style={styles.continueClip}>
+              <Image source={{ uri: posterUrl(movie.backdrop || movie.poster, "w342") }} style={styles.continueImage} fadeDuration={0} />
+              <LinearGradient
+                colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.25)", "rgba(0,0,0,0.85)"]}
+                locations={[0, 0.45, 1]}
+                style={StyleSheet.absoluteFill}
+                pointerEvents="none"
+              />
+              {focused && (
+                <View style={styles.continuePlay} pointerEvents="none">
+                  <Play size={s(18)} color="#000" fill="#000" />
+                </View>
+              )}
+              <View style={styles.continueInfo} pointerEvents="none">
+                {movie.logoUrl || movie.titleLogo ? (
+                  <LogoImage uri={posterUrl(movie.logoUrl || movie.titleLogo, "w342")} height={s(34)} maxWidth={s(200)} />
+                ) : (
+                  <Text numberOfLines={1} style={styles.continueTitle}>{pickText(movie.titleAr, movie.titleEn, lang)}</Text>
+                )}
+              </View>
+              {fraction != null && (
+                <View style={styles.progressTrack}>
+                  <View style={[styles.progressFill, { width: `${Math.max(3, Math.round(fraction * 100))}%` }]} />
+                </View>
+              )}
+            </View>
+          </View>
+          <View style={styles.continueMetaRow}>
+            {!!where && <Text numberOfLines={1} style={[styles.continueWhere, focused && styles.textFocused]}>{where}</Text>}
+            {!!where && !!left && <View style={styles.metaDot} />}
+            {!!left && <Text numberOfLines={1} style={styles.continueLeft}>{left}</Text>}
+          </View>
+        </View>
+      )}
+    </Focusable>
+  );
+});
+
 function Rail({
   title,
+  icon,
   items,
   emptyLabel,
+  emptyHint,
   lang,
   onSelect,
   onLayout,
   onFocusChange,
 }: {
   title: string;
+  icon: "favorites" | "history";
   items: Movie[];
   emptyLabel: string;
+  emptyHint: string;
   lang: Lang;
   onSelect: (movie: Movie) => void;
   onLayout: (y: number) => void;
   onFocusChange: () => void;
 }) {
+  const Icon = icon === "favorites" ? Bookmark : History;
   return (
     <View style={styles.railBlock} onLayout={(e) => onLayout(e.nativeEvent.layout.y)}>
-      <View style={styles.railTitleRow}>
-        <View style={styles.railTitleBar} />
-        <Text style={styles.railTitle}>{title}</Text>
-      </View>
+      <RailTitle title={title} count={items.length} />
       {items.length === 0 ? (
-        <Text style={styles.emptyText}>{emptyLabel}</Text>
+        <View style={styles.empty}>
+          <View style={styles.emptyIcon}>
+            <Icon size={s(20)} color={colors.textMuted} strokeWidth={1.8} />
+          </View>
+          <View style={styles.emptyTextCol}>
+            <Text style={styles.emptyText}>{emptyLabel}</Text>
+            <Text style={styles.emptyHint}>{emptyHint}</Text>
+          </View>
+        </View>
       ) : (
         <View style={styles.railClip}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.railContent}>
@@ -107,24 +268,80 @@ const PAGE_TITLE_ROW_H = fs(19) * 1.8;
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  // paddingTop lowered (was 44) - per explicit request, to match BrowseScreen's own headerRow
-  // level (see its own comment) - keeps every sidebar-adjacent screen's title at the same height.
-  content: { paddingTop: CONTENT_PADDING_TOP, paddingBottom: s(40) },
-  // Smaller (was fs(24), black) and centered on the sidebar logo's vertical center, per request -
-  // same placement as SettingsScreen's own title.
+  content: { paddingTop: CONTENT_PADDING_TOP, paddingBottom: s(48) },
   pageTitleRow: {
     height: PAGE_TITLE_ROW_H,
     marginTop: s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height / 2 - PAGE_TITLE_ROW_H / 2 - CONTENT_PADDING_TOP,
     marginLeft: spacing.contentStart,
-    marginBottom: s(20),
+    marginBottom: s(16),
     justifyContent: "center",
   },
-  pageTitle: { color: "#fff", fontSize: fs(19), fontFamily: font.bold, includeFontPadding: false },
-  railBlock: { marginBottom: s(30) },
-  railTitleRow: { flexDirection: "row", alignItems: "center", gap: s(8), marginLeft: spacing.contentStart, marginBottom: s(10) },
-  railTitleBar: { width: s(5), height: s(15), borderRadius: 3, backgroundColor: "#fff" },
-  railTitle: { color: "#fff", fontSize: fs(15), fontFamily: font.bold },
+  pageTitle: { color: "#fff", fontSize: fs(19), fontFamily: font.semiBold, includeFontPadding: false },
+  railBlock: { marginBottom: s(22) },
+  railTitleRow: { flexDirection: "row", alignItems: "center", gap: s(10), marginLeft: spacing.contentStart, marginBottom: s(2) },
+  railTitleBar: { width: s(4), height: s(17), borderRadius: 3, backgroundColor: "#fff" },
+  railTitle: { color: "#fff", fontSize: fs(17), fontFamily: font.semiBold },
+  railCount: {
+    color: colors.textMuted,
+    fontSize: fs(12),
+    fontFamily: font.semiBold,
+    backgroundColor: colors.surfaceActive,
+    borderRadius: s(10),
+    paddingHorizontal: s(8),
+    overflow: "hidden",
+  },
   railClip: { marginLeft: spacing.sidebarWidth, overflow: "hidden" },
   railContent: { paddingLeft: spacing.contentStart - spacing.sidebarWidth, paddingRight: s(24), paddingVertical: s(16) },
-  emptyText: { color: colors.textMuted, fontSize: fs(14), fontFamily: font.semiBold, marginLeft: spacing.contentStart },
+  // Continue watching
+  continueCard: { width: CONTINUE_W, marginHorizontal: s(8) },
+  continueFrame: { width: "100%", aspectRatio: 16 / 9, borderRadius: s(12), backgroundColor: colors.cardBg },
+  continueClip: { flex: 1, borderRadius: s(12), overflow: "hidden" },
+  continueImage: { width: "100%", height: "100%" },
+  continuePlay: {
+    position: "absolute",
+    top: s(12),
+    right: s(12),
+    width: s(36),
+    height: s(36),
+    borderRadius: s(18),
+    backgroundColor: "#fff",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  continueInfo: { position: "absolute", left: s(14), right: s(14), bottom: s(16) },
+  continueTitle: { color: "#fff", fontSize: fs(20), fontFamily: font.bold, textTransform: "uppercase" },
+  progressTrack: { position: "absolute", left: 0, right: 0, bottom: 0, height: s(4), backgroundColor: "rgba(255,255,255,0.22)" },
+  progressFill: { height: "100%", backgroundColor: "#fff" },
+  continueMetaRow: { flexDirection: "row", alignItems: "center", gap: s(8), marginTop: s(10), paddingHorizontal: s(2) },
+  continueWhere: { color: colors.textSecondary, fontSize: fs(13), fontFamily: font.semiBold },
+  continueLeft: { color: colors.textMuted, fontSize: fs(12.5), fontFamily: font.regular },
+  metaDot: { width: s(3), height: s(3), borderRadius: s(2), backgroundColor: colors.textFaint },
+  textFocused: { color: "#fff" },
+  // Empty state
+  empty: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: s(14),
+    marginLeft: spacing.contentStart,
+    marginTop: s(14),
+    marginBottom: s(8),
+    paddingVertical: s(16),
+    paddingHorizontal: s(18),
+    borderRadius: s(14),
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: "#1f1f1f",
+    alignSelf: "flex-start",
+  },
+  emptyIcon: {
+    width: s(40),
+    height: s(40),
+    borderRadius: s(20),
+    backgroundColor: colors.surfaceActive,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyTextCol: { gap: s(2) },
+  emptyText: { color: "#fff", fontSize: fs(14), fontFamily: font.semiBold },
+  emptyHint: { color: colors.textMuted, fontSize: fs(12.5), fontFamily: font.regular },
 });
