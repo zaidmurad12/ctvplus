@@ -775,8 +775,9 @@ const CategoryRow = React.memo(function CategoryRow({
               hasTVPreferredFocus={rowIndex === 0 && i === 0}
               onFocusChange={cardFocusHandlers[i]}
               ringHidden={panelIndex === i}
-              nextFocusLeft={i === 0 ? homeHandle ?? undefined : undefined}
-              nextFocusRight={i === items.length - 1 && !hasMore ? clamp.clampRight() : undefined}
+              // Explicit neighbours in this row only (first card: the sidebar) - never another row.
+              nextFocusLeft={i === 0 ? homeHandle ?? undefined : clamp.handleOf(i - 1)}
+              nextFocusRight={i === items.length - 1 && !hasMore ? clamp.clampRight() : i < builtCards - 1 || (hasMore && i === items.length - 1) ? clamp.handleOf(i + 1) : undefined}
               // RIGHT stops at the last card built so far (more are built as you approach), so a held
               // key can never run past it into the row below; only the real end hands over to "more".
               trapRight={i === builtCards - 1 && !(hasMore && builtCards >= items.length)}

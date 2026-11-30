@@ -97,6 +97,16 @@ export default function CatalogRowsScreen({ title, type, lang, onSelect }: { tit
     rowOffsets.current[row] = y;
   }, []);
   const { openCell, onCardFocus } = useOpenCell();
+  // The page opens with focus on the first card (hasTVPreferredFocus), but that initial focus doesn't
+  // report a focus event on this TV - so that card never opened until the D-pad moved. Once the first
+  // row arrives (only on entering the page, not after a filter change - focus is on the filters then),
+  // it is opened as if it had just been focused.
+  const autoOpenedRef = useRef(false);
+  useEffect(() => {
+    if (autoOpenedRef.current || firstRow == null) return;
+    autoOpenedRef.current = true;
+    onCardFocus(firstRow, 0, true);
+  }, [firstRow, onCardFocus]);
 
   const [filterBarHandle, setFilterBarHandle] = useState<number | undefined>(undefined);
   const setFilterBarRef = useCallback((node: View | null) => {

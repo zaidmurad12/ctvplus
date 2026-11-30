@@ -8,7 +8,8 @@ import { s, fs, UI_SCALE_OPTIONS } from "../scale";
 import { Lang, t } from "../i18n";
 import { registerSettingsEntry, useSidebarHomeHandle } from "../focusRefs";
 import { pushBackHandler } from "../backStack";
-import { fetchAppUpdate, AppUpdateInfo } from "../api";
+import { fetchAppUpdate, AppUpdateInfo, fetchMoviesPage, posterUrl } from "../api";
+import LinearGradient from "react-native-linear-gradient";
 import ColorWheel from "../components/ColorWheel";
 import { CURRENT_VERSION_CODE, CURRENT_VERSION_NAME } from "../appVersion";
 import { downloadAndInstallApk, isApkUpdaterAvailable, subscribeApkUpdaterEvents } from "../apkUpdater";
@@ -100,6 +101,24 @@ const SUBTITLE_KEYS = ["language", "font", "size", "color", "background"] as con
 // gives the tab list room to grow past two entries without crowding a single row.
 export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, onChangeSubtitleSettings, uiScale, onChangeUiScale, onlyAvailable, onChangeOnlyAvailable, familyFilter, onChangeFamilyFilter, onBack, active }: Props) {
   const [tab, setTab] = useState<Tab>("system");
+  // The subtitle preview sits on a real film still (a popular title's backdrop) - the bundled
+  // picture stays as the fallback (offline, or if the fetch fails).
+  const [previewUri, setPreviewUri] = useState<string | null>(null);
+  useEffect(() => {
+    if (tab !== "subtitles" || previewUri) return;
+    let cancelled = false;
+    fetchMoviesPage("movie", 1, 6, "popularity")
+      .then((res) => {
+        const m = res.items.find((x) => x.backdrop);
+        const uri = m ? posterUrl(m.backdrop, "w780") : "";
+        if (!cancelled && uri) setPreviewUri(uri);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
   const patch = (partial: Partial<SubtitleSettings>) => onChangeSubtitleSettings({ ...subtitleSettings, ...partial });
 
   // LEFT reaches the nav rail (system/subtitles) from anywhere in the content panel below - see
@@ -332,9 +351,23 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
         ) : (
           <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
             <View style={styles.previewBox}>
-              <Text style={styles.previewLabel}>{t("subtitlePreview", lang)}</Text>
               <View style={styles.previewFrame}>
-                <Image source={SUBTITLE_PREVIEW_IMAGE} style={styles.previewImage} resizeMode="cover" fadeDuration={0} />
+                <Image
+                  source={previewUri ? { uri: previewUri } : SUBTITLE_PREVIEW_IMAGE}
+                  style={styles.previewImage}
+                  resizeMode="cover"
+                  fadeDuration={0}
+                  onError={() => setPreviewUri(null)}
+                />
+                <LinearGradient
+                  colors={["rgba(0,0,0,0)", "rgba(0,0,0,0)", "rgba(0,0,0,0.55)"]}
+                  locations={[0, 0.55, 1]}
+                  style={StyleSheet.absoluteFill}
+                  pointerEvents="none"
+                />
+                <View style={styles.previewBadge}>
+                  <Text style={styles.previewBadgeText}>{t("subtitlePreview", lang)}</Text>
+                </View>
                 <Text
                   style={[
                     styles.previewText,
@@ -1037,19 +1070,33 @@ const styles = StyleSheet.create({
   // A small strip again (the full-height picture was too big), showing only the image's bottom
   // part - previewImage is sized to the whole picture and pinned to the bottom, so the rest is
   // clipped off the top by overflow:hidden.
+  // A whole 16:9 "screen" with the line where the player puts subtitles (near the bottom).
   previewFrame: {
-    height: s(170),
-    borderRadius: s(14),
+    width: "100%",
+    aspectRatio: 16 / 9,
+    maxHeight: s(300),
+    borderRadius: s(16),
     backgroundColor: "#000",
     alignItems: "center",
     justifyContent: "flex-end",
-    paddingBottom: s(18),
+    paddingBottom: s(22),
     overflow: "hidden",
     borderWidth: 1,
     borderColor: "#262626",
   },
-  previewImage: { position: "absolute", left: 0, right: 0, bottom: 0, width: "100%", aspectRatio: 960 / 450 },
-  // Square corners (was borderRadius 6) - same as the player's own subtitleText, per request.
+  previewImage: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
+  previewBadge: {
+    position: "absolute",
+    top: s(12),
+    left: s(12),
+    paddingHorizontal: s(10),
+    paddingVertical: s(3),
+    borderRadius: s(8),
+    backgroundColor: "rgba(0,0,0,0.6)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.18)",
+  },
+  previewBadgeText: { color: "#fff", fontSize: fs(11.5), fontFamily: font.semiBold },
   previewText: { textAlign: "center", paddingHorizontal: s(12), paddingVertical: s(4), textShadowColor: "rgba(0,0,0,0.9)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
   // Each settings group now reads as its own card (subtle fill + hairline border) instead of
   // floating options directly on the black background - grouping via a bounded surface rather

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, View } from "react-native";
+import { Animated, Easing, View, findNodeHandle } from "react-native";
 import type { Movie } from "../api";
 import MovieCard, { ExpandedPanel } from "./MovieCard";
 import { s } from "../scale";
@@ -132,7 +132,25 @@ export default function OpenCardRow({
       }),
     [items, row, onCardFocus]
   );
-  const refFns = useMemo(() => items.map((_, i) => (node: View | null) => cardRef?.(i, node)), [items, cardRef]);
+  // Every card's LEFT/RIGHT points explicitly at its neighbour in THIS row (first card: the given
+  // left target, e.g. the sidebar; last card: itself) - nothing is left to Android's geometric guess,
+  // which from a scrolled row could land in another row.
+  const nodes = useRef<Array<View | null>>([]);
+  const [handles, setHandles] = useState<Array<number | undefined>>([]);
+  const cardRefRef = useRef(cardRef);
+  cardRefRef.current = cardRef;
+  const refFns = useMemo(
+    () =>
+      items.map((_, i) => (node: View | null) => {
+        nodes.current[i] = node;
+        cardRefRef.current?.(i, node);
+      }),
+    [items]
+  );
+  useEffect(() => {
+    const t = setTimeout(() => setHandles(items.map((_, i) => (nodes.current[i] ? findNodeHandle(nodes.current[i]) ?? undefined : undefined))), 0);
+    return () => clearTimeout(t);
+  }, [items]);
 
   const openMovie = panelCol != null ? items[panelCol] : undefined;
   const left =
@@ -147,7 +165,7 @@ export default function OpenCardRow({
       {items.map((movie, i) => (
         <Animated.View key={movie.id} style={{ transform: [{ translateX: shifts.current[i] }] }}>
           <MovieCard
-            ref={cardRef ? refFns[i] : undefined}
+            ref={refFns[i]}
             movie={movie}
             lang={lang}
             width={cardWidth}
@@ -155,7 +173,8 @@ export default function OpenCardRow({
             onSelect={onSelect}
             onFocusChange={handlers[i]}
             ringHidden={panelCol === i}
-            nextFocusLeft={i === 0 ? firstCardLeft : undefined}
+            nextFocusLeft={i === 0 ? firstCardLeft : handles[i - 1]}
+            nextFocusRight={i < items.length - 1 ? handles[i + 1] : undefined}
             nextFocusUp={firstCardUp}
             hasTVPreferredFocus={!!preferFirst && i === 0}
             trapRight={trapLastRight && i === items.length - 1}
