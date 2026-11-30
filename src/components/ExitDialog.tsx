@@ -37,9 +37,6 @@ export default function ExitDialog({ lang, onConfirm, onCancel }: Props) {
   return (
     <View style={styles.backdrop}>
       <View style={styles.card}>
-        <View style={styles.iconCircle}>
-          <LogOut size={s(30)} color="#fff" />
-        </View>
         <Text style={styles.title}>{ar ? "الخروج من التطبيق" : "Exit the app"}</Text>
         <Text style={styles.body}>{ar ? "هل تريد الخروج من CTV Plus؟" : "Do you want to leave CTV Plus?"}</Text>
         <View style={styles.buttons}>
@@ -93,34 +90,26 @@ const styles = StyleSheet.create({
     zIndex: 1000,
   },
   card: {
-    width: s(460),
-    paddingVertical: s(34),
-    paddingHorizontal: s(36),
+    width: s(400),
+    paddingTop: s(26),
+    paddingBottom: s(24),
+    paddingHorizontal: s(28),
     borderRadius: s(22),
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.10)",
     alignItems: "center",
   },
-  iconCircle: {
-    width: s(64),
-    height: s(64),
-    borderRadius: s(32),
-    backgroundColor: colors.accentRed,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: s(16),
-  },
-  title: { color: "#fff", fontSize: fs(22), fontFamily: font.bold, marginBottom: s(6) },
-  body: { color: "rgba(255,255,255,0.7)", fontSize: fs(15), fontFamily: font.regular, marginBottom: s(26), textAlign: "center" },
+  title: { color: "#fff", fontSize: fs(20), fontFamily: font.semiBold, marginBottom: s(4) },
+  body: { color: "rgba(255,255,255,0.7)", fontSize: fs(15), fontFamily: font.regular, marginBottom: s(22), textAlign: "center" },
   buttons: { flexDirection: "row", gap: s(16) },
   btn: {
-    minWidth: s(160),
+    minWidth: s(140),
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: s(10),
-    paddingVertical: s(13),
+    paddingVertical: s(11),
     paddingHorizontal: s(22),
     borderRadius: s(12),
     borderWidth: 2,
