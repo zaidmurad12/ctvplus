@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { View, Text, Image, ScrollView, StyleSheet, findNodeHandle, NativeEventEmitter, NativeModules, Linking, ToastAndroid, ActivityIndicator } from "react-native";
-import { Check, Settings as SettingsIcon, Captions, ChevronLeft, Download, RefreshCw } from "lucide-react-native";
+import { View, Text, Image, ScrollView, StyleSheet, findNodeHandle, NativeEventEmitter, NativeModules, Linking, ActivityIndicator } from "react-native";
+import { Check, Settings as SettingsIcon, Captions, ChevronLeft, Download, RefreshCw, Clapperboard } from "lucide-react-native";
 import Focusable from "../components/Focusable";
 import { useFocusClamp } from "../useFocusClamp";
 import { colors, font, focusShadowTight, radius, spacing, SIDEBAR_LOGO } from "../theme";
@@ -23,7 +23,7 @@ import {
   SubtitleLanguage,
 } from "../subtitleSettings";
 
-type Tab = "system" | "subtitles";
+type Tab = "system" | "content" | "subtitles";
 
 interface Props {
   lang: Lang;
@@ -89,8 +89,9 @@ function useHandleGroup<K extends string>(keys: readonly K[]) {
   };
 }
 
-const NAV_KEYS = ["system", "subtitles"] as const;
-const SYSTEM_KEYS = ["lang", "uiSize", "update", "onlyAvailable", "familyFilter"] as const;
+const NAV_KEYS = ["system", "content", "subtitles"] as const;
+const SYSTEM_KEYS = ["lang", "uiSize", "update"] as const;
+const CONTENT_KEYS = ["onlyAvailable", "familyFilter"] as const;
 const SUBTITLE_KEYS = ["language", "font", "size", "color", "background"] as const;
 
 // Two-pane layout (a fixed nav rail + a scrollable content panel) instead of pill tabs across
@@ -132,13 +133,15 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
   const nav = useHandleGroup(NAV_KEYS);
   const system = useHandleGroup(SYSTEM_KEYS);
   const subtitle = useHandleGroup(SUBTITLE_KEYS);
+  const content = useHandleGroup(CONTENT_KEYS);
   // Same fix as SegmentedControl/StopsSlider above, just for the color swatch row specifically
   // (a plain row of same-sized buttons at this call site, not its own reusable component) -
   // every swatch gets an explicit handle to its neighbor instead of only the first one.
   const swatchClamp = useFocusClamp(SUBTITLE_COLORS.length);
   // RIGHT from the nav rail always lands on the open tab's first row (was left to Android's
   // nearest-neighbor guess, which picked whichever row happened to sit level with the nav item).
-  const firstRowHandle = tab === "system" ? system.handleOf("lang") : subtitle.handleOf("language");
+  const firstRowHandle =
+    tab === "system" ? system.handleOf("lang") : tab === "content" ? content.handleOf("onlyAvailable") : subtitle.handleOf("language");
   // RIGHT from the nav rail still landed on the System tab's last row (the available-titles toggle)
   // on the TV, despite the explicit nextFocusRight. Backstop: a row other than the first that takes
   // focus straight from the nav rail hands it on to the first row.
@@ -154,6 +157,12 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
     if (focused && Date.now() - navLeftAt.current < 400) {
       navLeftAt.current = 0;
       system.focus("lang");
+    }
+  };
+  const toFirstContentRowIfFromNav = (focused: boolean) => {
+    if (focused && Date.now() - navLeftAt.current < 400) {
+      navLeftAt.current = 0;
+      content.focus("onlyAvailable");
     }
   };
 
@@ -184,6 +193,18 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
           onFocusChange={onNavFocusChange}
           hasTVPreferredFocus
           nextFocusUp={nav.handleOf("system")}
+          nextFocusDown={nav.handleOf("content")}
+          nextFocusLeft={homeHandle ?? undefined}
+          nextFocusRight={firstRowHandle}
+        />
+        <NavItem
+          ref={nav.setRef("content")}
+          label={lang === "ar" ? "إعدادات المحتوى" : "Content Settings"}
+          Icon={Clapperboard}
+          active={tab === "content"}
+          onPress={() => setTab("content")}
+          onFocusChange={onNavFocusChange}
+          nextFocusUp={nav.handleOf("system")}
           nextFocusDown={nav.handleOf("subtitles")}
           nextFocusLeft={homeHandle ?? undefined}
           nextFocusRight={firstRowHandle}
@@ -195,7 +216,7 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
           active={tab === "subtitles"}
           onPress={() => setTab("subtitles")}
           onFocusChange={onNavFocusChange}
-          nextFocusUp={nav.handleOf("system")}
+          nextFocusUp={nav.handleOf("content")}
           nextFocusDown={nav.handleOf("subtitles")}
           nextFocusLeft={homeHandle ?? undefined}
           nextFocusRight={firstRowHandle}
@@ -255,10 +276,14 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
               lang={lang}
               onFocusChange={toFirstRowIfFromNav}
               nextFocusUp={system.handleOf("uiSize")}
-              nextFocusDown={system.handleOf("onlyAvailable")}
+              // Last row of this tab: down stays here (Android's own guess jumped out to the sidebar).
+              nextFocusDown={system.handleOf("update")}
               nextFocusLeft={nav.handleOf("system")}
             />
 
+          </ScrollView>
+        ) : tab === "content" ? (
+          <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
             <SettingsCard
               title={lang === "ar" ? "عرض الأعمال المتوفرة فقط" : "Show available titles only"}
               description={
@@ -269,13 +294,13 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
             >
               <SettingsRow>
                 <ToggleSwitch
-                  ref={system.setRef("onlyAvailable")}
+                  ref={content.setRef("onlyAvailable")}
                   value={onlyAvailable}
                   onChange={onChangeOnlyAvailable}
-                  onFocusChange={toFirstRowIfFromNav}
-                  nextFocusUp={system.handleOf("update")}
-                  nextFocusDown={system.handleOf("familyFilter")}
-                  nextFocusLeft={nav.handleOf("system")}
+                  onFocusChange={toFirstContentRowIfFromNav}
+                  nextFocusUp={content.handleOf("onlyAvailable")}
+                  nextFocusDown={content.handleOf("familyFilter")}
+                  nextFocusLeft={nav.handleOf("content")}
                 />
               </SettingsRow>
             </SettingsCard>
@@ -290,15 +315,15 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
             >
               <SettingsRow>
                 <ToggleSwitch
-                  ref={system.setRef("familyFilter")}
+                  ref={content.setRef("familyFilter")}
                   value={familyFilter}
                   onChange={onChangeFamilyFilter}
-                  onFocusChange={toFirstRowIfFromNav}
-                  nextFocusUp={system.handleOf("onlyAvailable")}
+                  onFocusChange={toFirstContentRowIfFromNav}
+                  nextFocusUp={content.handleOf("onlyAvailable")}
                   // Last row: down stays here (was unset, and Android's own nearest-neighbor search
                   // jumped out to the sidebar). Only LEFT leaves the panel.
-                  nextFocusDown={system.handleOf("familyFilter")}
-                  nextFocusLeft={nav.handleOf("system")}
+                  nextFocusDown={content.handleOf("familyFilter")}
+                  nextFocusLeft={nav.handleOf("content")}
                 />
               </SettingsRow>
             </SettingsCard>
@@ -504,13 +529,7 @@ const UpdateRow = React.forwardRef<
   // ApkUpdater module (shouldn't happen on a build that includes it, but costs nothing to guard)
   // and as the fallback if the native download/install path itself fails partway through.
   const openInBrowser = (url: string) => {
-    Linking.openURL(url).catch(() => {
-      ToastAndroid.show(lang === "ar" ? "تعذّر فتح رابط التنزيل" : "Could not open the download link", ToastAndroid.SHORT);
-    });
-    ToastAndroid.show(
-      lang === "ar" ? "يُفتح رابط التنزيل في المتصفح..." : "Opening the download link in your browser...",
-      ToastAndroid.SHORT
-    );
+    Linking.openURL(url).catch(() => {});
   };
 
   const download = (targetInfo: AppUpdateInfo) => {
@@ -535,10 +554,6 @@ const UpdateRow = React.forwardRef<
       clearStallTimer();
       stallTimerRef.current = setTimeout(() => {
         unsubscribe();
-        ToastAndroid.show(
-          lang === "ar" ? "التنزيل عالق - يُفتح المتصفح بدلاً منه..." : "The download stalled - opening the browser instead...",
-          ToastAndroid.SHORT
-        );
         openInBrowser(targetInfo.url);
       }, STALL_TIMEOUT_MS);
     };
@@ -563,14 +578,12 @@ const UpdateRow = React.forwardRef<
         // *neither* path works had nothing concrete left to report back.
         clearStallTimer();
         unsubscribe();
-        ToastAndroid.show(event.message.slice(0, 120), ToastAndroid.LONG);
         openInBrowser(targetInfo.url);
       }
     });
     downloadAndInstallApk(targetInfo.url, "ctv-plus-update.apk").catch((err) => {
       clearStallTimer();
       unsubscribe();
-      ToastAndroid.show(String(err?.message ?? err).slice(0, 120), ToastAndroid.LONG);
       openInBrowser(targetInfo.url);
     });
   };

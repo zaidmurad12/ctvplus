@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, Image, ScrollView, StyleSheet, Dimensions, ActivityIndicator, Animated, ToastAndroid, NativeModules, NativeEventEmitter, findNodeHandle } from "react-native";
+import { View, Text, Image, ScrollView, StyleSheet, Dimensions, ActivityIndicator, Animated, NativeModules, NativeEventEmitter, findNodeHandle } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
 import { Play, Bookmark, Users, Check, ChevronDown, Languages, Scissors } from "lucide-react-native";
 import type { Movie, Season, Episode, StreamServer, SubtitleTrack, SourceVersion, PlaybackMapping } from "../api";
@@ -381,20 +381,8 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
       );
       const allServers: StreamServer[] = groups.flatMap((group) => group.servers);
       let mergedSubtitles: SubtitleTrack[] = movie.subtitles ?? [];
-      const report: string[] = [];
       for (const group of groups) {
-        report.push(`${group.source.provider === "cee" ? "CEE" : "Cinemana"}: ${group.servers.length}`);
         if (!mergedSubtitles.length && group.subtitles.length) mergedSubtitles = group.subtitles;
-      }
-      // Nothing to play used to end silently (the spinner just stopped) - say what was actually found so a
-      // failure on a real device can be told apart: no source matched, a source answered empty, or it timed out.
-      if (!allServers.length) {
-        ToastAndroid.show(
-          lang === "ar"
-            ? `لا توجد روابط تشغيل - المصادر: ${discovered.length ? report.join(" · ") : "لم يُعثر على تطابق"}`
-            : `No playable links - sources: ${discovered.length ? report.join(" · ") : "no match found"}`,
-          ToastAndroid.LONG
-        );
       }
       if (allServers.length) {
         // A pinned title keeps its sources in priority order - the pinned source's links first, then the other
@@ -636,17 +624,18 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
                 <Text style={styles.ageBadgeText}>{movie.ageRating}</Text>
               </View>
             )}
+            {/* The source marks scenes it skips for family viewing - a plain scissors beside the age rating. */}
+            {!!movie.hasFamilyFilter && (
+              <View style={styles.familyBadge}>
+                <Scissors size={s(15)} color="#fff" strokeWidth={2.4} />
+              </View>
+            )}
             {!!movie.quality && (
               <View style={styles.qualityBadge}>
                 <Text style={styles.qualityBadgeText}>{movie.quality}</Text>
               </View>
             )}
-            {!!movie.hasFamilyFilter && (
-              <View style={styles.familyBadge}>
-                <Scissors size={s(13)} color="#fff" />
-                <Text style={styles.qualityBadgeText}>{lang === "ar" ? "فلتر عائلي" : "Family filter"}</Text>
-              </View>
-            )}
+
             {/* Same round accent badge as MovieCard's own partBadge (a franchise entry's card
                 elsewhere in the app), just shown here too since this hero has no poster-corner
                 overlay of its own to put it on. */}
@@ -1291,7 +1280,7 @@ const styles = StyleSheet.create({
   ageBadgeText: { color: "#fff", fontSize: fs(11), fontFamily: font.black },
   // Same box as ageBadge, with a solid white frame - the work's best available resolution, right after the age rating.
   qualityBadge: { borderWidth: 1.5, borderColor: "#fff", borderRadius: 4, paddingHorizontal: s(6), paddingVertical: s(1) },
-  familyBadge: { flexDirection: "row", alignItems: "center", gap: s(5), borderWidth: 1.5, borderColor: "#fff", borderRadius: 4, paddingHorizontal: s(6), paddingVertical: s(1) },
+  familyBadge: { alignItems: "center", justifyContent: "center", paddingHorizontal: s(2) },
   qualityBadgeText: { color: "#fff", fontSize: fs(11), fontFamily: font.black },
   // Matches ageBadge's own bordered-pill look (right above) rather than the poster-corner
   // partBadge's flush-tag treatment - this one sits inline among other plain-bordered meta

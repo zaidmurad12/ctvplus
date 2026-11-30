@@ -54,6 +54,8 @@ const WINDOW_BEFORE = 6;
 const WINDOW_AFTER = 8;
 const CARD_BORDER = 2;
 const CARD_PADDING = 4;
+// Room under each card for its name.
+const TITLE_GAP = 8;
 
 const EpisodeCard = React.memo(function EpisodeCard({
   ep,
@@ -113,13 +115,11 @@ const EpisodeCard = React.memo(function EpisodeCard({
               </View>
             )
           )}
-          <View style={styles.titleOverlay} pointerEvents="none">
-            <Text numberOfLines={1} style={styles.titleOverlayText}>
-              {pickText(ep.titleAr, ep.titleEn, lang)}
-            </Text>
+          <View style={styles.statusCorner} pointerEvents="none">
             {isPlayingNow ? (
-              <View style={styles.nowPlayingBadge}>
-                <Check size={s(12)} color="#000" strokeWidth={3.5} />
+              <View style={styles.nowPlayingPill}>
+                <Play size={s(10)} color="#000" fill="#000" />
+                <Text style={styles.nowPlayingText}>{lang === "ar" ? "يُعرض الآن" : "Now playing"}</Text>
               </View>
             ) : !ep.hasPlayableStream ? (
               <View style={styles.comingSoonBadge}>
@@ -128,11 +128,19 @@ const EpisodeCard = React.memo(function EpisodeCard({
                 </Text>
               </View>
             ) : (
-              !!ep.duration && <Text style={styles.durationTextInline}>{ep.duration}</Text>
+              !!ep.duration && (
+                <View style={styles.durationBadge}>
+                  <Text style={styles.durationText}>{ep.duration}</Text>
+                </View>
+              )
             )}
           </View>
         </View>
       </View>
+      {/* The name sits under its card (was squeezed onto the artwork's bottom edge). */}
+      <Text numberOfLines={1} style={[styles.cardTitle, (isActive || isPlayingNow) && styles.cardTitleActive]}>
+        {pickText(ep.titleAr, ep.titleEn, lang)}
+      </Text>
     </Pressable>
   );
 });
@@ -207,6 +215,8 @@ function EpisodeRow({
   }, [season.number]);
 
   const count = season.episodes.length;
+  const shownEpisode = season.episodes[Math.min(Math.max(activeIndex, 0), Math.max(count - 1, 0))];
+  const shownStory = shownEpisode ? pickText(shownEpisode.storyAr, shownEpisode.storyEn, lang) : "";
   const step = s(CARD_WIDTH) + s(CARD_GAP);
   const windowStart = Math.max(0, activeIndex - WINDOW_BEFORE);
   const windowEnd = Math.min(count, activeIndex + WINDOW_AFTER + 1);
@@ -217,13 +227,35 @@ function EpisodeRow({
       pointerEvents={hidden ? "none" : "box-none"}
       onLayout={(e) => onHeightChange?.(e.nativeEvent.layout.height)}
     >
-      <View style={styles.seasonPicker} pointerEvents="none">
-        <SeasonButtonFace
-          season={season}
-          lang={lang}
-          focused={focusZone !== "cards" && (hasPreviousSeason || hasNextSeason)}
-          active={focusZone === "seasonPicking"}
-        />
+      <View style={styles.headerRow} pointerEvents="none">
+        <View style={styles.seasonPicker}>
+          <SeasonButtonFace
+            season={season}
+            lang={lang}
+            focused={focusZone !== "cards" && (hasPreviousSeason || hasNextSeason)}
+            active={focusZone === "seasonPicking"}
+          />
+        </View>
+        {/* The highlighted episode's details at the screen's edge, as on the details page. A fixed
+            height, so moving between episodes with short and long descriptions never shifts the row. */}
+        {!!shownEpisode && (
+          <View style={styles.infoBlock}>
+            <Text style={styles.infoMeta}>
+              {lang === "ar"
+                ? `الموسم ${season.number} • الحلقة ${shownEpisode.number}`
+                : `Season ${season.number} • Episode ${shownEpisode.number}`}
+              {shownEpisode.duration ? `  •  ${shownEpisode.duration}` : ""}
+            </Text>
+            <Text numberOfLines={1} style={styles.infoTitle}>
+              {pickText(shownEpisode.titleAr, shownEpisode.titleEn, lang)}
+            </Text>
+            {!!shownStory && (
+              <Text numberOfLines={3} style={styles.infoStory}>
+                {shownStory}
+              </Text>
+            )}
+          </View>
+        )}
       </View>
       <Animated.View style={{ transform: [{ translateY: slideAnim }], opacity: fadeAnim }}>
         <ScrollView
@@ -266,9 +298,27 @@ const thumbHeight = ((s(CARD_WIDTH) - 2 * (s(CARD_PADDING) + CARD_BORDER)) * 9) 
 const styles = StyleSheet.create({
   wrap: { position: "absolute", left: 0, right: 0, bottom: s(38), paddingBottom: s(28), paddingTop: s(28) },
   hiddenWrap: { opacity: 0 },
-  seasonPicker: { alignSelf: "flex-start", marginLeft: s(LIST_PADDING), marginBottom: s(16) },
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    paddingHorizontal: s(LIST_PADDING),
+    marginBottom: s(18),
+    gap: s(24),
+  },
+  seasonPicker: { alignSelf: "flex-end" },
+  infoBlock: {
+    width: "46%",
+    height: fs(17) + fs(28) + 3 * fs(21) + 2 * s(4),
+    justifyContent: "flex-end",
+    gap: s(4),
+    overflow: "hidden",
+  },
+  infoMeta: { color: colors.textMuted, fontSize: fs(12.5), lineHeight: fs(17), fontFamily: font.bold },
+  infoTitle: { color: "#fff", fontSize: fs(20), lineHeight: fs(28), fontFamily: font.bold },
+  infoStory: { color: colors.textSecondary, fontSize: fs(14), lineHeight: fs(21), fontFamily: font.semiBold },
   list: { paddingHorizontal: s(LIST_PADDING) },
-  track: { height: thumbHeight + 2 * (s(CARD_PADDING) + CARD_BORDER) },
+  track: { height: thumbHeight + 2 * (s(CARD_PADDING) + CARD_BORDER) + s(TITLE_GAP) + fs(20) },
   cardSlot: { position: "absolute", top: 0 },
   // No gap/padding for a second child anymore - the title used to be a separate line below the
   // thumbnail (this card's own padding gave it room); now everything lives on the thumbnail
@@ -348,5 +398,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: s(8),
     paddingVertical: s(6),
   },
-  titleOverlayText: { flex: 1, color: "#fff", fontSize: fs(12), fontFamily: font.bold },
+  cardTitle: {
+    width: s(CARD_WIDTH),
+    marginTop: s(TITLE_GAP),
+    paddingHorizontal: s(4),
+    color: colors.textMuted,
+    fontSize: fs(13.5),
+    lineHeight: fs(20),
+    fontFamily: font.semiBold,
+  },
+  cardTitleActive: { color: "#fff", fontFamily: font.bold },
+  statusCorner: { position: "absolute", right: s(6), bottom: s(6) },
+  durationBadge: { backgroundColor: "rgba(0,0,0,0.75)", borderRadius: 4, paddingHorizontal: s(6), paddingVertical: s(2) },
+  durationText: { color: "#fff", fontSize: fs(12), fontFamily: font.bold },
+  nowPlayingPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: s(5),
+    backgroundColor: "#fff",
+    borderRadius: s(10),
+    paddingHorizontal: s(8),
+    paddingVertical: s(2),
+  },
+  nowPlayingText: { color: "#000", fontSize: fs(11), fontFamily: font.bold },
 });

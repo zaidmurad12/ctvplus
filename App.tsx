@@ -1,6 +1,6 @@
 import { syncLatestFromSources } from "./src/sourceSync";
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, AppState, BackHandler, Image, NativeModules, findNodeHandle, StatusBar, Text, ToastAndroid, View, StyleSheet } from "react-native";
+import { ActivityIndicator, AppState, BackHandler, Image, NativeModules, findNodeHandle, StatusBar, Text, View, StyleSheet } from "react-native";
 import type { SelectedPerson } from "./src/screens/PersonScreen";
 import type { Category } from "./src/api";
 import type { HomeScreenHandle } from "./src/screens/HomeScreen";
@@ -16,6 +16,7 @@ import { DEFAULT_UI_SCALE, getUIScale, setUIScale, suggestInitialUIScale } from 
 import { dispatchBack, pushBackHandler } from "./src/backStack";
 import { FocusScopeContext, type FocusScope } from "./src/components/Focusable";
 import FocusBlockView from "./src/components/FocusBlockView";
+import ExitDialog from "./src/components/ExitDialog";
 import { OnlyAvailableContext, isAvailable } from "./src/availability";
 
 // Every screen (and Sidebar) is lazy-loaded, not statically imported - each one's own
@@ -315,10 +316,13 @@ export default function App() {
   // The sections (Sidebar/Home/...) stay mounted and only covered while a details/artist page is
   // open - see FocusScope in Focusable.tsx. Back from it, focus goes back to the card it left from.
   const sectionsCovered = !!selectedMovie || !!selectedPerson;
+  // The exit question (see ExitDialog) leaves the sections visible behind it but takes their focus.
+  const [exitDialogOpen, setExitDialogOpen] = useState(false);
+  const focusBlocked = sectionsCovered || exitDialogOpen;
   const sectionFocusLast = useRef<FocusScope["last"]["current"]>(null);
   const sectionFocusFallback = useRef<FocusScope["fallback"]["current"]>(null);
   const sectionScope = useMemo<FocusScope>(() => ({ blocked: false, last: sectionFocusLast, fallback: sectionFocusFallback }), []);
-  sectionScope.blocked = sectionsCovered;
+  sectionScope.blocked = focusBlocked;
   // Blocks focus natively for the whole covered block (see KeyEventBridge.setFocusBlocked - Home's
   // horizontal rows can't be made unfocusable from JS), and on the way back unblocks it and focuses
   // the card the viewer left from in one step. Re-applied when playback ends, since the block's
@@ -327,10 +331,10 @@ export default function App() {
   const wasCoveredRef = useRef(false);
   useEffect(() => {
     const wasCovered = wasCoveredRef.current;
-    wasCoveredRef.current = sectionsCovered;
+    wasCoveredRef.current = focusBlocked;
     const tag = findNodeHandle(sectionsViewRef.current);
     if (tag == null) return;
-    if (sectionsCovered) {
+    if (focusBlocked) {
       NativeModules.KeyEventBridge?.setFocusBlocked(tag, true, -1);
       return;
     }
@@ -338,7 +342,7 @@ export default function App() {
     const target = sectionFocusLast.current?.current ?? sectionFocusFallback.current?.current;
     const targetTag = target ? findNodeHandle(target) : null;
     NativeModules.KeyEventBridge?.setFocusBlocked(tag, false, targetTag ?? -1);
-  }, [sectionsCovered, playing]);
+  }, [focusBlocked, playing]);
   // Leaving the details/artist screens entirely (back to a section) forgets any pending returns.
   useEffect(() => {
     if (!selectedMovie && !selectedPerson) personReturnStack.current = [];
@@ -586,10 +590,6 @@ export default function App() {
     const prevSection = prevSectionRef.current;
     prevSectionRef.current = section;
     if (prevSection === "settings" && section !== "settings" && uiScale !== getUIScale()) {
-      ToastAndroid.show(
-        lang === "ar" ? "جاري إعادة التشغيل لتطبيق الحجم الجديد..." : "Restarting to apply the new size...",
-        ToastAndroid.SHORT
-      );
       setTimeout(() => NativeModules.AppRestart?.restart(), 600);
     }
   }, [section, uiScale, lang]);
@@ -602,35 +602,20 @@ export default function App() {
   // wins" rule is what keeps this one from firing while any of them are mounted, deterministically
   // - not dependent on native listener registration order the way the old
   // multiple-independent-BackHandler-subscriptions design was.
-  const lastBackPressRef = useRef(0);
+  // Back on the root asks first (ExitDialog, with its own back handler on top of this one) instead of
+  // the old "press back again to exit" toast.
   useEffect(() => {
     if (screen !== "app" || playing || selectedPerson || selectedMovie || selectedCategory) return;
-    const unsubscribe = pushBackHandler(() => {
-      const now = Date.now();
-      if (now - lastBackPressRef.current < 2000) {
-        BackHandler.exitApp();
-        return true;
-      }
-      lastBackPressRef.current = now;
-      ToastAndroid.show(lang === "ar" ? "اضغط رجوع مرة أخرى للخروج" : "Press back again to exit", ToastAndroid.SHORT);
+    return pushBackHandler(() => {
+      setExitDialogOpen(true);
       return true;
     }, "App:root");
-    // Without resetting this, a single back press here (say, on the Movies grid) arms a 2-second
-    // exit window that outlives this effect entirely - opening a movie's details right after
-    // unmounts this listener (selectedMovie truthy), but the stale timestamp survives in the ref.
-    // Coming back out (details' own BackHandler consumes that press, never touching this ref) and
-    // pressing back once more here re-mounts this same listener, which still finds "now -
-    // lastBackPressRef.current < 2000" true from the *original* press and exits immediately - no
-    // toast, no warning, from what reads to the viewer as a single ordinary back press. Reported as
-    // "sudden exit while navigating between movies" - exactly the open-glance-back cycle that primes
-    // this without ever showing the "press again" toast on the screen it actually exits from.
-    // Clearing it here means only a genuinely fresh double-press *within this same active window*
-    // can ever trigger the exit.
-    return () => {
-      unsubscribe();
-      lastBackPressRef.current = 0;
-    };
-  }, [screen, playing, selectedPerson, selectedMovie, selectedCategory, lang]);
+  }, [screen, playing, selectedPerson, selectedMovie, selectedCategory]);
+  const closeExitDialog = useCallback(() => setExitDialogOpen(false), []);
+  const confirmExit = useCallback(() => {
+    setExitDialogOpen(false);
+    BackHandler.exitApp();
+  }, []);
 
   // A fallback only - MovieDetailsScreen/PersonScreen each push their own back handler directly
   // (see their own comment) the moment they're actually mounted, which always sits above this one
@@ -1112,6 +1097,7 @@ export default function App() {
           this component's `return`, and the app tree's own opening comment, for the full
           reasoning. `screen` only ever gates this cover now, never whether the app tree itself
           exists underneath it. */}
+      {exitDialogOpen && !playing && <ExitDialog lang={lang} onConfirm={confirmExit} onCancel={closeExitDialog} />}
       {screen === "splash" && (
         <Suspense fallback={<View style={styles.root} />}>
           <SplashScreen posters={data?.categories?.[0]?.items ?? []} />

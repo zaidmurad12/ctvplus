@@ -485,36 +485,66 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
               matching that same reference screenshot. No buttons here on purpose, per that same
               request - this banner stays purely informational, not interactive. */}
           <View style={styles.heroContent}>
+            {/* A small label above the title - what it is, with the app's accent - instead of the
+                type sitting as plain text inside the facts line. */}
+            <View style={styles.heroEyebrow}>
+              <View style={styles.heroEyebrowBar} />
+              <Text style={styles.heroEyebrowText}>
+                {focusedMovie.type === "series" ? t("series", lang) : t("movies", lang)}
+              </Text>
+            </View>
             {focusedMovie.logoUrl || focusedMovie.titleLogo ? (
               <LogoImage uri={posterUrl(focusedMovie.logoUrl || focusedMovie.titleLogo, "w780")} height={s(80)} maxWidth={s(340)} />
             ) : (
               <Text style={styles.heroTitle} numberOfLines={2}>{pickText(focusedMovie.titleAr, focusedMovie.titleEn, lang)}</Text>
             )}
             <View style={styles.heroMetaRow}>
-              <Text style={styles.heroMetaLine}>{focusedMovie.type === "series" ? t("series", lang) : t("movies", lang)}</Text>
-              {!!focusedMovie.year && <Text style={styles.heroMetaLine}>{focusedMovie.year}</Text>}
-              {!!focusedMovie.duration && <Text style={styles.heroMetaLine}>{focusedMovie.duration}</Text>}
-              <View style={styles.imdbBadge}>
-                <Text style={styles.imdbBadgeText}>IMDb</Text>
-              </View>
-              <Text style={styles.heroRating}>{focusedMovie.rating}</Text>
+              {!!focusedMovie.rating && (
+                <>
+                  <View style={styles.imdbBadge}>
+                    <Text style={styles.imdbBadgeText}>IMDb</Text>
+                  </View>
+                  <Text style={styles.heroRating}>{focusedMovie.rating}</Text>
+                </>
+              )}
+              {!!focusedMovie.ageRating && (
+                <View style={styles.heroAgeBadge}>
+                  <Text style={styles.heroAgeBadgeText}>{focusedMovie.ageRating}</Text>
+                </View>
+              )}
+              {[focusedMovie.year, focusedMovie.duration].filter(Boolean).map((fact, i) => (
+                <React.Fragment key={i}>
+                  <View style={styles.heroMetaDot} />
+                  <Text style={styles.heroMetaLine}>{fact}</Text>
+                </React.Fragment>
+              ))}
             </View>
             {!!focusedMovie.genres?.length && (
               <Text numberOfLines={1} style={styles.heroGenres}>
                 {focusedMovie.genres.slice(0, 4).map((g) => genreName(g, lang)).join("  •  ")}
               </Text>
             )}
-            <Text numberOfLines={4} style={styles.heroStory}>
+            <Text numberOfLines={3} style={styles.heroStory}>
               {pickText(focusedMovie.storyAr, focusedMovie.storyEn, lang)}
             </Text>
           </View>
-          {heroMovies.length > 1 && (
-            <View style={styles.heroDots} pointerEvents="none">
-              {heroMovies.slice(0, 10).map((m) => (
-                <View key={m.id} style={[styles.heroDot, m.id === focusedMovie.id && styles.heroDotActive]} />
-              ))}
-            </View>
-          )}
+          {heroMovies.length > 1 && (() => {
+            const shown = heroMovies.slice(0, 10);
+            const current = shown.findIndex((m) => m.id === focusedMovie.id);
+            return (
+              <View style={styles.heroDots} pointerEvents="none">
+                {current >= 0 && (
+                  <Text style={styles.heroCounter}>
+                    <Text style={styles.heroCounterCurrent}>{String(current + 1).padStart(2, "0")}</Text>
+                    {` / ${String(shown.length).padStart(2, "0")}`}
+                  </Text>
+                )}
+                {shown.map((m, i) => (
+                  <View key={m.id} style={[styles.heroDot, i === current && styles.heroDotActive, i < current && styles.heroDotPast]} />
+                ))}
+              </View>
+            );
+          })()}
         </View>
       )}
       {/* Root cause of the choppy vertical scrolling: on focus, Android's own ScrollView (RN's
@@ -873,21 +903,31 @@ const styles = StyleSheet.create({
   // Back to a plain vertical stack - logo, then one meta line under it - per explicit follow-up
   // request (an earlier version put the meta info in its own column facing the logo from the
   // opposite side of a row instead of underneath it).
-  heroDots: { position: "absolute", right: s(32), bottom: s(18), flexDirection: "row", gap: s(6) },
-  heroDot: { width: s(8), height: s(8), borderRadius: s(4), backgroundColor: "rgba(255,255,255,0.3)" },
-  heroDotActive: { width: s(24), backgroundColor: "#fff" },
-  heroContent: { padding: s(32), paddingLeft: spacing.contentStart, gap: s(10) },
+  // Slim segments with a 01 / 10 counter (was round dots) - where you are in the banner at a glance.
+  heroDots: { position: "absolute", right: s(40), bottom: s(22), flexDirection: "row", alignItems: "center", gap: s(5) },
+  heroDot: { width: s(14), height: s(3), borderRadius: s(2), backgroundColor: "rgba(255,255,255,0.22)" },
+  heroDotPast: { backgroundColor: "rgba(255,255,255,0.5)" },
+  heroDotActive: { width: s(34), backgroundColor: colors.accentRed },
+  heroCounter: { color: "rgba(255,255,255,0.55)", fontSize: fs(12), fontFamily: font.bold, marginRight: s(10), letterSpacing: 1 },
+  heroCounterCurrent: { color: "#fff" },
+  heroContent: { padding: s(32), paddingLeft: spacing.contentStart, gap: s(12) },
+  heroEyebrow: { flexDirection: "row", alignItems: "center", gap: s(8) },
+  heroEyebrowBar: { width: s(4), height: s(16), borderRadius: s(2), backgroundColor: colors.accentRed },
+  heroEyebrowText: { color: "#fff", fontSize: fs(13), fontFamily: font.bold, letterSpacing: 1.5, textTransform: "uppercase" },
+  heroAgeBadge: { borderWidth: 1.5, borderColor: "rgba(255,255,255,0.55)", borderRadius: 4, paddingHorizontal: s(6), paddingVertical: 0 },
+  heroAgeBadgeText: { color: "#fff", fontSize: fs(11), fontFamily: font.black },
+  heroMetaDot: { width: s(4), height: s(4), borderRadius: s(2), backgroundColor: "rgba(255,255,255,0.45)" },
   // Enlarged (was fs(38), then 44, then 50) - stands in for a missing title logo, per request.
   // Only shown for titles with no logo - bigger and in capitals so it reads like one (per request).
   heroTitle: { color: "#fff", fontSize: fs(66), lineHeight: fs(74), textTransform: "uppercase", maxWidth: s(760), fontFamily: font.black, textShadowColor: "rgba(0,0,0,0.6)", textShadowOffset: { width: 0, height: 3 }, textShadowRadius: 10 },
   // One line - type, year, duration, rating (with its IMDb badge).
   heroMetaRow: { flexDirection: "row", gap: s(10), alignItems: "center" },
-  heroMetaLine: { color: colors.textSecondary, fontSize: fs(13), fontFamily: font.bold },
-  heroRating: { color: "#fff", fontSize: fs(13), fontFamily: font.black },
+  heroMetaLine: { color: colors.textSecondary, fontSize: fs(14), fontFamily: font.bold },
+  heroRating: { color: "#fff", fontSize: fs(14), fontFamily: font.black },
   // maxWidth capped at half the screen (was unconstrained) - per explicit request, so this
   // doesn't stretch all the way to the far edge on a wide screen.
   heroGenres: { color: colors.textSecondary, fontSize: fs(13), fontFamily: font.bold },
-  heroStory: { maxWidth: "46%", color: colors.textSecondary, fontSize: fs(14), lineHeight: fs(21), fontFamily: font.semiBold },
+  heroStory: { maxWidth: "42%", color: "rgba(255,255,255,0.78)", fontSize: fs(14.5), lineHeight: fs(23), fontFamily: font.semiBold },
   // A plain scrollable list below the hero now, not clipped to one row at a time - per explicit
   // request, the rows *below* the current one need to stay visible (a normal, familiar rail-list
   // feel), with the "smooth slide" ask covered by the scrollTo below already being animated. Each
@@ -902,8 +942,8 @@ const styles = StyleSheet.create({
   // just behind extra padding, so it can't paint through the sidebar's transparent gaps.
   detachedStrip: { display: "none" },
   railClip: { marginLeft: spacing.sidebarWidth, overflow: "hidden" },
-  railTitleBar: { width: s(5), height: s(15), borderRadius: 3, backgroundColor: "#fff" },
-  railTitle: { color: "#fff", fontSize: fs(15), fontFamily: font.bold },
+  railTitleBar: { width: s(4), height: s(17), borderRadius: 3, backgroundColor: colors.accentRed },
+  railTitle: { color: "#fff", fontSize: fs(17), fontFamily: font.bold, letterSpacing: 0.2 },
   // paddingLeft here is contentStart *minus* the sidebarWidth railClip's own marginLeft above
   // already accounts for - without it the first card sits flush against this box's own x=0 with
   // no buffer of its own. paddingTop/Bottom trimmed down (was 20/20) as part of shrinking

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { View, Text, ActivityIndicator, StyleSheet, NativeEventEmitter, NativeModules, findNodeHandle, Animated, ToastAndroid } from "react-native";
+import { View, Text, ActivityIndicator, StyleSheet, NativeEventEmitter, NativeModules, findNodeHandle, Animated } from "react-native";
 import { WebView } from "react-native-webview";
 import LinearGradient from "react-native-linear-gradient";
 import Video, { BufferingStrategyType, OnLoadData, OnProgressData, VideoRef, ViewType } from "react-native-video";
@@ -312,10 +312,6 @@ export default function VideoPlayerScreen({
     const fallback = qualityOptions[0];
     if (!fallback) return;
     setServerIndex(fallback.serverIndex);
-    ToastAndroid.show(
-      lang === "ar" ? `جهازك لا يدعم تشغيل 4K بسلاسة - تم التشغيل بدقة ${fallback.label}` : `This device can't play 4K smoothly - playing ${fallback.label} instead`,
-      ToastAndroid.LONG
-    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [can4K, currentIs4K, qualityOptions]);
   const hasEpisodesList = !!episode && !!movie.seasons?.length;
@@ -1097,12 +1093,6 @@ export default function VideoPlayerScreen({
       nearSceneRef.current = false;
       setNearScene(false);
     }
-    ToastAndroid.show(
-      lang === "ar"
-        ? next ? "المشاهدة العائلية: مفعّلة" : "المشاهدة العائلية: متوقفة لهذا العمل"
-        : next ? "Family viewing: on" : "Family viewing: off for this title",
-      ToastAndroid.SHORT
-    );
   };
   const toggleFamilyRef = useRef(toggleFamily);
   toggleFamilyRef.current = toggleFamily;
