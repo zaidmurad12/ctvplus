@@ -44,6 +44,7 @@ const MovieDetailsScreen = React.lazy(() => import("./src/screens/MovieDetailsSc
 const PersonScreen = React.lazy(() => import("./src/screens/PersonScreen"));
 const CategoryScreen = React.lazy(() => import("./src/screens/CategoryScreen"));
 const LibraryScreen = React.lazy(() => import("./src/screens/LibraryScreen"));
+const GenresScreen = React.lazy(() => import("./src/screens/GenresScreen"));
 const VideoPlayerScreen = React.lazy(() => import("./src/screens/VideoPlayer"));
 const Sidebar = React.lazy(() => import("./src/components/Sidebar"));
 
@@ -481,8 +482,7 @@ export default function App() {
       // fall back per-field. Spreading the current default first is what keeps an old save from
       // silently reading as "subtitles off" for every existing viewer the moment that field was
       // introduced.
-      // Font and colour are no longer choosable - whatever was picked before goes back to the default.
-      setSubtitleSettings({ ...DEFAULT_SUBTITLE_SETTINGS, ...savedSubs, font: DEFAULT_SUBTITLE_SETTINGS.font, color: DEFAULT_SUBTITLE_SETTINGS.color });
+      setSubtitleSettings({ ...DEFAULT_SUBTITLE_SETTINGS, ...savedSubs });
       setWatchLater(savedWatchLater);
       setHistory(savedHistory);
       setWatchedEpisodes(savedWatchedEpisodes);
@@ -537,6 +537,7 @@ export default function App() {
     if (!uiScaleReady) return;
     import("./src/screens/BrowseScreen").catch(() => {});
     import("./src/screens/LibraryScreen").catch(() => {});
+    import("./src/screens/GenresScreen").catch(() => {});
     import("./src/screens/SearchScreen").catch(() => {});
     import("./src/screens/SettingsScreen").catch(() => {});
     import("./src/screens/MovieDetailsScreen").catch(() => {});
@@ -966,6 +967,13 @@ export default function App() {
                   <View style={StyleSheet.absoluteFill}>
                     <Suspense fallback={<ScreenLoader />}>
                       <BrowseScreen title={t("series", lang)} type="series" lang={lang} onSelect={setSelectedMovie} />
+                    </Suspense>
+                  </View>
+                )}
+                {section === "genres" && (
+                  <View style={StyleSheet.absoluteFill}>
+                    <Suspense fallback={<ScreenLoader />}>
+                      <GenresScreen lang={lang} onSelect={setSelectedMovie} />
                     </Suspense>
                   </View>
                 )}

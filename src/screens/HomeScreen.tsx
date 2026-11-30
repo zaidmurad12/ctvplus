@@ -4,7 +4,7 @@ import LinearGradient from "react-native-linear-gradient";
 import type { Category, Movie } from "../api";
 import { posterUrl, HOME_ROW_MAX_ITEMS } from "../api";
 import Focusable from "../components/Focusable";
-import { ExpandedPanel } from "../components/MovieCard";
+import MovieCard, { ExpandedPanel } from "../components/MovieCard";
 import FocusRing from "../components/FocusRing";
 import LogoImage from "../components/LogoImage";
 import { colors, font, focusShadow, spacing } from "../theme";
@@ -29,8 +29,8 @@ const RECENT_CATEGORY_ID = "recent";
 // (rowBlock below), not a shrink-wrap to content, so the gap between consecutive rows was
 // whatever slack sat between each row's own actual content (title + strip) and this number - the
 // tighter this is to that real content height, the less empty space shows between rows.
-// Taller than the card strip needs (was 258): room above and below the cards for the bigger open card.
-const ROW_HEIGHT = s(302);
+// Poster rows: title + strip (poster + its title/meta underneath).
+const ROW_HEIGHT = s(330);
 // Taller than before (was 360, then 410) - per explicit request, now that the story text
 // underneath the logo is gone entirely: the extra room goes to the backdrop itself (this View
 // clips its own Image to exactly this height), showing more of the poster/backdrop instead of
@@ -85,13 +85,15 @@ const ROW_WINDOW_AHEAD = 3;
 const ROW_MAX_ITEMS = HOME_ROW_MAX_ITEMS;
 const INITIAL_ROWS = 3;
 // One card's footprint along a row: recentCard's width plus its two side margins.
-const RAIL_STEP = s(360) + 2 * s(6);
-// The open card (see CategoryRow): 1.2x the card, centred on it vertically, opening to the right.
-const RAIL_CARD_W = s(360);
-const RAIL_CARD_H = Math.round((RAIL_CARD_W * 9) / 16);
-const RAIL_PANEL_W = Math.round(RAIL_CARD_W * 1.2);
-const RAIL_PANEL_H = Math.round(RAIL_CARD_H * 1.2);
-const RAIL_PAD_TOP = s(32);
+// Home rows show portrait posters; the focused one opens a landscape panel BESIDE it (the poster
+// stays), and the posters after it slide right to make room.
+const RAIL_POSTER_W = s(140);
+const RAIL_POSTER_H = Math.round(RAIL_POSTER_W * 1.5);
+const RAIL_CARD_MARGIN = s(8); // MovieCard's own side margin
+const RAIL_STEP = RAIL_POSTER_W + 2 * RAIL_CARD_MARGIN;
+const RAIL_PANEL_GAP = s(10);
+const RAIL_PANEL_W = Math.round((RAIL_POSTER_H * 16) / 9);
+const RAIL_PAD_TOP = s(16);
 const RAIL_EXPAND_DELAY_MS = 420;
 
 interface Props {
@@ -683,7 +685,7 @@ const CategoryRow = React.memo(function CategoryRow({
       Animated.parallel([
         ...shifts.current.map((v, i) =>
           Animated.timing(v, {
-            toValue: index != null && i > index ? RAIL_PANEL_W - RAIL_CARD_W : 0,
+            toValue: index != null && i > index ? RAIL_PANEL_W + RAIL_PANEL_GAP : 0,
             duration: index == null ? 220 : 300,
             easing: Easing.bezier(0.22, 1, 0.36, 1),
             useNativeDriver: true,
@@ -731,6 +733,11 @@ const CategoryRow = React.memo(function CategoryRow({
     [onRowFocusChange, onCardOpenFocus, rowIndex, items]
   );
 
+  const cardFocusHandlers = useMemo(
+    () => items.map((_, i) => (f: boolean) => handleCardFocusChange(i, f)),
+    [items, handleCardFocusChange]
+  );
+
   return (
     <View style={styles.rowBlock} onLayout={(e) => onRowLayout(rowIndex, e)}>
       {/* Back to stacked (was side by side: title beside the strip) - per explicit follow-up
@@ -755,34 +762,19 @@ const CategoryRow = React.memo(function CategoryRow({
         >
           {items.slice(0, builtCards).map((movie, i) => (
             <Animated.View key={movie.id} style={{ transform: [{ translateX: shifts.current[i] }] }}>
-            <RecentCard
+            <MovieCard
               ref={(node: View | null) => {
                 clamp.setRef(i)(node);
                 if (i === 0 && firstCardRef) firstCardRef.current = node;
               }}
               movie={movie}
               lang={lang}
-              index={i}
+              width={RAIL_POSTER_W}
               showImage={revealImages && i < visibleImages}
               onSelect={onSelect}
               hasTVPreferredFocus={rowIndex === 0 && i === 0}
-              onFocusChangeIndexed={handleCardFocusChange}
-              // Column 0 only (was every card, per an earlier "exit left from any row" request) -
-              // that blanket override was an explicit cross-ScrollView target (this row's own
-              // strip -> the sidebar, a completely different part of the tree) being resolved from
-              // however far right the row happened to be scrolled, not just from column 0 - a
-              // structurally different, far-less-tested case than the original column-0-only
-              // escape this app has long relied on elsewhere (BrowseScreen's own grid, every other
-              // rail). Confirmed via repeated on-device reports as unreliable specifically from a
-              // non-zero column (landing back in whatever row was last visited instead of the
-              // sidebar) - removing it for those columns hands left back to Android's own plain
-              // adjacent-card focus search, the same reliable, zero-interception mechanism this
-              // app's own D-pad navigation is otherwise built entirely on (see this file's own top
-              // comment on rails, and BrowseScreen's identical grid pattern). Reaching the sidebar
-              // from a non-zero column now takes one press per card back to column 0 instead of a
-              // single instant jump - slower, but every one of those presses is the same trivial,
-              // already-proven-reliable movement RIGHT already uses in the other direction, unlike
-              // the escape that was silently failing.
+              onFocusChange={cardFocusHandlers[i]}
+              ringHidden={panelIndex === i}
               nextFocusLeft={i === 0 ? homeHandle ?? undefined : undefined}
               nextFocusRight={i === items.length - 1 && !hasMore ? clamp.clampRight() : undefined}
             />
@@ -795,13 +787,13 @@ const CategoryRow = React.memo(function CategoryRow({
               onPress={handleOpenMore}
               onFocusChange={(f) => f && hScrollRef.current?.scrollTo({ x: items.length * RAIL_STEP, animated: true })}
               nextFocusRight={clamp.clampRight()}
-              style={styles.recentCard}
+              style={styles.morePoster}
               scaleTo={1}
-              focusRadius={s(10)}
+              focusRadius={s(8)}
             >
               {(focused: boolean) => (
                 <View style={[styles.recentFrame, styles.moreFrame]}>
-                  <FocusRing visible={focused} radius={s(10)} />
+                  <FocusRing visible={focused} radius={s(8)} />
                   <Text style={[styles.morePlus, focused && styles.moreTextFocused]}>+</Text>
                   <Text style={[styles.moreText, focused && styles.moreTextFocused]}>{lang === "ar" ? "عرض المزيد" : "View more"}</Text>
                 </View>
@@ -810,15 +802,33 @@ const CategoryRow = React.memo(function CategoryRow({
             </Animated.View>
           )}
           {!!panelMovie && panelIndex != null && (
+            // One outline around the poster and its panel together; the panel itself starts just
+            // after the poster.
+            <Animated.View
+              pointerEvents="none"
+              style={{
+                position: "absolute",
+                left: spacing.contentStart - spacing.sidebarWidth + panelIndex * RAIL_STEP + RAIL_CARD_MARGIN,
+                top: RAIL_PAD_TOP,
+                width: RAIL_POSTER_W + RAIL_PANEL_GAP + RAIL_PANEL_W,
+                height: RAIL_POSTER_H,
+                opacity: panelOpacity,
+              }}
+            >
+              <FocusRing visible radius={s(10)} />
+            </Animated.View>
+          )}
+          {!!panelMovie && panelIndex != null && (
             <ExpandedPanel
               movie={panelMovie}
               lang={lang}
               width={RAIL_PANEL_W}
-              height={RAIL_PANEL_H}
-              left={spacing.contentStart - spacing.sidebarWidth + panelIndex * RAIL_STEP + s(6)}
-              top={RAIL_PAD_TOP - (RAIL_PANEL_H - RAIL_CARD_H) / 2}
+              height={RAIL_POSTER_H}
+              left={spacing.contentStart - spacing.sidebarWidth + panelIndex * RAIL_STEP + RAIL_CARD_MARGIN + RAIL_POSTER_W + RAIL_PANEL_GAP}
+              top={RAIL_PAD_TOP}
               opacity={panelOpacity}
               onReady={startOpen}
+              ring={false}
             />
           )}
         </ScrollView>
@@ -1024,6 +1034,8 @@ const styles = StyleSheet.create({
   // Was 280, then 360, then 400 (each per explicit request), settled at 360. marginHorizontal
   // brought down too (was 10) - per explicit request to bring the cards closer together.
   recentCard: { width: s(360), marginHorizontal: s(6) },
+  // "View more" at the end of a poster row: poster-sized.
+  morePoster: { width: RAIL_POSTER_W, marginHorizontal: RAIL_CARD_MARGIN },
   // No overflow:hidden on the frame itself, same reasoning as MovieCard's own posterFrame -
   // combined with borderRadius and the focus-scale transform, that previously rendered with
   // one edge of the border missing on some devices. The image's own rounded clip is a separate
@@ -1036,7 +1048,7 @@ const styles = StyleSheet.create({
   recentImageClip: { width: "100%", aspectRatio: 16 / 9, borderRadius: s(9), overflow: "hidden" },
   recentImage: { width: "100%", height: "100%" },
   // The "View more" card: same footprint as a title card (16:9 inside the same framed border), so the row keeps its height.
-  moreFrame: { aspectRatio: 16 / 9, alignItems: "center", justifyContent: "center", gap: s(4), backgroundColor: "rgba(255,255,255,0.06)" },
+  moreFrame: { aspectRatio: 2 / 3, alignItems: "center", justifyContent: "center", gap: s(4), backgroundColor: "rgba(255,255,255,0.06)" },
   morePlus: { color: "rgba(255,255,255,0.8)", fontSize: fs(44), fontFamily: font.black, lineHeight: fs(50) },
   moreText: { color: "rgba(255,255,255,0.8)", fontSize: fs(16), fontFamily: font.bold },
   moreTextFocused: { color: "#fff" },

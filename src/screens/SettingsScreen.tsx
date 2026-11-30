@@ -9,6 +9,7 @@ import { Lang, t } from "../i18n";
 import { registerSettingsEntry, useSidebarHomeHandle } from "../focusRefs";
 import { pushBackHandler } from "../backStack";
 import { fetchAppUpdate, AppUpdateInfo } from "../api";
+import ColorWheel from "../components/ColorWheel";
 import { CURRENT_VERSION_CODE, CURRENT_VERSION_NAME } from "../appVersion";
 import { downloadAndInstallApk, isApkUpdaterAvailable, subscribeApkUpdaterEvents } from "../apkUpdater";
 import {
@@ -92,7 +93,7 @@ function useHandleGroup<K extends string>(keys: readonly K[]) {
 const NAV_KEYS = ["system", "content", "subtitles"] as const;
 const SYSTEM_KEYS = ["lang", "uiSize", "update"] as const;
 const CONTENT_KEYS = ["onlyAvailable", "familyFilter"] as const;
-const SUBTITLE_KEYS = ["language", "size", "background"] as const;
+const SUBTITLE_KEYS = ["language", "font", "size", "color", "background"] as const;
 
 // Two-pane layout (a fixed nav rail + a scrollable content panel) instead of pill tabs across
 // the top - closer to how an actual TV settings app (or System Preferences) is organized, and
@@ -363,6 +364,18 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
                   value={subtitleSettings.language ?? "ar"}
                   onChange={(key) => patch({ language: key as SubtitleLanguage })}
                   nextFocusUp={subtitle.handleOf("language")}
+                  nextFocusDown={subtitle.handleOf("font")}
+                  nextFocusLeft={nav.handleOf("subtitles")}
+                />
+              </SettingsRow>
+
+              <SettingsRow title={t("subtitleFont", lang)} description={t("subtitleFontDesc", lang)}>
+                <SegmentedControl
+                  ref={subtitle.setRef("font")}
+                  options={SUBTITLE_FONTS.map((f) => ({ key: f.key, label: lang === "ar" ? f.labelAr : f.labelEn, fontFamily: f.family }))}
+                  value={subtitleSettings.font}
+                  onChange={(key) => patch({ font: key as SubtitleFontKey })}
+                  nextFocusUp={subtitle.handleOf("language")}
                   nextFocusDown={subtitle.handleOf("size")}
                   nextFocusLeft={nav.handleOf("subtitles")}
                 />
@@ -376,19 +389,31 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
                   index={Math.max(0, SUBTITLE_SIZES.findIndex((sz) => sz.key === subtitleSettings.size))}
                   onChange={(i) => patch({ size: SUBTITLE_SIZES[i].key as SubtitleSizeKey })}
                   valueLabel={lang === "ar" ? SUBTITLE_SIZES.find((sz) => sz.key === subtitleSettings.size)?.labelAr ?? "" : SUBTITLE_SIZES.find((sz) => sz.key === subtitleSettings.size)?.labelEn ?? ""}
-                  nextFocusUp={subtitle.handleOf("language")}
-                  nextFocusDown={subtitle.handleOf("background")}
+                  nextFocusUp={subtitle.handleOf("font")}
+                  nextFocusDown={subtitle.handleOf("color")}
                   nextFocusLeft={nav.handleOf("subtitles")}
                 />
               </SettingsRow>
 
+
+              <SettingsRow title={t("subtitleColor", lang)} description={t("subtitleColorDesc", lang)}>
+                <ColorWheel
+                  setRef={subtitle.setRef("color")}
+                  value={subtitleSettings.color}
+                  onChange={(hex) => patch({ color: hex })}
+                  lang={lang}
+                  nextFocusUp={subtitle.handleOf("size")}
+                  nextFocusDown={subtitle.handleOf("background")}
+                  nextFocusLeft={nav.handleOf("subtitles")}
+                />
+              </SettingsRow>
 
               <SettingsRow title={t("subtitleBackgroundTitle", lang)} description={t("subtitleBackground", lang)}>
                 <ToggleSwitch
                   ref={subtitle.setRef("background")}
                   value={subtitleSettings.background}
                   onChange={(v) => patch({ background: v })}
-                  nextFocusUp={subtitle.handleOf("size")}
+                  nextFocusUp={subtitle.handleOf("color")}
                   nextFocusDown={subtitle.handleOf("background")}
                   nextFocusLeft={nav.handleOf("subtitles")}
                 />

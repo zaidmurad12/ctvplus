@@ -53,7 +53,7 @@ export default function LibraryScreen({ lang, watchLater, history, lastEpisodes,
     if (lastScrolledTo.current === index) return;
     lastScrolledTo.current = index;
     const y = railOffsets.current[index];
-    if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - RAIL_TOP_PADDING), animated: true });
+    void y; // fixed page - nothing to scroll
   };
 
   // Saved by the player (see VideoPlayer's saveWatchProgress): movie id -> position, and
@@ -96,7 +96,9 @@ export default function LibraryScreen({ lang, watchLater, history, lastEpisodes,
 
   const ar = lang === "ar";
   return (
-    <ScrollView ref={scrollRef} style={styles.root} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} scrollsChildToFocus={false}>
+    // A fixed page (no vertical scrolling) - the title stays beside the sidebar logo; only the two
+    // rails scroll, sideways.
+    <View style={[styles.root, styles.content]}>
       <View style={styles.pageTitleRow}>
         <Text style={styles.pageTitle}>{t("library", lang)}</Text>
       </View>
@@ -125,18 +127,7 @@ export default function LibraryScreen({ lang, watchLater, history, lastEpisodes,
         onLayout={(y) => (railOffsets.current[1] = y)}
         onFocusChange={() => scrollToRail(1)}
       />
-      <Rail
-        title={t("history", lang)}
-        icon="history"
-        items={history}
-        emptyLabel={t("emptyHistory", lang)}
-        emptyHint={ar ? "الأعمال التي تشاهدها تظهر هنا تلقائيًا." : "Titles you watch show up here automatically."}
-        lang={lang}
-        onSelect={onSelect}
-        onLayout={(y) => (railOffsets.current[2] = y)}
-        onFocusChange={() => scrollToRail(2)}
-      />
-    </ScrollView>
+    </View>
   );
 }
 

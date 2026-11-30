@@ -1,60 +1,69 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { Check, ChevronDown, ChevronUp } from "lucide-react-native";
+import { ChevronDown, ChevronUp } from "lucide-react-native";
 import type { Season } from "../api";
 import { seasonLabel } from "./SeasonButtonFace";
 import type { Lang } from "../i18n";
 import { colors, font } from "../theme";
 import { s, fs } from "../scale";
 
-// How many seasons the open list shows at once, around the current one.
-const VISIBLE = 5;
+// How many seasons the open list shows at once, around the highlighted one.
+const VISIBLE = 6;
 
-// The season button in the player's episode row. A plain pill ("Season 2  ⌄") that turns white
-// when the D-pad reaches it; pressing OK opens a short list of the seasons above it (the current one
-// checked), and up/down move through that list - the episodes below follow right away. Driven
-// entirely by VideoPlayer's JS state, like every other control in the player.
+// The season button in the player's episode row. A plain pill ("Season 2  ⌄") that turns white when
+// the D-pad reaches it. OK opens the list above it: up/down move the highlight (the white row), OK
+// switches to that season, Back closes the list without changing anything. The season being shown
+// now keeps a small dot. Driven entirely by VideoPlayer's JS state, like every player control.
 export default function PlayerSeasonPicker({
   season,
   seasons,
+  pickIndex,
   lang,
   focused,
   open,
 }: {
   season: Season;
   seasons: Season[];
+  pickIndex: number;
   lang: Lang;
   focused: boolean;
   open: boolean;
 }) {
-  const index = Math.max(0, seasons.findIndex((sn) => sn.number === season.number));
-  const start = Math.max(0, Math.min(index - Math.floor(VISIBLE / 2), seasons.length - VISIBLE));
+  const highlight = Math.max(0, Math.min(pickIndex, seasons.length - 1));
+  const start = Math.max(0, Math.min(highlight - Math.floor(VISIBLE / 2), seasons.length - VISIBLE));
   const shown = seasons.slice(start, start + VISIBLE);
   const single = seasons.length < 2;
+  const ar = lang === "ar";
   return (
     <View style={styles.wrap}>
       {open && !single && (
         <View style={styles.list}>
           <View style={styles.listHeader}>
-            <Text style={styles.listTitle}>{lang === "ar" ? "المواسم" : "Seasons"}</Text>
-            <Text style={styles.listCount}>{`${index + 1} / ${seasons.length}`}</Text>
+            <Text style={styles.listTitle}>{ar ? "اختر الموسم" : "Choose a season"}</Text>
+            <Text style={styles.listCount}>{`${highlight + 1} / ${seasons.length}`}</Text>
           </View>
-          {start > 0 && <ChevronUp size={s(14)} color={colors.textFaint} style={styles.more} />}
-          {shown.map((sn) => {
-            const current = sn.number === season.number;
+          <View style={[styles.moreSlot, start === 0 && styles.hiddenSlot]}>
+            <ChevronUp size={s(16)} color={colors.textMuted} strokeWidth={2.4} />
+          </View>
+          {shown.map((sn, i) => {
+            const isHighlight = start + i === highlight;
+            const isCurrent = sn.number === season.number;
             return (
-              <View key={sn.id} style={[styles.item, current && styles.itemCurrent]}>
-                <View style={styles.itemCheck}>{current && <Check size={s(14)} color="#000" strokeWidth={3} />}</View>
-                <Text numberOfLines={1} style={[styles.itemText, current && styles.itemTextCurrent]}>
+              <View key={sn.id} style={[styles.item, isHighlight && styles.itemHighlight]}>
+                <View style={[styles.currentDot, isCurrent && (isHighlight ? styles.currentDotDark : styles.currentDotOn)]} />
+                <Text numberOfLines={1} style={[styles.itemText, isCurrent && styles.itemTextCurrent, isHighlight && styles.itemTextHighlight]}>
                   {seasonLabel(sn, lang)}
                 </Text>
-                <Text style={[styles.itemMeta, current && styles.itemMetaCurrent]}>
-                  {lang === "ar" ? `${sn.episodes.length} حلقة` : `${sn.episodes.length} ep`}
+                <Text style={[styles.itemMeta, isHighlight && styles.itemMetaHighlight]}>
+                  {ar ? `${sn.episodes.length} حلقة` : `${sn.episodes.length} ep`}
                 </Text>
               </View>
             );
           })}
-          {start + VISIBLE < seasons.length && <ChevronDown size={s(14)} color={colors.textFaint} style={styles.more} />}
+          <View style={[styles.moreSlot, start + VISIBLE >= seasons.length && styles.hiddenSlot]}>
+            <ChevronDown size={s(16)} color={colors.textMuted} strokeWidth={2.4} />
+          </View>
+          <Text style={styles.footer}>{ar ? "OK للاختيار  •  رجوع للإلغاء" : "OK to choose  •  Back to cancel"}</Text>
         </View>
       )}
       <View style={[styles.button, focused && !open && styles.buttonFocused, open && styles.buttonOpen]}>
@@ -82,13 +91,12 @@ const styles = StyleSheet.create({
     bottom: "100%",
     left: 0,
     marginBottom: s(12),
-    width: s(280),
-    paddingHorizontal: s(8),
-    paddingTop: s(10),
-    paddingBottom: s(8),
-    gap: s(2),
-    borderRadius: s(16),
-    backgroundColor: "rgba(16,16,18,0.96)",
+    width: s(300),
+    paddingHorizontal: s(10),
+    paddingTop: s(14),
+    paddingBottom: s(10),
+    borderRadius: s(18),
+    backgroundColor: "rgba(14,14,16,0.97)",
     borderWidth: 1,
     borderColor: "#2a2a2e",
   },
@@ -96,29 +104,32 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: s(12),
-    paddingBottom: s(8),
+    paddingHorizontal: s(10),
     marginBottom: s(4),
-    borderBottomWidth: 1,
-    borderBottomColor: "#26262a",
   },
-  listTitle: { color: "#fff", fontSize: fs(14), fontFamily: font.semiBold },
-  listCount: { color: colors.textFaint, fontSize: fs(12), fontFamily: font.regular },
-  more: { alignSelf: "center", marginVertical: s(2) },
+  listTitle: { color: "#fff", fontSize: fs(15), fontFamily: font.semiBold },
+  listCount: { color: colors.textMuted, fontSize: fs(12.5), fontFamily: font.semiBold },
+  moreSlot: { height: s(18), alignItems: "center", justifyContent: "center" },
+  hiddenSlot: { opacity: 0 },
   item: {
     flexDirection: "row",
     alignItems: "center",
-    gap: s(10),
-    height: s(42),
-    paddingHorizontal: s(12),
-    borderRadius: s(21),
+    gap: s(12),
+    height: s(46),
+    paddingHorizontal: s(14),
+    borderRadius: s(23),
+    marginVertical: s(1),
   },
-  itemCurrent: { backgroundColor: "#fff" },
-  itemCheck: { width: s(16), alignItems: "center" },
-  itemText: { flex: 1, color: colors.textSecondary, fontSize: fs(14), fontFamily: font.semiBold },
-  itemTextCurrent: { color: "#000" },
-  itemMeta: { color: colors.textFaint, fontSize: fs(12), fontFamily: font.regular },
-  itemMetaCurrent: { color: "rgba(0,0,0,0.55)" },
+  itemHighlight: { backgroundColor: "#fff" },
+  currentDot: { width: s(7), height: s(7), borderRadius: s(4), backgroundColor: "transparent" },
+  currentDotOn: { backgroundColor: "#fff" },
+  currentDotDark: { backgroundColor: "#000" },
+  itemText: { flex: 1, color: colors.textSecondary, fontSize: fs(15), fontFamily: font.semiBold, includeFontPadding: false },
+  itemTextCurrent: { color: "#fff" },
+  itemTextHighlight: { color: "#000" },
+  itemMeta: { color: colors.textFaint, fontSize: fs(12.5), fontFamily: font.regular },
+  itemMetaHighlight: { color: "rgba(0,0,0,0.55)" },
+  footer: { color: colors.textFaint, fontSize: fs(11.5), fontFamily: font.regular, textAlign: "center", marginTop: s(6) },
   button: {
     flexDirection: "row",
     alignItems: "center",

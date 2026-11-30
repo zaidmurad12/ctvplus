@@ -37,10 +37,12 @@ interface Props {
   // instead of leaving the leftover width empty at the end. These bigger cards also get bigger
   // title/meta text, so the text doesn't look undersized next to the poster.
   width?: number;
+  // The Home rows draw one outline around the poster AND its open panel instead (see HomeScreen).
+  ringHidden?: boolean;
 }
 
 const MovieCard = React.forwardRef<View, Props>(function MovieCard(
-  { movie, lang = "ar", onSelect, onFocusChange, nextFocusLeft, nextFocusRight, nextFocusUp, showImage = true, hasTVPreferredFocus, width },
+  { movie, lang = "ar", onSelect, onFocusChange, nextFocusLeft, nextFocusRight, nextFocusUp, showImage = true, hasTVPreferredFocus, width, ringHidden },
   ref
 ) {
   const cardStyle = useMemo(() => (width ? [styles.card, { width }] : styles.card), [width]);
@@ -70,7 +72,7 @@ const MovieCard = React.forwardRef<View, Props>(function MovieCard(
               transform's rounding happened to shortchange). The image's own rounded clip is
               now a separate inner view that only masks the image, never the border. */}
           <View style={styles.posterFrame}>
-            <FocusRing visible={focused} radius={s(8)} />
+            <FocusRing visible={focused && !ringHidden} radius={s(8)} />
             <View style={styles.posterClip}>
               {showImage && (
                 <Image source={{ uri: posterUrl(movie.poster || movie.backdrop, "w342") }} style={styles.poster} fadeDuration={0} />
@@ -187,6 +189,7 @@ export const ExpandedPanel = React.memo(function ExpandedPanel({
   top = 0,
   opacity,
   onReady,
+  ring = true,
 }: {
   movie: Movie;
   lang: Lang;
@@ -197,13 +200,15 @@ export const ExpandedPanel = React.memo(function ExpandedPanel({
   opacity: Animated.Value;
   // Called once the picture has loaded (or failed) - the opening animation waits for it.
   onReady?: () => void;
+  // False where the caller draws the outline itself (Home: around poster + panel together).
+  ring?: boolean;
 }) {
   return (
     <Animated.View
       pointerEvents="none"
       style={[styles.panel, { width, height, left, top, opacity }]}
     >
-      <FocusRing visible radius={s(10)} />
+      <FocusRing visible={ring} radius={s(10)} />
       <View style={styles.panelClip}>
         <Image
           source={{ uri: posterUrl(movie.backdrop || movie.poster, "w780") }}

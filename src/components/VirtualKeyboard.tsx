@@ -56,6 +56,9 @@ const OUTER_RADIUS = s(12);
 // small gutter comes out of the cell, so the keyboard keeps exactly its old footprint.
 const KEY_GUTTER = s(2.5);
 const KEY_RADIUS = s(8);
+// Key heights (were 40 / 48) - a little taller for easier reading and aiming.
+const KEY_H = s(46);
+const KEY_H_TALL = s(52);
 
 // The system's own on-screen keyboard is what a focused TextInput would normally bring up -
 // built as a real in-app D-pad-navigable keyboard instead so both Arabic and English are
@@ -249,11 +252,11 @@ const styles = StyleSheet.create({
   blockTop: {},
   blockBottom: {},
   row: { flexDirection: "row" },
-  padCell: { flexGrow: 1, flexBasis: 0, height: s(40) },
+  padCell: { flexGrow: 1, flexBasis: 0, height: KEY_H },
   noRight: {},
   noBottom: {},
-  cell: { height: s(40), padding: KEY_GUTTER },
-  cellTall: { height: s(48) },
+  cell: { height: KEY_H, padding: KEY_GUTTER },
+  cellTall: { height: KEY_H_TALL },
   keyTouch: { width: "100%", height: "100%" },
   // Solid fills (not rgba over black - see theme.ts on why those render differently per TV), with a
   // darker bottom edge that gives each key a little depth without any shadow/GPU layer.
@@ -271,7 +274,8 @@ const styles = StyleSheet.create({
   keyDigit: { backgroundColor: "#17171a", borderColor: "#25252a" },
   keyControl: { backgroundColor: "#2a2a30", borderColor: "#38383f" },
   keyFocused: { backgroundColor: "#fff", borderColor: "#fff", borderBottomColor: "#bdbdbd" },
-  keyText: { color: "#f2f2f2", fontSize: fs(14), fontFamily: font.bold },
+  // No font padding and vertically centred - the glyph sits in the middle of the key, not high in it.
+  keyText: { color: "#f2f2f2", fontSize: fs(14), fontFamily: font.bold, includeFontPadding: false, textAlignVertical: "center", textAlign: "center" },
   keyTextLarge: { fontSize: fs(17) },
   keyTextLatin: { fontSize: fs(20) },
   keyTextDigit: { fontSize: fs(18), color: "#cfcfd4" },

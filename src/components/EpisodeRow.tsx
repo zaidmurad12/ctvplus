@@ -16,6 +16,8 @@ interface Props {
   season: Season;
   // Every season of the show, for the season button's open list.
   seasons: Season[];
+  // The highlighted season in that list (index into `seasons`).
+  seasonPickIndex: number;
   backdrop?: string;
   poster?: string;
   // Which card is highlighted - driven entirely by the parent's own JS state (VideoPlayer's
@@ -150,6 +152,7 @@ const EpisodeCard = React.memo(function EpisodeCard({
 function EpisodeRow({
   season,
   seasons,
+  seasonPickIndex,
   backdrop,
   poster,
   activeIndex,
@@ -230,6 +233,7 @@ function EpisodeRow({
         <PlayerSeasonPicker
           season={season}
           seasons={seasons}
+          pickIndex={seasonPickIndex}
           lang={lang}
           focused={focusZone !== "cards" && (hasPreviousSeason || hasNextSeason)}
           open={focusZone === "seasonPicking"}

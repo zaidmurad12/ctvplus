@@ -197,6 +197,8 @@ export default function SearchScreen({ lang, onSelect: onSelectProp }: Props) {
             <View style={styles.titleBar} />
             <Text style={styles.title}>{ar ? "البحث" : "Search"}</Text>
           </View>
+          {/* Field and keyboard in one panel - one input surface. */}
+          <View style={styles.inputPanel}>
           <View style={styles.searchBar}>
             <SearchIcon size={s(20)} color={colors.textMuted} strokeWidth={2.2} />
             {/* showSoftInputOnFocus=false: the custom VirtualKeyboard below drives `query`; this
@@ -211,6 +213,7 @@ export default function SearchScreen({ lang, onSelect: onSelectProp }: Props) {
             />
           </View>
           <VirtualKeyboard onKey={typeChar} onSpace={typeSpace} onBackspace={deleteChar} />
+          </View>
         </View>
 
         <View style={styles.resultsCol}>
@@ -358,10 +361,18 @@ const styles = StyleSheet.create({
     height: CONTROL_H,
     borderRadius: CONTROL_H / 2,
     paddingHorizontal: s(20),
-    width: SEARCH_BAR_WIDTH,
-    backgroundColor: "#141417",
+    alignSelf: "stretch",
+    backgroundColor: "#0b0b0d",
     borderWidth: 1,
     borderColor: "#2b2b31",
+  },
+  inputPanel: {
+    padding: s(14),
+    paddingBottom: s(16),
+    borderRadius: s(22),
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: "#1f1f1f",
   },
   input: { flex: 1, color: "#fff", fontSize: fs(18), fontFamily: font.semiBold, padding: 0, includeFontPadding: false },
   // Lined up with the search field on the left (same top as it).
@@ -369,7 +380,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginTop: s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height / 2 - TITLE_ROW_H / 2 - ROOT_PADDING_TOP + TITLE_ROW_H + s(16),
+    marginTop: s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height / 2 - TITLE_ROW_H / 2 - ROOT_PADDING_TOP + TITLE_ROW_H + s(16) + s(14),
     height: CONTROL_H,
     marginBottom: s(8),
   },

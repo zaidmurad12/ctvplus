@@ -3,8 +3,7 @@ import { View, Text, ActivityIndicator, StyleSheet, NativeEventEmitter, NativeMo
 import { WebView } from "react-native-webview";
 import LinearGradient from "react-native-linear-gradient";
 import Video, { BufferingStrategyType, OnLoadData, OnProgressData, VideoRef, ViewType } from "react-native-video";
-import { Play, Pause, ShieldAlert, Subtitles, Settings, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Check, SkipForward } from "lucide-react-native";
-import FamilyFilterIcon from "../components/FamilyFilterIcon";
+import { Play, Pause, ShieldAlert, Subtitles, Settings, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Check, SkipForward, Scissors } from "lucide-react-native";
 import EpisodeRow, { type EpisodeRowZone } from "../components/EpisodeRow";
 import PlayerPauseInfo from "../components/PlayerPauseInfo";
 import type { Movie, Season, Episode, StreamServer, SkipRange } from "../api";
@@ -341,6 +340,14 @@ export default function VideoPlayerScreen({
     setEpisodeRowZoneState(zone);
   };
   const episodeRowSeasonNumberRef = useRef<number | null>(null);
+  // While the season list is open: which season is highlighted (an index into movie.seasons). Up/down
+  // only move this; OK switches to it - the episodes don't rebuild on every step.
+  const [seasonPickIndex, setSeasonPickIndexState] = useState(0);
+  const seasonPickIndexRef = useRef(0);
+  const setSeasonPickIndex = (i: number) => {
+    seasonPickIndexRef.current = i;
+    setSeasonPickIndexState(i);
+  };
   const episodeRowIndexRef = useRef(0);
   useEffect(() => {
     episodeRowSeasonNumberRef.current = episodeRowSeasonNumber;
@@ -1362,11 +1369,9 @@ export default function VideoPlayerScreen({
         wake();
         const zone = episodeRowZoneRef.current;
         if (zone === "seasonPicking") {
-          const target = direction === "down" ? seasons[seasonIdx + 1] : direction === "up" ? seasons[seasonIdx - 1] : undefined;
-          if (target) {
-            setEpisodeRowIndex(0);
-            setEpisodeRowSeasonNumber(target.number);
-          }
+          const pick = seasonPickIndexRef.current;
+          if (direction === "up") setSeasonPickIndex(Math.max(0, pick - 1));
+          else if (direction === "down") setSeasonPickIndex(Math.min(seasons.length - 1, pick + 1));
         } else if (zone === "seasonButton") {
           if (direction === "down") setEpisodeRowZone("cards");
         } else if (direction === "left") {
@@ -1428,11 +1433,18 @@ export default function VideoPlayerScreen({
       // from a one-time subscription" pattern the rest of this listener already relies on.
       if (episodeRowOpenRef.current) {
         if (episodeRowZoneRef.current === "seasonButton") {
+          const seasons = movie.seasons ?? [];
+          setSeasonPickIndex(Math.max(0, seasons.findIndex((sn) => sn.number === episodeRowSeasonNumberRef.current)));
           setEpisodeRowZone("seasonPicking");
           wake();
           return;
         }
         if (episodeRowZoneRef.current === "seasonPicking") {
+          const target = (movie.seasons ?? [])[seasonPickIndexRef.current];
+          if (target && target.number !== episodeRowSeasonNumberRef.current) {
+            setEpisodeRowIndex(0);
+            setEpisodeRowSeasonNumber(target.number);
+          }
           setEpisodeRowZone("cards");
           wake();
           return;
@@ -2133,7 +2145,7 @@ export default function VideoPlayerScreen({
             />
             {hasFamilyScenes && (
               <CtrlButton
-                Icon={FamilyFilterIcon as unknown as typeof Play}
+                Icon={Scissors}
                 struck={!familyOn}
                 focusable={!subtitlePanelOpen && !qualityPanelOpen}
                 forceFocused={activeControl === "family"}
@@ -2279,6 +2291,7 @@ export default function VideoPlayerScreen({
         <EpisodeRow
           season={episodeRowSeason}
           seasons={movie.seasons ?? NO_SEASONS}
+          seasonPickIndex={seasonPickIndex}
           backdrop={movie.backdrop}
           poster={movie.poster}
           activeIndex={episodeRowIndex}
@@ -2373,8 +2386,13 @@ function SubtitlePanel({
         <Text style={styles.subtitlePanelTitle}>{ar ? "الترجمة" : "Subtitles"}</Text>
         <PanelToggleRow
           ref={toggle1Ref}
+          // Takes focus the moment the panel opens (as the old panel's first row did) - without it,
+          // real focus stayed on the subtitles button outside the panel, the next press re-focused
+          // that button, and its onFocus closes the panel: the menu looked dead.
+          hasTVPreferredFocus
           nextFocusUp={h.toggle1}
           nextFocusDown={h.toggle2}
+          selfHandle={h.toggle1}
           label={ar ? "تشغيل الترجمة" : "Show subtitles"}
           value={settings.enabled}
           onChange={(v) => onChangeSettings({ ...settings, enabled: v })}
@@ -2383,6 +2401,7 @@ function SubtitlePanel({
           ref={toggle2Ref}
           nextFocusUp={h.toggle1}
           nextFocusDown={h.size}
+          selfHandle={h.toggle2}
           label={ar ? "تظليل الترجمة" : "Subtitle shade"}
           value={settings.background}
           onChange={(v) => onChangeSettings({ ...settings, background: v })}
@@ -2496,8 +2515,10 @@ const PanelToggleRow = React.forwardRef<
     divider?: boolean;
     nextFocusUp?: number;
     nextFocusDown?: number;
+    // Left/right pinned to itself, so a stray press can't wander out of the panel.
+    selfHandle?: number;
   }
->(function PanelToggleRow({ label, description, value, onChange, hasTVPreferredFocus, divider, nextFocusUp, nextFocusDown }, ref) {
+>(function PanelToggleRow({ label, description, value, onChange, hasTVPreferredFocus, divider, nextFocusUp, nextFocusDown, selfHandle }, ref) {
   return (
     <View style={[styles.panelRowBetween, styles.panelToggleRow, divider && styles.panelRowDivider]}>
       <View style={styles.panelToggleTextCol}>
@@ -2509,6 +2530,8 @@ const PanelToggleRow = React.forwardRef<
         hasTVPreferredFocus={hasTVPreferredFocus}
         nextFocusUp={nextFocusUp}
         nextFocusDown={nextFocusDown}
+        nextFocusLeft={selfHandle}
+        nextFocusRight={selfHandle}
         onPress={() => onChange(!value)}
         scaleTo={1.04}
         focusRadius={s(12)}

@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, Image, ScrollView, StyleSheet, Dimensions, ActivityIndicator, Animated, NativeModules, NativeEventEmitter, findNodeHandle } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
-import { Play, Bookmark, Users, Check, ChevronDown, Languages } from "lucide-react-native";
-import FamilyFilterIcon from "../components/FamilyFilterIcon";
+import { Play, Bookmark, Users, Check, ChevronDown, Languages, Scissors } from "lucide-react-native";
 import type { Movie, Season, Episode, StreamServer, SubtitleTrack, SourceVersion, PlaybackMapping } from "../api";
 import { findSourceVersions, posterUrl, fetchCollection, fetchMovieDetail, fetchShowDetail, fetchEpisodePlayback, fetchCinemanaMoviePlayback, fetchCeeMoviePlayback, findCinemanaMatch, findCeeMatch, bestQualityLabel } from "../api";
 import { pickBestServers } from "../streamSelect";
@@ -632,7 +631,7 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
             {/* The source marks scenes it skips for family viewing - a plain scissors beside the age rating. */}
             {!!movie.hasFamilyFilter && (
               <View style={styles.familyBadge}>
-                <FamilyFilterIcon size={s(20)} color="#fff" strokeWidth={1.9} />
+                <Scissors size={s(15)} color="#fff" strokeWidth={2.4} />
               </View>
             )}
             {!!movie.quality && (
