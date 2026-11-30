@@ -21,6 +21,8 @@ const KEYBOARD_COL_WIDTH = Math.round(Dimensions.get("window").width * 0.36);
 const SEARCH_BAR_WIDTH = KEYBOARD_COL_WIDTH;
 const GRID_END_PADDING = s(24);
 const GRID_GAP = s(32);
+// Shared height of the search field and the All/Movies/Series buttons.
+const CONTROL_H = s(48);
 // body's own `gap` now separates three children (keyboardCol, the divider line, resultsCol),
 // not two - it applies twice, plus the divider's own 1px width, so both have to come off here
 // too or the grid's column count would be computed one column too generous.
@@ -163,7 +165,7 @@ export default function SearchScreen({ lang, onSelect }: Props) {
     <View style={styles.root}>
       <View style={styles.topRow}>
       <View style={styles.searchBar}>
-        <SearchIcon size={s(22)} color={colors.textMuted} />
+        <SearchIcon size={s(20)} color={colors.textMuted} strokeWidth={2.2} />
         {/* showSoftInputOnFocus=false: this used to bring up the OS's own on-screen keyboard,
             which has no guaranteed Arabic layout (or a remote-friendly one) on every TV box.
             The custom VirtualKeyboard below drives `query` directly instead - this TextInput
@@ -180,7 +182,7 @@ export default function SearchScreen({ lang, onSelect }: Props) {
       </View>
         <View style={styles.filterRow}>
           {(["all", "movie", "series"] as TypeFilter[]).map((k) => (
-            <Focusable key={k} onPress={() => setTypeFilter(k)} scaleTo={1.05}>
+            <Focusable key={k} onPress={() => setTypeFilter(k)} scaleTo={1.04} focusRadius={s(12)}>
               {(focused: boolean) => (
                 // No focusShadowTight - filterPillFocused already turns this solid white, and
                 // a white glow behind an already-white fill is redundant at best (rendered as
@@ -278,20 +280,21 @@ const styles = StyleSheet.create({
   // paddingTop lowered (was 40) - per explicit request, to match BrowseScreen's own headerRow
   // level (see its own comment) - keeps every sidebar-adjacent screen's title at the same height.
   root: { flex: 1, backgroundColor: colors.bg, paddingLeft: spacing.contentStart, paddingTop: s(40) },
+  // One control height for the search field and the type buttons beside it, and the same tile
+  // look as the keyboard keys under it (fill, hairline, radius) - one family of controls.
   searchBar: {
     flexDirection: "row",
     alignItems: "center",
     gap: s(12),
-    // No fill: just a dark-gray outline.
-    borderRadius: radius.pill,
-    paddingHorizontal: s(14),
-    paddingVertical: s(11),
+    height: CONTROL_H,
+    borderRadius: s(12),
+    paddingHorizontal: s(16),
     width: SEARCH_BAR_WIDTH,
+    backgroundColor: "#141417",
     borderWidth: 1,
-    borderColor: "#2a2a2a",
+    borderColor: "#2b2b31",
   },
-  // Bigger per request - easier to read what's been typed from the couch.
-  input: { flex: 1, color: "#fff", fontSize: fs(20), fontFamily: font.bold, padding: 0 },
+  input: { flex: 1, color: "#fff", fontSize: fs(18), fontFamily: font.semiBold, padding: 0, includeFontPadding: false },
   // The keyboard column has a fixed width and never scrolls; only resultsCol's own FlatList
   // does - flex:1 on this row plus flex:1 on resultsCol is what lets that FlatList size itself
   // to (and scroll within) the remaining space instead of pushing the whole page taller.
@@ -302,21 +305,25 @@ const styles = StyleSheet.create({
   // Same level as the search bar; the left margin lines the pills up with the results column below.
   filterRow: { flexDirection: "row", gap: s(10), marginLeft: GRID_GAP * 2 },
   filterPill: {
-    paddingHorizontal: s(16),
-    paddingVertical: s(9),
-    borderRadius: radius.pill,
-    // No fill - a dark-gray outline like the search bar; the selected pill just gets a lighter outline.
+    height: CONTROL_H,
+    minWidth: s(108),
+    paddingHorizontal: s(20),
+    borderRadius: s(12),
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#141417",
     borderWidth: 1,
-    borderColor: "#2a2a2a",
+    borderColor: "#2b2b31",
   },
-  filterPillActive: { borderColor: "#7a7a7a" },
+  // The chosen type: a lighter tile with white text (same tone as the keyboard's control keys).
+  filterPillActive: { backgroundColor: "#2a2a30", borderColor: "#45454d" },
   filterPillFocused: { backgroundColor: "#fff", borderColor: "#fff" },
-  filterPillText: { color: colors.textSecondary, fontSize: fs(12), fontFamily: font.bold },
+  filterPillText: { color: colors.textMuted, fontSize: fs(14), fontFamily: font.semiBold, includeFontPadding: false },
   filterPillTextActive: { color: "#fff" },
   filterPillTextFocused: { color: "#000" },
   centerBox: { marginTop: s(60), alignItems: "center", gap: s(10) },
   hintText: { color: colors.textFaint, fontSize: fs(14), fontFamily: font.semiBold },
-  grid: { paddingBottom: s(40), paddingTop: s(4) },
+  grid: { paddingBottom: s(40), paddingTop: s(10) },
   gridLoading: { opacity: 0.55 },
   row: { flexDirection: "row", marginBottom: ROW_GAP },
 });

@@ -698,6 +698,8 @@ const Row = React.memo(function Row({
           hasTVPreferredFocus={rowIndex === 0 && colIndex === 0}
           showImage={revealImages}
           width={CARD_WIDTH_FILL}
+          // Cards on the right half of the row open their wide panel towards the left.
+          expand={colIndex >= Math.ceil(NUM_COLUMNS / 2) ? "left" : "right"}
         />
       ))}
     </View>
@@ -971,6 +973,6 @@ const styles = StyleSheet.create({
   stepperValueFocused: { color: "#fff" },
   emptyText: { color: colors.textFaint, fontSize: fs(14), fontFamily: font.semiBold, marginTop: s(40) },
   loadingFooter: { marginVertical: s(24) },
-  grid: { paddingRight: s(24), paddingBottom: s(40), paddingTop: s(8) },
+  grid: { paddingRight: s(24), paddingBottom: s(40), paddingTop: s(10) },
   row: { flexDirection: "row", marginBottom: ROW_GAP },
 });

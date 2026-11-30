@@ -86,8 +86,8 @@ android {
         // same-versionCode APK as "nothing to update" and silently keep the old app installed,
         // which was indistinguishable from "the fix didn't work" from the outside. Bump this on
         // every release build going forward so a reinstall is unambiguous.
-        versionCode 232
-        versionName "1.26.72-settings-design"
+        versionCode 233
+        versionName "1.27.73-expanding-cards"
     }
     signingConfigs {
         debug {

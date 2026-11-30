@@ -189,7 +189,7 @@ const HEADER_H = s(64);
 // on the sidebar logo, same title size.
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg, paddingLeft: GRID_START },
-  listContent: { paddingRight: s(24), paddingBottom: s(40) },
+  listContent: { paddingRight: s(24), paddingBottom: s(40), paddingTop: s(10) },
   header: {
     flexDirection: "row",
     alignItems: "center",

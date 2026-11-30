@@ -6,6 +6,7 @@ import type { Movie, Season, Episode, StreamServer, SubtitleTrack, SourceVersion
 import { findSourceVersions, posterUrl, fetchCollection, fetchMovieDetail, fetchShowDetail, fetchEpisodePlayback, fetchCinemanaMoviePlayback, fetchCeeMoviePlayback, findCinemanaMatch, findCeeMatch, bestQualityLabel } from "../api";
 import { pickBestServers } from "../streamSelect";
 import Focusable from "../components/Focusable";
+import FocusRing from "../components/FocusRing";
 import MovieCard from "../components/MovieCard";
 import { colors, font, focusShadow, focusShadowTight, radius, spacing } from "../theme";
 import { s, fs } from "../scale";
@@ -550,7 +551,9 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
               >
                 {(focused: boolean) => (
                   <View style={styles.castItem}>
-                    <View style={[styles.castAvatar, focused && styles.castAvatarFocused, focused && focusShadowTight]}>
+                    <View>
+                    <FocusRing visible={focused} radius={s(12)} />
+                    <View style={styles.castAvatar}>
                       {c.photoUrl && i < visibleCastImages ? (
                         <Image source={{ uri: posterUrl(c.photoUrl, "w185") }} style={styles.castAvatarImg} fadeDuration={0} />
                       ) : (
@@ -558,6 +561,7 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
                           <Text style={styles.castAvatarInitial}>{c.name?.[0] ?? "?"}</Text>
                         </View>
                       )}
+                    </View>
                     </View>
                     <Text numberOfLines={1} style={styles.castName}>{c.name}</Text>
                     {!!c.role && <Text numberOfLines={1} style={styles.castRole}>{c.role}</Text>}
@@ -1033,7 +1037,9 @@ const EpisodeCard = React.memo(function EpisodeCard({
       onFocusChange={handleFocusChange}
     >
       {(focused: boolean) => (
-        <View style={[styles.episodeCard, focused && styles.episodeCardFocused, focused && focusShadowTight]}>
+        <View>
+        <FocusRing visible={focused} radius={s(10)} />
+        <View style={styles.episodeCard}>
           <View style={styles.episodeThumbBox}>
             {showImage && <EpisodeArtwork thumbnail={ep.thumbnail} backdrop={backdrop} poster={poster} />}
             <View style={styles.episodeNumberBadge}>
@@ -1063,6 +1069,7 @@ const EpisodeCard = React.memo(function EpisodeCard({
               </View>
             )}
           </View>
+        </View>
         </View>
       )}
     </Focusable>

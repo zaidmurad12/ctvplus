@@ -5,6 +5,7 @@ import { Check, Play } from "lucide-react-native";
 import type { Episode, Season } from "../api";
 import EpisodeArtwork from "./EpisodeArtwork";
 import SeasonButtonFace from "./SeasonButtonFace";
+import FocusRing from "./FocusRing";
 import { colors, font } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, pickText, upcomingLabel } from "../i18n";
@@ -80,7 +81,8 @@ const EpisodeCard = React.memo(function EpisodeCard({
 }) {
   return (
     <Pressable style={[styles.cardSlot, { left }]} onPress={() => onSelect(ep)}>
-      <View style={[styles.card, (isActive || isPlayingNow) && styles.cardFocused]}>
+      <View style={[styles.card, isPlayingNow && !isActive && styles.cardPlaying]}>
+        <FocusRing visible={isActive} radius={s(10)} />
         <View style={styles.thumbBox}>
           <EpisodeArtwork thumbnail={ep.thumbnail} backdrop={backdrop} poster={poster} />
           {/* The bottom-anchored fade keeps the title readable however bright the artwork is. */}
@@ -310,7 +312,8 @@ const styles = StyleSheet.create({
   infoTitle: { flexShrink: 1, color: "#fff", fontSize: fs(19), lineHeight: fs(28), fontFamily: font.bold },
   infoDuration: { color: colors.textMuted, fontSize: fs(13), lineHeight: fs(28), fontFamily: font.semiBold },
   infoStory: { color: colors.textSecondary, fontSize: fs(14), lineHeight: fs(21), fontFamily: font.semiBold },
-  list: { paddingHorizontal: s(LIST_PADDING) },
+  // Vertical room so the highlight ring outside the card isn't clipped by the scroll view.
+  list: { paddingHorizontal: s(LIST_PADDING), paddingVertical: s(8) },
   track: { height: thumbHeight + 2 * (s(CARD_PADDING) + CARD_BORDER) },
   cardSlot: { position: "absolute", top: 0 },
   // No gap/padding for a second child anymore - the title used to be a separate line below the
@@ -324,7 +327,8 @@ const styles = StyleSheet.create({
     borderWidth: CARD_BORDER,
     borderColor: "transparent",
   },
-  cardFocused: { borderColor: "#fff", backgroundColor: "rgba(255,255,255,0.1)" },
+  // The episode playing now keeps a faint outline; the highlighted one gets the shared ring.
+  cardPlaying: { borderColor: "rgba(255,255,255,0.35)" },
   thumbBox: { width: "100%", aspectRatio: 16 / 9, borderRadius: s(6), overflow: "hidden", backgroundColor: "#000" },
   numberBadge: {
     position: "absolute",

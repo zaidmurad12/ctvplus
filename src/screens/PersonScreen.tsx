@@ -315,7 +315,7 @@ const Row = React.memo(function Row({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  listContent: { paddingRight: s(24), paddingBottom: s(40) },
+  listContent: { paddingRight: s(24), paddingBottom: s(40), paddingTop: s(10) },
   row: { flexDirection: "row", paddingLeft: spacing.contentStart, marginBottom: ROW_GAP },
   // Side-by-side (photo at the edge, name/facts/bio beside it) instead of centered and stacked.
   header: { flexDirection: "row", gap: s(24), paddingTop: s(48), paddingLeft: spacing.contentStart, paddingRight: s(48) },

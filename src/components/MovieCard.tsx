@@ -1,11 +1,14 @@
-import React, { useMemo } from "react";
-import { View, Text, Image, StyleSheet } from "react-native";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { View, Text, Image, StyleSheet, Animated } from "react-native";
+import LinearGradient from "react-native-linear-gradient";
+import LogoImage from "./LogoImage";
 import type { Movie } from "../api";
 import { posterUrl } from "../api";
 import Focusable from "./Focusable";
+import FocusRing from "./FocusRing";
 import { colors, font, focusShadowTight } from "../theme";
 import { s, fs } from "../scale";
-import { Lang, pickText } from "../i18n";
+import { Lang, genreName, pickText, t } from "../i18n";
 
 const CARD_WIDTH = s(128);
 
@@ -34,19 +37,53 @@ interface Props {
   // instead of leaving the leftover width empty at the end. These bigger cards also get bigger
   // title/meta text, so the text doesn't look undersized next to the poster.
   width?: number;
+  // Movies/Series pages: once focus rests on the card, a wide panel (the title's landscape picture
+  // with its details over it) opens over the card. "left" opens it towards the left - the last
+  // columns, so it stays on screen.
+  expand?: "right" | "left";
 }
 
+// Focus has to rest this long before the panel opens - moving quickly across the grid never loads
+// the big pictures of the cards passed on the way.
+const EXPAND_DELAY_MS = 380;
+
 const MovieCard = React.forwardRef<View, Props>(function MovieCard(
-  { movie, lang = "ar", onSelect, onFocusChange, nextFocusLeft, nextFocusRight, nextFocusUp, showImage = true, hasTVPreferredFocus, width },
+  { movie, lang = "ar", onSelect, onFocusChange, nextFocusLeft, nextFocusRight, nextFocusUp, showImage = true, hasTVPreferredFocus, width, expand },
   ref
 ) {
   const cardStyle = useMemo(() => (width ? [styles.card, { width }] : styles.card), [width]);
   const big = !!width;
-  return (
+  const canExpand = !!expand && !!width && !!(movie.backdrop || movie.poster);
+  const [expanded, setExpanded] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fade = useRef(new Animated.Value(0)).current;
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+  const handleFocusChange = (focused: boolean) => {
+    onFocusChange?.(focused);
+    if (!canExpand) return;
+    if (timer.current) clearTimeout(timer.current);
+    if (focused) {
+      timer.current = setTimeout(() => {
+        fade.setValue(0);
+        setExpanded(true);
+        Animated.timing(fade, { toValue: 1, duration: 180, useNativeDriver: true }).start();
+      }, EXPAND_DELAY_MS);
+    } else {
+      setExpanded(false);
+    }
+  };
+  // The open panel has to draw over the neighbouring cards of its row (zIndex works between siblings).
+  const wrapStyle = expanded ? styles.wrapRaised : undefined;
+  const posterH = width ? width * 1.5 : 0;
+  const panelW = Math.round((posterH * 16) / 9);
+  const story = expanded ? pickText(movie.storyAr, movie.storyEn, lang) : "";
+  const card = (
     <Focusable
       ref={ref}
       onPress={() => onSelect(movie)}
-      onFocusChange={onFocusChange}
+      onFocusChange={handleFocusChange}
       nextFocusLeft={nextFocusLeft}
       nextFocusRight={nextFocusRight}
       nextFocusUp={nextFocusUp}
@@ -66,7 +103,8 @@ const MovieCard = React.forwardRef<View, Props>(function MovieCard(
               transform, was rendering with one edge missing on some devices (the side the
               transform's rounding happened to shortchange). The image's own rounded clip is
               now a separate inner view that only masks the image, never the border. */}
-          <View style={[styles.posterFrame, focused && styles.posterFrameFocused, focused && focusShadowTight]}>
+          <View style={styles.posterFrame}>
+            <FocusRing visible={focused && !expanded} radius={s(8)} />
             <View style={styles.posterClip}>
               {showImage && (
                 <Image source={{ uri: posterUrl(movie.poster || movie.backdrop, "w342") }} style={styles.poster} fadeDuration={0} />
@@ -93,9 +131,96 @@ const MovieCard = React.forwardRef<View, Props>(function MovieCard(
       )}
     </Focusable>
   );
+  if (!canExpand) return card;
+  return (
+    <View style={wrapStyle}>
+      {card}
+      {expanded && (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.panel,
+            { width: panelW, height: posterH, opacity: fade },
+            expand === "left" ? { right: s(8) } : { left: s(8) },
+          ]}
+        >
+          <FocusRing visible radius={s(10)} />
+          <View style={styles.panelClip}>
+            <Image
+              source={{ uri: posterUrl(movie.backdrop || movie.poster, "w780") }}
+              style={styles.panelImage}
+              resizeMode="cover"
+              fadeDuration={0}
+            />
+            <LinearGradient
+              colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.35)", "rgba(0,0,0,0.92)"]}
+              locations={[0, 0.45, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={styles.panelInfo}>
+              {movie.logoUrl || movie.titleLogo ? (
+                <LogoImage uri={posterUrl(movie.logoUrl || movie.titleLogo, "w342")} height={s(46)} maxWidth={panelW * 0.55} />
+              ) : (
+                <Text numberOfLines={1} style={styles.panelTitle}>{pickText(movie.titleAr, movie.titleEn, lang)}</Text>
+              )}
+              <View style={styles.panelMeta}>
+                {!!movie.rating && (
+                  <>
+                    <View style={styles.imdbBadge}>
+                      <Text style={[styles.imdbBadgeText, styles.imdbBadgeTextBig]}>IMDb</Text>
+                    </View>
+                    <Text style={styles.panelRating}>{movie.rating}</Text>
+                  </>
+                )}
+                {!!movie.ageRating && (
+                  <View style={styles.panelAge}>
+                    <Text style={styles.panelAgeText}>{movie.ageRating}</Text>
+                  </View>
+                )}
+                {/* One Text per fact with a dot between - joined into one string, Arabic and Latin
+                    facts reorder each other (bidi) into an unreadable line. */}
+                {[
+                  movie.type === "series" ? t("series", lang) : t("movies", lang),
+                  movie.year,
+                  movie.duration,
+                  ...(movie.genres ?? []).slice(0, 2).map((g) => genreName(g, lang)),
+                ]
+                  .filter(Boolean)
+                  .map((fact, i) => (
+                    <React.Fragment key={i}>
+                      {i > 0 && <View style={styles.panelDot} />}
+                      <Text numberOfLines={1} style={styles.panelFacts}>{String(fact)}</Text>
+                    </React.Fragment>
+                  ))}
+              </View>
+              {!!story && (
+                <Text numberOfLines={2} style={styles.panelStory}>
+                  {story}
+                </Text>
+              )}
+            </View>
+          </View>
+        </Animated.View>
+      )}
+    </View>
+  );
 });
 
 const styles = StyleSheet.create({
+  wrapRaised: { zIndex: 20, elevation: 20 },
+  // Pinned to the poster's top edge, as tall as the poster, so it never reaches the row below.
+  panel: { position: "absolute", top: 0, borderRadius: s(10), backgroundColor: colors.cardBg },
+  panelClip: { flex: 1, borderRadius: s(10), overflow: "hidden" },
+  panelImage: { ...StyleSheet.absoluteFill, width: "100%", height: "100%" },
+  panelInfo: { position: "absolute", left: 0, right: 0, bottom: 0, padding: s(16), gap: s(7) },
+  panelTitle: { color: "#fff", fontSize: fs(24), fontFamily: font.bold, textTransform: "uppercase" },
+  panelMeta: { flexDirection: "row", alignItems: "center", gap: s(8), overflow: "hidden" },
+  panelRating: { color: "#fff", fontSize: fs(13), fontFamily: font.bold },
+  panelAge: { borderWidth: 1.5, borderColor: "rgba(255,255,255,0.6)", borderRadius: 4, paddingHorizontal: s(5) },
+  panelAgeText: { color: "#fff", fontSize: fs(10), fontFamily: font.bold },
+  panelDot: { width: s(3), height: s(3), borderRadius: s(2), backgroundColor: "rgba(255,255,255,0.55)" },
+  panelFacts: { flexShrink: 1, color: "rgba(255,255,255,0.82)", fontSize: fs(12.5), fontFamily: font.semiBold },
+  panelStory: { color: "rgba(255,255,255,0.78)", fontSize: fs(12.5), lineHeight: fs(19), fontFamily: font.regular },
   // Split evenly (not marginRight-only) so the *first* card in a row also gets a buffer on
   // its own leading edge, not just a gap after it - a scaled-up focused card sitting flush
   // against x=0 with zero margin of its own had nowhere to grow into on that side and read

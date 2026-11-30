@@ -4,6 +4,7 @@ import LinearGradient from "react-native-linear-gradient";
 import type { Category, Movie } from "../api";
 import { posterUrl, HOME_ROW_MAX_ITEMS } from "../api";
 import Focusable from "../components/Focusable";
+import FocusRing from "../components/FocusRing";
 import LogoImage from "../components/LogoImage";
 import { colors, font, focusShadow, spacing } from "../theme";
 import { s, fs } from "../scale";
@@ -712,7 +713,8 @@ const CategoryRow = React.memo(function CategoryRow({
               focusRadius={s(10)}
             >
               {(focused: boolean) => (
-                <View style={[styles.recentFrame, styles.moreFrame, focused && styles.recentFrameFocused, focused && focusShadow]}>
+                <View style={[styles.recentFrame, styles.moreFrame]}>
+                  <FocusRing visible={focused} radius={s(10)} />
                   <Text style={[styles.morePlus, focused && styles.moreTextFocused]}>+</Text>
                   <Text style={[styles.moreText, focused && styles.moreTextFocused]}>{lang === "ar" ? "عرض المزيد" : "View more"}</Text>
                 </View>
@@ -780,7 +782,8 @@ const RecentCard = React.memo(React.forwardRef<View, {
       focusRadius={s(10)}
     >
       {(focused: boolean) => (
-        <View style={[styles.recentFrame, focused && styles.recentFrameFocused, focused && focusShadow]}>
+        <View style={styles.recentFrame}>
+          <FocusRing visible={focused} radius={s(10)} />
           <View style={styles.recentImageClip}>
             {showImage && (
               // w342 (posterUrl's own available sizes stop at w185/w342/w780/w1280), not w780 -
