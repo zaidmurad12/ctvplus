@@ -87,17 +87,10 @@ const MovieCard = React.forwardRef<View, Props>(function MovieCard(
               )}
             </View>
           </View>
+          {/* Just the title under the poster - year and rating show on the open card. */}
           <Text numberOfLines={1} style={[styles.title, big && styles.titleBig, focused && styles.titleFocused]}>
             {pickText(movie.titleAr, movie.titleEn, lang)}
           </Text>
-          <View style={styles.metaRow}>
-            <View style={styles.imdbBadge}>
-              <Text style={[styles.imdbBadgeText, big && styles.imdbBadgeTextBig]}>IMDb</Text>
-            </View>
-            <Text style={[styles.rating, big && styles.metaBig]}>{movie.rating}</Text>
-            <Text style={[styles.dot, big && styles.metaBig]}>•</Text>
-            <Text style={[styles.year, big && styles.metaBig]}>{movie.year}</Text>
-          </View>
         </>
       )}
     </Focusable>

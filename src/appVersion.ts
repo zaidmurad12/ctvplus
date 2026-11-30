@@ -3,5 +3,5 @@
 // own apps/backend/src/app-update/appVersion.ts (a different repo) currently offers. Forgetting to
 // bump this here means the update check either never notices a real new release, or nags about a
 // release that's actually this same build.
-export const CURRENT_VERSION_CODE = 239;
-export const CURRENT_VERSION_NAME = "1.30.79-genres-menu";
+export const CURRENT_VERSION_CODE = 240;
+export const CURRENT_VERSION_NAME = "1.31.80-new-logo";

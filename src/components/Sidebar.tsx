@@ -1,6 +1,6 @@
 import React, { useRef, useState } from "react";
 import { View, StyleSheet, findNodeHandle } from "react-native";
-import { Home, Search, Tv, Film, Bookmark, Settings, LayoutGrid } from "lucide-react-native";
+import { Home, Search, Tv, Film, Bookmark, Settings } from "lucide-react-native";
 import Focusable from "./Focusable";
 import Logo from "./Logo";
 import { colors, SIDEBAR_LOGO } from "../theme";
@@ -11,14 +11,13 @@ import { registerSidebarHome, useSettingsEntryHandle } from "../focusRefs";
 // screens here - merged into one "library" entry/screen since they're both just "things this
 // viewer has already engaged with", and having them side by side in one place is more useful
 // than hunting between two icons for the same viewing session.
-export type Section = "home" | "movies" | "series" | "genres" | "library" | "search" | "settings";
+export type Section = "home" | "movies" | "series" | "library" | "search" | "settings";
 
 const ITEMS: { section: Section; Icon: typeof Home }[] = [
   { section: "home", Icon: Home },
   { section: "search", Icon: Search },
   { section: "series", Icon: Tv },
   { section: "movies", Icon: Film },
-  { section: "genres", Icon: LayoutGrid },
   { section: "library", Icon: Bookmark },
   { section: "settings", Icon: Settings },
 ];

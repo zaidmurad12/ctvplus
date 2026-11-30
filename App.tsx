@@ -37,14 +37,13 @@ import { OnlyAvailableContext, isAvailable } from "./src/availability";
 // flash this trades back in is a known, minor cost; a hang on the app's own entry path is not.
 const SplashScreen = React.lazy(() => import("./src/screens/SplashScreen"));
 const HomeScreen = React.lazy(() => import("./src/screens/HomeScreen"));
-const BrowseScreen = React.lazy(() => import("./src/screens/BrowseScreen"));
 const SearchScreen = React.lazy(() => import("./src/screens/SearchScreen"));
 const SettingsScreen = React.lazy(() => import("./src/screens/SettingsScreen"));
 const MovieDetailsScreen = React.lazy(() => import("./src/screens/MovieDetailsScreen"));
 const PersonScreen = React.lazy(() => import("./src/screens/PersonScreen"));
 const CategoryScreen = React.lazy(() => import("./src/screens/CategoryScreen"));
 const LibraryScreen = React.lazy(() => import("./src/screens/LibraryScreen"));
-const GenresScreen = React.lazy(() => import("./src/screens/GenresScreen"));
+const CatalogRowsScreen = React.lazy(() => import("./src/screens/CatalogRowsScreen"));
 const VideoPlayerScreen = React.lazy(() => import("./src/screens/VideoPlayer"));
 const Sidebar = React.lazy(() => import("./src/components/Sidebar"));
 
@@ -535,9 +534,8 @@ export default function App() {
   // to land on first.
   useEffect(() => {
     if (!uiScaleReady) return;
-    import("./src/screens/BrowseScreen").catch(() => {});
     import("./src/screens/LibraryScreen").catch(() => {});
-    import("./src/screens/GenresScreen").catch(() => {});
+    import("./src/screens/CatalogRowsScreen").catch(() => {});
     import("./src/screens/SearchScreen").catch(() => {});
     import("./src/screens/SettingsScreen").catch(() => {});
     import("./src/screens/MovieDetailsScreen").catch(() => {});
@@ -959,21 +957,14 @@ export default function App() {
                 {section === "movies" && (
                   <View style={StyleSheet.absoluteFill}>
                     <Suspense fallback={<ScreenLoader />}>
-                      <BrowseScreen title={t("movies", lang)} type="movie" lang={lang} onSelect={setSelectedMovie} />
+                      <CatalogRowsScreen title={t("movies", lang)} type="movie" lang={lang} onSelect={setSelectedMovie} />
                     </Suspense>
                   </View>
                 )}
                 {section === "series" && (
                   <View style={StyleSheet.absoluteFill}>
                     <Suspense fallback={<ScreenLoader />}>
-                      <BrowseScreen title={t("series", lang)} type="series" lang={lang} onSelect={setSelectedMovie} />
-                    </Suspense>
-                  </View>
-                )}
-                {section === "genres" && (
-                  <View style={StyleSheet.absoluteFill}>
-                    <Suspense fallback={<ScreenLoader />}>
-                      <GenresScreen lang={lang} onSelect={setSelectedMovie} />
+                      <CatalogRowsScreen title={t("series", lang)} type="series" lang={lang} onSelect={setSelectedMovie} />
                     </Suspense>
                   </View>
                 )}

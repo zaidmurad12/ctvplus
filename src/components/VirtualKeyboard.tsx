@@ -44,7 +44,19 @@ interface Props {
   onKey: (ch: string) => void;
   onBackspace: () => void;
   onSpace: () => void;
+  // Keys per row (default 9). The letters keep their alphabetical order and simply wrap at this
+  // width - Search's narrow column uses 6.
+  columns?: number;
 }
+
+function chunk<T>(list: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
+const AR_FLAT = AR_LOGICAL_ROWS.flat();
+const EN_FLAT = EN_ROWS.flat();
+const SYMBOL_FLAT = SYMBOL_ROWS.flat();
 
 // Three separate bordered grids with a gap between them - digits on top, letters in the middle, the
 // control row (symbols / language / space / delete) at the bottom. Only the keyboard's OUTER corners
@@ -69,7 +81,7 @@ const KEY_H_TALL = s(52);
 // preferred focus, pulling focus back to it mid-typing ("control lost while typing").
 export default React.memo(VirtualKeyboard);
 
-function VirtualKeyboard({ onKey, onBackspace, onSpace }: Props) {
+function VirtualKeyboard({ onKey, onBackspace, onSpace, columns = COLUMNS }: Props) {
   const [kbLang, setKbLang] = useState<"ar" | "en">("ar");
   const [showSymbols, setShowSymbols] = useState(false);
   // The first key asks for focus only briefly - when the keyboard first appears or its layout
@@ -80,7 +92,13 @@ function VirtualKeyboard({ onKey, onBackspace, onSpace }: Props) {
     const timer = setTimeout(() => setClaimFocus(false), 700);
     return () => clearTimeout(timer);
   }, [kbLang, showSymbols]);
-  const rows = showSymbols ? SYMBOL_ROWS : kbLang === "ar" ? AR_ROWS : EN_ROWS;
+  const rows = React.useMemo(() => {
+    if (columns === COLUMNS) return showSymbols ? SYMBOL_ROWS : kbLang === "ar" ? AR_ROWS : EN_ROWS;
+    if (showSymbols) return chunk(SYMBOL_FLAT, columns);
+    // Arabic rows read right-to-left, so each wrapped row is mirrored like the 9-wide ones.
+    return kbLang === "ar" ? chunk(AR_FLAT, columns).map((r) => [...r].reverse()) : chunk(EN_FLAT, columns);
+  }, [columns, showSymbols, kbLang]);
+  const numberRows = React.useMemo(() => (columns >= NUMBER_ROW.length ? [NUMBER_ROW] : chunk(NUMBER_ROW, columns)), [columns]);
   const rtl = !showSymbols && kbLang === "ar";
   const preferredKey = showSymbols ? "." : kbLang === "ar" ? "ا" : "A";
   // The English keys are drawn in capitals but typed as lowercase (search is case-insensitive).
@@ -88,9 +106,14 @@ function VirtualKeyboard({ onKey, onBackspace, onSpace }: Props) {
 
   return (
     <View style={styles.panel}>
+      {/* The narrow (wrapped) layout has no digit rows - the remote's own number keys type digits. */}
+      {columns >= COLUMNS && (
       <View style={[styles.block, styles.blockTop]}>
-        <Row keys={NUMBER_ROW} onKey={typeKey} lastRow tone="digit" />
+        {numberRows.map((nums, i) => (
+          <Row key={`n${i}`} keys={nums} onKey={typeKey} lastRow={i === numberRows.length - 1} tone="digit" columns={Math.max(columns, nums.length)} />
+        ))}
       </View>
+      )}
 
       <View style={styles.block}>
         {rows.map((row, ri) => (
@@ -100,6 +123,7 @@ function VirtualKeyboard({ onKey, onBackspace, onSpace }: Props) {
             onKey={typeKey}
             rtl={rtl}
             lastRow={ri === rows.length - 1}
+            columns={columns}
             preferredKey={ri === 0 && claimFocus ? preferredKey : undefined}
           />
         ))}
@@ -142,7 +166,9 @@ function Row({
   rtl,
   lastRow,
   tone,
+  columns = COLUMNS,
 }: {
+  columns?: number;
   keys: string[];
   onKey: (ch: string) => void;
   preferredKey?: string;
@@ -152,7 +178,7 @@ function Row({
 }) {
   // Empty cells keep a short row's keys the same width as a full row's; an Arabic row starts at the
   // right edge, so its filler goes on the left.
-  const padCount = Math.max(0, COLUMNS - keys.length);
+  const padCount = Math.max(0, columns - keys.length);
   const pads = Array.from({ length: padCount }, (_, i) => {
     // The right-most cell of the row carries no right rule (the block's own border is there).
     const isEdge = rtl ? false : i === padCount - 1;

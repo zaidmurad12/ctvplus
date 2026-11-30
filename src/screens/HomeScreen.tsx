@@ -30,7 +30,7 @@ const RECENT_CATEGORY_ID = "recent";
 // whatever slack sat between each row's own actual content (title + strip) and this number - the
 // tighter this is to that real content height, the less empty space shows between rows.
 // Poster rows: title + strip (poster + its title/meta underneath).
-const ROW_HEIGHT = s(362);
+const ROW_HEIGHT = s(336);
 // Taller than before (was 360, then 410) - per explicit request, now that the story text
 // underneath the logo is gone entirely: the extra room goes to the backdrop itself (this View
 // clips its own Image to exactly this height), showing more of the poster/backdrop instead of
@@ -777,7 +777,9 @@ const CategoryRow = React.memo(function CategoryRow({
               ringHidden={panelIndex === i}
               nextFocusLeft={i === 0 ? homeHandle ?? undefined : undefined}
               nextFocusRight={i === items.length - 1 && !hasMore ? clamp.clampRight() : undefined}
-              trapRight={i === items.length - 1 && !hasMore}
+              // RIGHT stops at the last card built so far (more are built as you approach), so a held
+              // key can never run past it into the row below; only the real end hands over to "more".
+              trapRight={i === builtCards - 1 && !(hasMore && builtCards >= items.length)}
             />
             </Animated.View>
           ))}
