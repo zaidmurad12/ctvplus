@@ -691,7 +691,7 @@ async function fetchCeePlaybackAs(rawCeeId: string, kind: "movie" | "series"): P
   }
   // The info request only carries subtitles - its failing must not throw away the videos.
   const [videos, info] = await Promise.all([fetchCeeVideos(ceeId), fetchCeeInfo(ceeId).catch(() => ({}) as CeeInfo)]);
-  return { servers: mapCinemanaVideos(videos), subtitles: mapCinemanaSubtitles(info) };
+  return { servers: mapCinemanaVideos(videos, info), subtitles: mapCinemanaSubtitles(info) };
 }
 
 // A pinned link records which section the source files the entry under, and that is easy to get wrong by
@@ -730,14 +730,58 @@ function mapCinemanaInfo(info: CinemanaInfo, id: string, type: "movie" | "series
   };
 }
 
-function mapCinemanaVideos(videos: Array<{ resolution?: string; videoUrl?: string; url?: string; name?: string }>): StreamServer[] {
+function mapCinemanaVideos(videos: Array<{ resolution?: string; videoUrl?: string; url?: string; name?: string }>, info?: CinemanaInfo | null): StreamServer[] {
+  const skips = info ? mapCinemanaSkips(info) : undefined;
   return videos
     .map((video) => ({
       name: video.name || video.resolution || "Cinemana",
       url: video.videoUrl || video.url || "",
       quality: video.resolution || "",
+      ...(skips ? { skips } : {}),
     }))
     .filter((server) => !!server.url);
+}
+
+// The source's own family-viewing cuts (skippingDurations: parallel start/end lists, seconds) and its
+// intro marks (introSkipping). Both are timed against that source's own file, so they ride on the
+// servers built from it - a stream from anywhere else never carries them. Cinemana and CEE serve the
+// same files under the same entry numbers, so the same marks fit both.
+function toSeconds(value: unknown): number | null {
+  const n = typeof value === "number" ? value : parseFloat(String(value ?? ""));
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+function mergeRanges(ranges: SkipRange[]): SkipRange[] {
+  const sorted = [...ranges].sort((a, b) => a.start - b.start);
+  const out: SkipRange[] = [];
+  for (const r of sorted) {
+    const last = out[out.length - 1];
+    if (last && r.start <= last.end + 0.5) last.end = Math.max(last.end, r.end);
+    else out.push({ ...r });
+  }
+  return out;
+}
+function mapCinemanaSkips(info: CinemanaInfo): PlaybackSkips | undefined {
+  const scenes: SkipRange[] = [];
+  if (String(info.parent_skipping ?? "0") !== "0" && info.skippingDurations) {
+    const starts = info.skippingDurations.start ?? [];
+    const ends = info.skippingDurations.end ?? [];
+    starts.forEach((rawStart, i) => {
+      const start = toSeconds(rawStart);
+      const end = toSeconds(ends[i]);
+      // The source marks "nothing" as 0 -> 0.1; anything that short isn't a scene.
+      if (start != null && end != null && end - start >= 0.2) scenes.push({ start, end });
+    });
+  }
+  const intros: SkipRange[] = [];
+  (Array.isArray(info.introSkipping) ? info.introSkipping : []).forEach((mark) => {
+    const start = toSeconds(mark?.start);
+    const end = toSeconds(mark?.end);
+    if (start != null && end != null && end - start >= 3) intros.push({ start, end });
+  });
+  const mergedScenes = mergeRanges(scenes);
+  const mergedIntros = mergeRanges(intros);
+  if (!mergedScenes.length && !mergedIntros.length) return undefined;
+  return { scenes: mergedScenes, intros: mergedIntros };
 }
 
 function mapCinemanaSubtitles(info: CinemanaInfo): SubtitleTrack[] {
@@ -809,12 +853,23 @@ function mapSummary(m: MovieSummaryDto): Movie {
   };
 }
 
+export interface SkipRange {
+  start: number;
+  end: number;
+}
+// See mapCinemanaSkips - set only on servers from Cinemana/CEE whose entry has marks.
+export interface PlaybackSkips {
+  scenes: SkipRange[];
+  intros: SkipRange[];
+}
+
 export interface StreamServer {
   name: string;
   url: string;
   // Raw string as the backend reports it (e.g. "1080p", "720p") - see streamSelect.ts's own
   // qualityRank() for how this gets turned into a sortable number.
   quality: string;
+  skips?: PlaybackSkips;
 }
 
 function mapStreams(streams: StreamDto[]): StreamServer[] {
@@ -1184,14 +1239,14 @@ export async function fetchEpisodePlayback(
   if (ceeId) {
     attempts.push(async () => {
       const [videos, info] = await Promise.all([fetchCeeVideos(ceeId), fetchCeeInfo(ceeId)]);
-      return { servers: mapCinemanaVideos(videos), subtitles: mapCinemanaSubtitles(info) };
+      return { servers: mapCinemanaVideos(videos, info), subtitles: mapCinemanaSubtitles(info) };
     });
   }
   const providerId = cinemanaId || (isCinemanaId(episodeId) ? episodeId : undefined);
   if (providerId) {
     attempts.push(async () => {
       const [videos, info] = await Promise.all([fetchCinemanaEpisodeVideos(providerId), fetchCinemanaInfo(providerId)]);
-      return { servers: mapCinemanaVideos(videos), subtitles: mapCinemanaSubtitles(info) };
+      return { servers: mapCinemanaVideos(videos, info), subtitles: mapCinemanaSubtitles(info) };
     });
   }
   let last: { servers: StreamServer[]; subtitles: SubtitleTrack[] } = { servers: [], subtitles: [] };
@@ -1219,7 +1274,7 @@ export async function fetchMovieDetail(id: string): Promise<Movie> {
   if (isCinemanaId(id)) {
     const [info, videos] = await Promise.all([fetchCinemanaInfo(id), fetchCinemanaVideos(id)]);
     const movie = mapCinemanaInfo(info, id, "movie");
-    const servers = mapCinemanaVideos(videos);
+    const servers = mapCinemanaVideos(videos, info);
     return { ...movie, servers, subtitles: mapCinemanaSubtitles(info), hasPlayableStream: servers.length > 0, quality: bestQualityLabel(servers) };
   }
   const { data } = await apiGet<MovieDetailDto>(`/movies/${id}`);
@@ -1232,14 +1287,14 @@ async function fetchCinemanaPlaybackAs(rawCinemanaId: string, kind: "movie" | "s
     if (!nb) return { servers: [], subtitles: [] };
     const episodeId = makeCinemanaId(nb);
     const [videos, info] = await Promise.all([fetchCinemanaEpisodeVideos(episodeId), fetchCinemanaInfo(episodeId).catch(() => ({}) as CinemanaInfo)]);
-    return { servers: mapCinemanaVideos(videos), subtitles: mapCinemanaSubtitles(info) };
+    return { servers: mapCinemanaVideos(videos, info), subtitles: mapCinemanaSubtitles(info) };
   }
   const cinemanaId = rawCinemanaId;
   // Cinemana answers some titles' info request with HTTP 400 (El Sett) while their video list is
   // fine - that one failure used to discard every link ("0 Cinemana links"). Info only carries the
   // subtitles, so it's optional now.
   const [videos, info] = await Promise.all([fetchCinemanaVideos(cinemanaId), fetchCinemanaInfo(cinemanaId).catch(() => ({}) as CinemanaInfo)]);
-  return { servers: mapCinemanaVideos(videos), subtitles: mapCinemanaSubtitles(info) };
+  return { servers: mapCinemanaVideos(videos, info), subtitles: mapCinemanaSubtitles(info) };
 }
 
 // Same "try the other kind when the recorded one is empty" fallback as fetchCeeMoviePlayback.

@@ -3,10 +3,10 @@ import { View, Text, ActivityIndicator, StyleSheet, NativeEventEmitter, NativeMo
 import { WebView } from "react-native-webview";
 import LinearGradient from "react-native-linear-gradient";
 import Video, { BufferingStrategyType, OnLoadData, OnProgressData, VideoRef, ViewType } from "react-native-video";
-import { Play, Pause, ShieldAlert, Subtitles, Settings, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Check, SkipForward } from "lucide-react-native";
+import { Play, Pause, ShieldAlert, Subtitles, Settings, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Check, SkipForward, ShieldCheck, ShieldOff } from "lucide-react-native";
 import EpisodeRow, { type EpisodeRowZone } from "../components/EpisodeRow";
 import PlayerPauseInfo from "../components/PlayerPauseInfo";
-import type { Movie, Season, Episode, StreamServer } from "../api";
+import type { Movie, Season, Episode, StreamServer, SkipRange } from "../api";
 import { posterUrl, youtubeVideoId, youtubeEmbedUrl } from "../api";
 import { qualityRank, qualityLabel, canDecode4K } from "../quality";
 import Focusable from "../components/Focusable";
@@ -44,6 +44,9 @@ interface Props {
   // over to the next title too.
   preferredQuality: string;
   onChangePreferredQuality: (quality: string) => void;
+  // Settings > family viewing. Every title starts from this; the player's shield button only
+  // changes the one being watched.
+  familyFilterDefault: boolean;
   onExit: () => void;
   // Only relevant for a series (movie.seasons set) - lets the in-player episode row (see
   // EpisodeRow.tsx/openEpisodeRow) switch to a different episode without leaving the player.
@@ -89,7 +92,7 @@ const AGE_RATING_DISPLAY_MS = 6000;
 // See onError's own comment - how many times a link that already proved it works gets retried
 // (with a short pause between attempts) before this actually falls through to the next server /
 // the unavailable screen, and how long each pause is.
-type PlayerControl = "playPause" | "subtitles" | "quality" | "nextEpisode";
+type PlayerControl = "playPause" | "subtitles" | "quality" | "family" | "nextEpisode" | "skipIntro";
 
 // The next playable episode: the next in its season, else the first playable one of a later season.
 function findNextEpisode(seasons: Season[] | undefined, season: Season, episode: Episode): { episode: Episode; season: Season } | null {
@@ -178,6 +181,7 @@ export default function VideoPlayerScreen({
   onChangeSubtitleSettings,
   preferredQuality,
   onChangePreferredQuality,
+  familyFilterDefault,
   onExit,
   onSelectEpisode,
   resolvingEpisodeId,
@@ -1013,6 +1017,100 @@ export default function VideoPlayerScreen({
     () => (episode && season ? findNextEpisode(movie.seasons, season, episode) : null),
     [movie.seasons, season, episode]
   );
+  // Family viewing + intro skip - the marks ride on the server being played (see api.ts
+  // mapCinemanaSkips), so only Cinemana/CEE streams ever have them.
+  const currentSkips = servers[serverIndex]?.skips;
+  const hasFamilyScenes = !!currentSkips?.scenes.length;
+  const skipsRef = useRef(currentSkips);
+  skipsRef.current = currentSkips;
+  const [familyOn, setFamilyOn] = useState(familyFilterDefault);
+  const familyOnRef = useRef(familyOn);
+  familyOnRef.current = familyOn;
+  const [activeIntro, setActiveIntro] = useState<SkipRange | null>(null);
+  const activeIntroRef = useRef<SkipRange | null>(null);
+  // True a few seconds before a marked scene - progress is then reported 4x a second so even a
+  // sub-second cut is caught, and only then (the rest of the film keeps the normal, cheaper rate).
+  const [nearScene, setNearScene] = useState(false);
+  const nearSceneRef = useRef(false);
+  // The seek just issued past a scene - ticks still reporting the old position until the player
+  // catches up must not issue it again.
+  const sceneSeekRef = useRef<{ target: number; at: number } | null>(null);
+  useEffect(() => {
+    setFamilyOn(familyFilterDefault);
+    familyOnRef.current = familyFilterDefault;
+    activeIntroRef.current = null;
+    setActiveIntro(null);
+    nearSceneRef.current = false;
+    setNearScene(false);
+    sceneSeekRef.current = null;
+  }, [playingKey, familyFilterDefault]);
+  const checkSkips = (t: number) => {
+    const marks = skipsRef.current;
+    if (!marks) {
+      if (activeIntroRef.current) {
+        activeIntroRef.current = null;
+        setActiveIntro(null);
+      }
+      return;
+    }
+    const pending = sceneSeekRef.current;
+    if (pending) {
+      if (t >= pending.target - 1 || Date.now() - pending.at > 4000) sceneSeekRef.current = null;
+      else return;
+    }
+    let near = false;
+    if (familyOnRef.current) {
+      const scene = marks.scenes.find((r) => t >= r.start - 0.15 && t < r.end - 0.1);
+      if (scene) {
+        sceneSeekRef.current = { target: scene.end, at: Date.now() };
+        playerRef.current?.seek(scene.end + 0.05);
+        ToastAndroid.show(lang === "ar" ? "تم تخطي مشهد (المشاهدة العائلية)" : "Scene skipped (family viewing)", ToastAndroid.SHORT);
+        return;
+      }
+      near = marks.scenes.some((r) => r.start > t && r.start - t < 4);
+    }
+    if (near !== nearSceneRef.current) {
+      nearSceneRef.current = near;
+      setNearScene(near);
+    }
+    const intro = marks.intros.find((r) => t >= r.start && t < r.end - 1) ?? null;
+    if (intro !== activeIntroRef.current) {
+      activeIntroRef.current = intro;
+      setActiveIntro(intro);
+    }
+  };
+  const skipIntro = () => {
+    const intro = activeIntroRef.current;
+    if (!intro) return;
+    playerRef.current?.seek(intro.end);
+    activeIntroRef.current = null;
+    setActiveIntro(null);
+    setActiveControl("playPause");
+  };
+  const skipIntroRef = useRef(skipIntro);
+  skipIntroRef.current = skipIntro;
+  const toggleFamily = () => {
+    const next = !familyOnRef.current;
+    familyOnRef.current = next;
+    setFamilyOn(next);
+    if (!next && nearSceneRef.current) {
+      nearSceneRef.current = false;
+      setNearScene(false);
+    }
+    ToastAndroid.show(
+      lang === "ar"
+        ? next ? "المشاهدة العائلية: مفعّلة" : "المشاهدة العائلية: متوقفة لهذا العمل"
+        : next ? "Family viewing: on" : "Family viewing: off for this title",
+      ToastAndroid.SHORT
+    );
+  };
+  const toggleFamilyRef = useRef(toggleFamily);
+  toggleFamilyRef.current = toggleFamily;
+  useEffect(() => {
+    if (activeControl === "skipIntro" && !activeIntro) setActiveControl("playPause");
+    if (activeControl === "family" && !hasFamilyScenes) setActiveControl("subtitles");
+  }, [activeControl, activeIntro, hasFamilyScenes]);
+
   const goToNextEpisode = () => {
     if (!nextEpisode || pendingEpisodeSelectRef.current) return;
     selectEpisodeFromRowRef.current(nextEpisode.episode, nextEpisode.season);
@@ -1023,6 +1121,7 @@ export default function VideoPlayerScreen({
   const topControls: PlayerControl[] = [
     ...(qualityOptions.length > 0 ? (["quality"] as const) : []),
     "subtitles",
+    ...(hasFamilyScenes ? (["family"] as const) : []),
     ...(nextEpisode ? (["nextEpisode"] as const) : []),
   ];
   const topControlsRef = useRef(topControls);
@@ -1367,8 +1466,14 @@ export default function VideoPlayerScreen({
       }
       wake();
       if (current === "playPause") {
-        if (direction === "up") setActiveControl(topControlsRef.current[0]);
+        if (direction === "up") setActiveControl(activeIntroRef.current ? "skipIntro" : topControlsRef.current[0]);
         else if (direction === "down" && hasEpisodesListRef.current) openEpisodeRowRef.current();
+        return;
+      }
+      // The skip-intro button sits between play/pause and the top row.
+      if (current === "skipIntro") {
+        if (direction === "up") setActiveControl(topControlsRef.current[0]);
+        else if (direction === "down") setActiveControl("playPause");
         return;
       }
       const top = topControlsRef.current;
@@ -1387,6 +1492,12 @@ export default function VideoPlayerScreen({
       const { action } = event as { action: "down" | "up" };
       if (action !== "down") return;
       if (!controlsVisibleRef.current) {
+        // While the intro runs, OK skips it straight away (its button stays on screen even with
+        // the controls hidden).
+        if (activeIntroRef.current && !episodeRowOpenRef.current) {
+          skipIntroRef.current();
+          return;
+        }
         wake();
         return;
       }
@@ -1427,6 +1538,16 @@ export default function VideoPlayerScreen({
       }
       if (activeControlRef.current === "nextEpisode") {
         goToNextEpisodeRef.current();
+        wake();
+        return;
+      }
+      if (activeControlRef.current === "family") {
+        toggleFamilyRef.current();
+        wake();
+        return;
+      }
+      if (activeControlRef.current === "skipIntro") {
+        skipIntroRef.current();
         wake();
         return;
       }
@@ -1874,6 +1995,7 @@ export default function VideoPlayerScreen({
           }
           lastNativePositionRef.current = data.currentTime;
           currentTimeRef.current = data.currentTime;
+          checkSkips(data.currentTime);
           // The state update that re-renders the whole screen (seek bar, time labels, etc.)
           // stays throttled to roughly once a second - see progressUpdateInterval's own comment
           // on why re-rendering all of that 4x/second is itself a real cost on weaker TV
@@ -2003,7 +2125,7 @@ export default function VideoPlayerScreen({
         // a cue could sit on screen up to a second past where it should have already changed.
         // 500ms while subtitles show (cue timing), 1s otherwise - fewer events crossing the bridge
         // over a whole film.
-        progressUpdateInterval={subtitleSettings.enabled ? 500 : 1000}
+        progressUpdateInterval={familyOn && nearScene ? 250 : subtitleSettings.enabled ? 500 : 1000}
         // The real streaming URLs are HLS (.m3u8, see server.ts's getRealStreamingServers) -
         // if that playlist actually offers more than one rendition, ExoPlayer's default
         // adaptive selection can pick one higher than this device's decoder or the network can
@@ -2020,6 +2142,21 @@ export default function VideoPlayerScreen({
       )}
 
       {!showPauseInfo && <CueOverlay store={cueStore} settings={subtitleSettings} />}
+
+      {!!activeIntro && !exiting && episodeRowSeasonNumber === null && !subtitlePanelOpen && !qualityPanelOpen && (
+        <View
+          style={[styles.skipIntroWrap, { bottom: controlsVisible ? bottomBarHeight + s(12) : s(56) }]}
+          pointerEvents="none"
+        >
+          <View style={[styles.skipIntroBtn, activeControl === "skipIntro" && controlsVisible && styles.skipIntroBtnFocused]}>
+            <SkipForward size={s(18)} color={activeControl === "skipIntro" && controlsVisible ? "#000" : "#fff"} fill={activeControl === "skipIntro" && controlsVisible ? "#000" : "#fff"} />
+            <Text style={[styles.skipIntroText, activeControl === "skipIntro" && controlsVisible && styles.skipIntroTextFocused]}>
+              {lang === "ar" ? "تخطي المقدمة" : "Skip intro"}
+            </Text>
+          </View>
+          {!controlsVisible && <Text style={styles.skipIntroHint}>{lang === "ar" ? "اضغط OK" : "Press OK"}</Text>}
+        </View>
+      )}
 
       {showAgeRating && !!movie.ageRating && (
         <View style={styles.ageRatingWrap} pointerEvents="none">
@@ -2076,6 +2213,18 @@ export default function VideoPlayerScreen({
               }}
               onPress={() => controlsVisible ? openSubtitlePanel() : wake()}
             />
+            {hasFamilyScenes && (
+              <CtrlButton
+                Icon={familyOn ? ShieldCheck : ShieldOff}
+                focusable={!subtitlePanelOpen && !qualityPanelOpen}
+                forceFocused={activeControl === "family"}
+                onFocus={() => {
+                  setActiveControl("family");
+                  wake();
+                }}
+                onPress={() => (controlsVisible ? toggleFamily() : wake())}
+              />
+            )}
             {!!nextEpisode && (
               <CtrlButton
                 Icon={SkipForward}
@@ -3069,6 +3218,22 @@ const CtrlButton = React.forwardRef<View, {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#000" },
+  skipIntroWrap: { position: "absolute", right: s(48), alignItems: "center", gap: s(6) },
+  skipIntroBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: s(10),
+    paddingHorizontal: s(22),
+    paddingVertical: s(12),
+    borderRadius: s(30),
+    backgroundColor: "rgba(20,20,24,0.78)",
+    borderWidth: 1.5,
+    borderColor: "rgba(255,255,255,0.55)",
+  },
+  skipIntroBtnFocused: { backgroundColor: "#fff", borderColor: "#fff" },
+  skipIntroText: { color: "#fff", fontSize: fs(16), fontFamily: font.semiBold },
+  skipIntroTextFocused: { color: "#000" },
+  skipIntroHint: { color: "rgba(255,255,255,0.75)", fontSize: fs(12), fontFamily: font.regular },
   // See handleExit's own comment above - covers the real teardown/remount work on the way out
   // with visible feedback instead of an apparent freeze.
   exitOverlay: { ...StyleSheet.absoluteFill, backgroundColor: "#000", alignItems: "center", justifyContent: "center", gap: s(14), zIndex: 999 },

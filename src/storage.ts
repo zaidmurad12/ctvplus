@@ -34,6 +34,8 @@ const KEYS = {
   browseCache: "cinemana.browseCache",
   // Series id -> "season:episode" of the episode last played, so its details page opens on it.
   lastEpisodes: "cinemana.lastEpisodes",
+  // Settings > family viewing: skip the scenes the source marks (see api.ts mapCinemanaSkips). On by default.
+  familyFilter: "cinemana.familyFilter",
 } as const;
 
 async function loadJson<T>(key: string, fallback: T): Promise<T> {

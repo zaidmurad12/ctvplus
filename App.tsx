@@ -115,6 +115,16 @@ export default function App() {
     setOnlyAvailableState(v);
     saveJson(storageKeys.onlyAvailable, v);
   }, []);
+  // Settings > family viewing - on unless the viewer turned it off there. Every playback starts
+  // from this value; the player's own shield button only changes the title being watched.
+  const [familyFilter, setFamilyFilterState] = useState(true);
+  useEffect(() => {
+    loadJson<boolean>(storageKeys.familyFilter, true).then((v) => setFamilyFilterState(v !== false));
+  }, []);
+  const setFamilyFilter = useCallback((v: boolean) => {
+    setFamilyFilterState(v);
+    saveJson(storageKeys.familyFilter, v);
+  }, []);
   // Home's rows re-fetched whenever the setting changes (after the first load), so they hold the
   // newest/most popular available titles rather than a filtered-down 20.
   // The value Home's data was last fetched with (null until the startup fetch, which reads the
@@ -1007,6 +1017,8 @@ export default function App() {
                       onChangeUiScale={setUiScaleState}
                       onlyAvailable={onlyAvailable}
                       onChangeOnlyAvailable={setOnlyAvailable}
+                      familyFilter={familyFilter}
+                      onChangeFamilyFilter={setFamilyFilter}
                       onBack={() => setSection("home")}
                       // See SettingsScreen's own comment on why this - not just being mounted -
                       // is what its back-handler push has to be gated on: it stays mounted
@@ -1084,6 +1096,7 @@ export default function App() {
                   onChangeSubtitleSettings={setSubtitleSettings}
                   preferredQuality={preferredQuality}
                   onChangePreferredQuality={setPreferredQuality}
+                  familyFilterDefault={familyFilter}
                   onExit={handleExitPlayer}
                   onSelectEpisode={selectEpisodeInPlayer}
                   resolvingEpisodeId={resolvingEpisodeInPlayerId}

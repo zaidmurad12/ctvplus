@@ -34,6 +34,8 @@ interface Props {
   onChangeUiScale: (scale: number) => void;
   onlyAvailable: boolean;
   onChangeOnlyAvailable: (on: boolean) => void;
+  familyFilter: boolean;
+  onChangeFamilyFilter: (on: boolean) => void;
   onBack: () => void;
   // True only while `section === "settings"` in App.tsx - this component actually stays mounted
   // (hidden via style, never unmounted) for as long as a video isn't playing, the same "keep it
@@ -88,13 +90,13 @@ function useHandleGroup<K extends string>(keys: readonly K[]) {
 }
 
 const NAV_KEYS = ["system", "subtitles"] as const;
-const SYSTEM_KEYS = ["lang", "uiSize", "update", "onlyAvailable"] as const;
+const SYSTEM_KEYS = ["lang", "uiSize", "update", "onlyAvailable", "familyFilter"] as const;
 const SUBTITLE_KEYS = ["language", "font", "size", "color", "background"] as const;
 
 // Two-pane layout (a fixed nav rail + a scrollable content panel) instead of pill tabs across
 // the top - closer to how an actual TV settings app (or System Preferences) is organized, and
 // gives the tab list room to grow past two entries without crowding a single row.
-export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, onChangeSubtitleSettings, uiScale, onChangeUiScale, onlyAvailable, onChangeOnlyAvailable, onBack, active }: Props) {
+export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, onChangeSubtitleSettings, uiScale, onChangeUiScale, onlyAvailable, onChangeOnlyAvailable, familyFilter, onChangeFamilyFilter, onBack, active }: Props) {
   const [tab, setTab] = useState<Tab>("system");
   const patch = (partial: Partial<SubtitleSettings>) => onChangeSubtitleSettings({ ...subtitleSettings, ...partial });
 
@@ -272,9 +274,30 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
                   onChange={onChangeOnlyAvailable}
                   onFocusChange={toFirstRowIfFromNav}
                   nextFocusUp={system.handleOf("update")}
+                  nextFocusDown={system.handleOf("familyFilter")}
+                  nextFocusLeft={nav.handleOf("system")}
+                />
+              </SettingsRow>
+            </SettingsCard>
+
+            <SettingsCard
+              title={lang === "ar" ? "المشاهدة العائلية" : "Family viewing"}
+              description={
+                lang === "ar"
+                  ? "يتخطى تلقائيًا المشاهد غير اللائقة التي يحددها مصدر التشغيل (سينمانا وسي). يمكن إيقافه مؤقتًا من زر الدرع داخل المشغل، ويعود للعمل مع كل عمل جديد."
+                  : "Automatically skips the inappropriate scenes marked by the playback source (Cinemana and CEE). It can be paused from the shield button in the player and turns back on with every new title."
+              }
+            >
+              <SettingsRow>
+                <ToggleSwitch
+                  ref={system.setRef("familyFilter")}
+                  value={familyFilter}
+                  onChange={onChangeFamilyFilter}
+                  onFocusChange={toFirstRowIfFromNav}
+                  nextFocusUp={system.handleOf("onlyAvailable")}
                   // Last row: down stays here (was unset, and Android's own nearest-neighbor search
                   // jumped out to the sidebar). Only LEFT leaves the panel.
-                  nextFocusDown={system.handleOf("onlyAvailable")}
+                  nextFocusDown={system.handleOf("familyFilter")}
                   nextFocusLeft={nav.handleOf("system")}
                 />
               </SettingsRow>

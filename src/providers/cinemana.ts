@@ -22,6 +22,10 @@ export interface CinemanaInfo extends CinemanaSearchItem {
   ar_content?: string;
   trailer?: string;
   translations?: Array<{ name?: string; file?: string; url?: string }>;
+  // Family-viewing cuts: "1" when the entry has them; the times are parallel start/end lists in seconds.
+  parent_skipping?: string | number;
+  skippingDurations?: { start?: Array<string | number>; end?: Array<string | number> } | null;
+  introSkipping?: Array<{ start?: string | number; end?: string | number; control_level?: string }> | null;
 }
 
 export interface CinemanaVideo {
