@@ -189,6 +189,9 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
   // lastScrolledTo ref, which exists purely to guard against redundant scrollTo calls and isn't
   // itself something a render can react to).
   const [currentRowIndex, setCurrentRowIndex] = useState(0);
+  // The row focus is in RIGHT NOW (currentRowIndex above is debounced for the heavier work) - the
+  // row focus just left slides back to its start immediately, so coming back lands on its first card.
+  const [railRow, setRailRow] = useState(0);
   const [reattachRadius, setReattachRadius] = useState<number | null>(null);
   useEffect(() => {
     if (detached) {
@@ -302,6 +305,7 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
   }, []);
   const onRowFocusChange = useCallback(
     (index: number, movie: Movie) => {
+      setRailRow(index);
       scrollToRow(index);
       if (heroUpdateTimerRef.current) clearTimeout(heroUpdateTimerRef.current);
       // Real navigation always wins over the auto-rotation and pushes its next tick back out -
@@ -574,7 +578,7 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
             // the rest are released, which cuts peak memory exactly when the heavier page is on screen.
             revealImages={Math.abs(index - currentRowIndex) <= (active ? ROW_REVEAL_RADIUS : 0)}
             firstCardRef={index === 0 ? firstCardRef : undefined}
-            isCurrent={index === currentRowIndex}
+            isCurrent={index === railRow}
             windowed
             detached={detached || (reattachRadius != null && Math.abs(index - currentRowIndex) > reattachRadius)}
           />

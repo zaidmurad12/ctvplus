@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, Image, ScrollView, StyleSheet } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
 import { Bookmark, History, Play } from "lucide-react-native";
@@ -96,6 +96,21 @@ export default function LibraryScreen({ lang, watchLater, history, lastEpisodes,
   }, [history, progress, lastEpisodes]);
 
   const { openCell, onCardFocus } = useOpenCell();
+  // Entering the Library puts focus on its first thing: the first "continue watching" card (or the
+  // first favourite when there's nothing to continue) - not wherever Android's guess from the
+  // sidebar would land (often the favourites, leaving "continue watching" out of reach).
+  const firstContinueRef = useRef<View | null>(null);
+  const firstFavouriteRef = useRef<View | null>(null);
+  const setFirstFavourite = useCallback((i: number, node: View | null) => {
+    if (i === 0) firstFavouriteRef.current = node;
+  }, []);
+  useEffect(() => {
+    if (!active) return;
+    const timers = [80, 250, 500].map((ms) =>
+      setTimeout(() => ((firstContinueRef.current ?? firstFavouriteRef.current) as any)?.focus?.(), ms)
+    );
+    return () => timers.forEach(clearTimeout);
+  }, [active]);
   // LEFT from the first card of a row goes straight to the sidebar.
   const homeHandle = useSidebarHomeHandle() ?? undefined;
   const ar = lang === "ar";
@@ -113,7 +128,7 @@ export default function LibraryScreen({ lang, watchLater, history, lastEpisodes,
           <View style={styles.railClip}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.railContent}>
               {continueItems.map((item) => (
-                <ContinueCard key={item.movie.id} item={item} lang={lang} onSelect={onSelect} onFocus={() => scrollToRail(0)} last={item === continueItems[continueItems.length - 1]} leftHandle={item === continueItems[0] ? homeHandle : undefined} />
+                <ContinueCard key={item.movie.id} item={item} lang={lang} onSelect={onSelect} onFocus={() => scrollToRail(0)} last={item === continueItems[continueItems.length - 1]} leftHandle={item === continueItems[0] ? homeHandle : undefined} setRef={item === continueItems[0] ? (n: View | null) => { firstContinueRef.current = n; } : undefined} />
               ))}
             </ScrollView>
           </View>
@@ -133,6 +148,7 @@ export default function LibraryScreen({ lang, watchLater, history, lastEpisodes,
         openCol={openCell && openCell.row === 1 ? openCell.col : null}
         onCardFocus={onCardFocus}
         homeHandle={homeHandle}
+        cardRef={setFirstFavourite}
       />
     </View>
   );
@@ -155,7 +171,9 @@ const ContinueCard = React.memo(function ContinueCard({
   onFocus,
   last,
   leftHandle,
+  setRef,
 }: {
+  setRef?: (node: View | null) => void;
   leftHandle?: number;
   item: ContinueItem;
   lang: Lang;
@@ -174,7 +192,7 @@ const ContinueCard = React.memo(function ContinueCard({
         ? ar ? `متبقي ${remainingMin} د` : `${remainingMin} min left`
         : null;
   return (
-    <Focusable onPress={() => onSelect(movie)} onFocusChange={(f) => f && onFocus()} trapRight={last} nextFocusLeft={leftHandle} style={styles.continueCard} scaleTo={1} focusRadius={s(12)}>
+    <Focusable ref={setRef} onPress={() => onSelect(movie)} onFocusChange={(f) => f && onFocus()} trapRight={last} nextFocusLeft={leftHandle} style={styles.continueCard} scaleTo={1} focusRadius={s(12)}>
       {(focused: boolean) => (
         <View>
           <View style={styles.continueFrame}>
@@ -230,7 +248,9 @@ function Rail({
   openCol,
   onCardFocus,
   homeHandle,
+  cardRef,
 }: {
+  cardRef?: (index: number, node: View | null) => void;
   homeHandle?: number;
   openCol: number | null;
   onCardFocus: (row: number, col: number, focused: boolean) => void;
@@ -271,6 +291,7 @@ function Rail({
               originX={spacing.contentStart - spacing.sidebarWidth}
               originY={s(16)}
               firstCardLeft={homeHandle}
+              cardRef={cardRef}
               lang={lang}
               onSelect={onSelect}
             />

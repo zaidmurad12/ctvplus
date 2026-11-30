@@ -98,7 +98,8 @@ function VirtualKeyboard({ onKey, onBackspace, onSpace, columns = COLUMNS }: Pro
     // Arabic rows read right-to-left, so each wrapped row is mirrored like the 9-wide ones.
     return kbLang === "ar" ? chunk(AR_FLAT, columns).map((r) => [...r].reverse()) : chunk(EN_FLAT, columns);
   }, [columns, showSymbols, kbLang]);
-  const numberRows = React.useMemo(() => (columns >= NUMBER_ROW.length ? [NUMBER_ROW] : chunk(NUMBER_ROW, columns)), [columns]);
+  // The full-width keyboard keeps all ten digits on one row (as it always had); only the narrow one wraps.
+  const numberRows = React.useMemo(() => (columns >= COLUMNS ? [NUMBER_ROW] : chunk(NUMBER_ROW, columns)), [columns]);
   const rtl = !showSymbols && kbLang === "ar";
   const preferredKey = showSymbols ? "." : kbLang === "ar" ? "ا" : "A";
   // The English keys are drawn in capitals but typed as lowercase (search is case-insensitive).
@@ -133,7 +134,7 @@ function VirtualKeyboard({ onKey, onBackspace, onSpace, columns = COLUMNS }: Pro
         <View style={styles.row}>
           <Key
             label={showSymbols ? (kbLang === "ar" ? "أب" : "ABC") : "#+="}
-            flexGrow={1.5}
+            flexGrow={1}
             tall
             tone="control"
             lastRow
@@ -144,15 +145,15 @@ function VirtualKeyboard({ onKey, onBackspace, onSpace, columns = COLUMNS }: Pro
             <Key
               label=""
               icon={Globe}
-              flexGrow={1.2}
+              flexGrow={1}
               tall
               tone="control"
               lastRow
               onPress={() => setKbLang((l) => (l === "ar" ? "en" : "ar"))}
             />
           )}
-          <Key label={kbLang === "ar" ? "مسافة" : "space"} flexGrow={showSymbols ? 7.5 : 6.3} tall lastRow large tone="control" onPress={onSpace} />
-          <Key label="" icon={Delete} flexGrow={1.5} tall lastRow lastCol tone="control" onPress={onBackspace} />
+          <Key label={kbLang === "ar" ? "مسافة" : "space"} flexGrow={showSymbols ? columns - 2 : columns - 3} tall lastRow large tone="control" onPress={onSpace} />
+          <Key label="" icon={Delete} flexGrow={1} tall lastRow lastCol tone="control" onPress={onBackspace} />
         </View>
       </View>
     </View>

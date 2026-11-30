@@ -86,7 +86,11 @@ export default function CatalogRowsScreen({ title, type, lang, onSelect }: { tit
     setFilledRows((prev) => (prev.includes(row) ? prev : [...prev, row].sort((a, b) => a - b)));
   }, []);
   const firstRow = filledRows[0];
+  // The row holding focus. Every other row slides back to its start the moment focus leaves it, so
+  // coming back to a row always lands on its first title - and LEFT from there is the sidebar.
+  const [currentRow, setCurrentRow] = useState<number | null>(null);
   const onRowFocus = useCallback((row: number) => {
+    setCurrentRow(row);
     setLoadUpTo((n) => Math.max(n, row + LOAD_AHEAD_ROWS));
     if (lastRowRef.current === row) return;
     lastRowRef.current = row;
@@ -171,6 +175,7 @@ export default function CatalogRowsScreen({ title, type, lang, onSelect }: { tit
             sort={sort}
             availableOnly={availableOnly}
             canLoad={row <= loadUpTo}
+            isCurrent={currentRow === row}
             openCol={openCell && openCell.row === row ? openCell.col : null}
             onCardFocus={onCardFocus}
             leftHandle={homeHandle}
@@ -200,6 +205,7 @@ const LanguageRow = React.memo(function LanguageRow({
   sort,
   availableOnly,
   canLoad,
+  isCurrent,
   openCol,
   onCardFocus,
   leftHandle,
@@ -219,6 +225,7 @@ const LanguageRow = React.memo(function LanguageRow({
   sort: SortKey;
   availableOnly: boolean;
   canLoad: boolean;
+  isCurrent: boolean;
   openCol: number | null;
   onCardFocus: (row: number, col: number, focused: boolean) => void;
   leftHandle?: number;
@@ -276,6 +283,9 @@ const LanguageRow = React.memo(function LanguageRow({
   }, [canLoad, loadNext]);
 
   const hScrollRef = useRef<any>(null);
+  useEffect(() => {
+    if (!isCurrent) hScrollRef.current?.scrollTo({ x: 0, animated: false });
+  }, [isCurrent]);
   const itemsLenRef = useRef(0);
   itemsLenRef.current = items.length;
   const onFocusIndex = useCallback(
