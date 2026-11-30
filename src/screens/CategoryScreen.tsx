@@ -3,7 +3,7 @@ import { View, Text, ScrollView, StyleSheet, ActivityIndicator, NativeScrollEven
 import type { Category, Movie } from "../api";
 import MovieCard from "../components/MovieCard";
 import OpenCardRow, { useOpenCell } from "../components/OpenCardRow";
-import { colors, font, SIDEBAR_LOGO } from "../theme";
+import { colors, font, SIDEBAR_LOGO, PAGE_TITLE_LEFT } from "../theme";
 import { GRID_START, NUM_COLUMNS, CARD_WIDTH_FILL } from "../gridLayout";
 import { useSidebarHomeHandle } from "../focusRefs";
 import { s, fs } from "../scale";
@@ -207,6 +207,8 @@ const styles = StyleSheet.create({
     height: HEADER_H,
     marginTop: s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height / 2 - HEADER_H / 2,
     marginBottom: s(10),
+    // Clear of the logo on this line (the page itself starts at GRID_START).
+    marginLeft: Math.max(0, PAGE_TITLE_LEFT - GRID_START),
   },
   titleBar: { width: s(4), height: s(18), borderRadius: 3, backgroundColor: "#fff" },
   title: { color: "#fff", fontSize: fs(19), fontFamily: font.semiBold, includeFontPadding: false },

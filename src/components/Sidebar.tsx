@@ -3,7 +3,7 @@ import { View, StyleSheet, findNodeHandle } from "react-native";
 import { Home, Search, Tv, Film, Bookmark, Settings } from "lucide-react-native";
 import Focusable from "./Focusable";
 import Logo from "./Logo";
-import { colors, SIDEBAR_LOGO } from "../theme";
+import { colors, SIDEBAR_LOGO, LOGO_SLOT } from "../theme";
 import { s } from "../scale";
 import { registerSidebarHome, useSettingsEntryHandle, useLibraryEntryHandle } from "../focusRefs";
 
@@ -65,8 +65,8 @@ export default function Sidebar({ active, onSelect }: Props) {
   return (
     <View style={styles.root} pointerEvents="box-none">
       <View style={styles.logo}>
-        {/* Within the sidebar column (a little narrower than it), centred in the logo slot. */}
-        <Logo height={SIDEBAR_LOGO.height} maxWidth={s(84)} />
+        {/* Its own slot at the top-left (LOGO_SLOT) - page titles on this line start after it. */}
+        <Logo height={SIDEBAR_LOGO.height} maxWidth={s(LOGO_SLOT.width)} />
       </View>
       <View style={styles.iconsWrap}>
         {ITEMS.map(({ section, Icon }, i) => (
@@ -133,7 +133,7 @@ const styles = StyleSheet.create({
   // else here, not run through s()) means its exact centered position shifts slightly relative to
   // scaled text as the UI-scale setting changes, so this may need one more nudge at a different
   // scale than the default (0.9) this was tuned against.
-  logo: { position: "absolute", top: s(SIDEBAR_LOGO.top) },
+  logo: { position: "absolute", top: s(SIDEBAR_LOGO.top), left: s(LOGO_SLOT.left), width: s(LOGO_SLOT.width), alignItems: "flex-start" },
   iconsWrap: { flex: 1, alignItems: "center", justifyContent: "center", gap: s(16) },
   btn: { width: s(44), height: s(44) },
   btnActiveInner: { backgroundColor: "rgba(38,38,38,0.9)" },

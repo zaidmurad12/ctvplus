@@ -6,7 +6,7 @@ import { searchMovies } from "../api";
 import MovieCard, { CARD_TOTAL_WIDTH } from "../components/MovieCard";
 import VirtualKeyboard from "../components/VirtualKeyboard";
 import Focusable from "../components/Focusable";
-import { colors, font, radius, spacing } from "../theme";
+import { colors, font, radius, spacing, SIDEBAR_LOGO } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, t } from "../i18n";
 import { useAvailableOnly } from "../availability";
@@ -277,7 +277,8 @@ const Row = React.memo(function Row({
 const styles = StyleSheet.create({
   // paddingTop lowered (was 40) - per explicit request, to match BrowseScreen's own headerRow
   // level (see its own comment) - keeps every sidebar-adjacent screen's title at the same height.
-  root: { flex: 1, backgroundColor: colors.bg, paddingLeft: spacing.contentStart, paddingTop: s(40) },
+  // Starts below the logo's line (its field and buttons used to sit right on it).
+  root: { flex: 1, backgroundColor: colors.bg, paddingLeft: spacing.contentStart, paddingTop: s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height + s(18) },
   searchBar: {
     flexDirection: "row",
     alignItems: "center",

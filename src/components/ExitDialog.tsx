@@ -52,8 +52,8 @@ export default function ExitDialog({ lang, onConfirm, onCancel }: Props) {
           >
             {(focused: boolean) => (
               <View style={[styles.btn, focused ? styles.btnExitFocused : styles.btnIdle]}>
-                <LogOut size={s(20)} color="#fff" />
-                <Text style={styles.btnText}>{ar ? "خروج" : "Exit"}</Text>
+                <LogOut size={s(20)} color={focused ? "#000" : "#fff"} />
+                <Text style={[styles.btnText, focused && styles.btnTextDark]}>{ar ? "خروج" : "Exit"}</Text>
               </View>
             )}
           </Focusable>
@@ -115,7 +115,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   btnIdle: { backgroundColor: colors.surfaceActive, borderColor: colors.surfaceActive },
-  btnExitFocused: { backgroundColor: colors.accentRed, borderColor: colors.accentRed },
+  btnExitFocused: { backgroundColor: "#fff", borderColor: "#fff" },
   btnStayFocused: { backgroundColor: "#fff", borderColor: "#fff" },
   btnText: { color: "#fff", fontSize: fs(16), fontFamily: font.semiBold },
   btnTextDark: { color: "#000" },

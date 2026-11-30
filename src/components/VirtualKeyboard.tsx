@@ -275,9 +275,11 @@ function Key({
 
 const styles = StyleSheet.create({
   panel: { marginTop: s(20), gap: BLOCK_GAP },
-  block: {},
-  blockTop: {},
-  blockBottom: {},
+  // Three separate dark rounded panels - digits, letters, and the bottom (control) row - with a gap
+  // between them. The same padding on all three keeps the key columns lined up.
+  block: { paddingHorizontal: s(5), paddingVertical: s(5), backgroundColor: "#0c0c0f", borderRadius: s(14), borderWidth: 1, borderColor: "#1c1c21" },
+  blockTop: { backgroundColor: "#0c0c0f", borderRadius: s(14), paddingVertical: s(5), borderWidth: 1, borderColor: "#1c1c21" },
+  blockBottom: { backgroundColor: "#0c0c0f", borderRadius: s(14), paddingVertical: s(5), borderWidth: 1, borderColor: "#1c1c21" },
   row: { flexDirection: "row" },
   padCell: { flexGrow: 1, flexBasis: 0, height: KEY_H },
   noRight: {},

@@ -77,3 +77,8 @@ export const cardShadow = {
 // height is used as-is (see Sidebar's own logo style comment). Shared so a screen title can sit
 // level with it (SettingsScreen's pageTitle). Height was 32 - reduced a little per request.
 export const SIDEBAR_LOGO = { top: 40, height: 28 };
+// The CTVPLUS logo's place at the top-left: a little in from the screen edge and wider than the
+// sidebar column, so it can be a readable size. Page titles on the same line start after it
+// (PAGE_TITLE_LEFT) instead of overlapping it.
+export const LOGO_SLOT = { left: 8, width: 136 };
+export const PAGE_TITLE_LEFT = s(LOGO_SLOT.left + LOGO_SLOT.width + 24);

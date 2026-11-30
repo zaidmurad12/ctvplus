@@ -6,6 +6,33 @@
 
 export type SubtitleFontKey = "cairo" | "amiri" | "tajawal" | "system";
 export type SubtitleSizeKey = "small" | "medium" | "large";
+export type SubtitleWeightKey = "regular" | "semibold" | "bold" | "black";
+
+// The weights each font actually ships with (the bundled font files) - Settings only offers these.
+// The device's own default font has regular and bold.
+const FONT_WEIGHT_FILES: Record<SubtitleFontKey, Partial<Record<SubtitleWeightKey, string | undefined>>> = {
+  cairo: { regular: "Cairo-Regular", semibold: "Cairo-SemiBold", bold: "Cairo-Bold", black: "Cairo-Black" },
+  tajawal: { regular: "Tajawal-Regular", bold: "Tajawal-Bold", black: "Tajawal-Black" },
+  amiri: { regular: "Amiri-Regular", bold: "Amiri-Bold" },
+  system: { regular: undefined, bold: undefined },
+};
+export const SUBTITLE_WEIGHTS: { key: SubtitleWeightKey; labelAr: string; labelEn: string }[] = [
+  { key: "regular", labelAr: "عادي", labelEn: "Regular" },
+  { key: "semibold", labelAr: "متوسط", labelEn: "Medium" },
+  { key: "bold", labelAr: "عريض", labelEn: "Bold" },
+  { key: "black", labelAr: "ثقيل", labelEn: "Heavy" },
+];
+export function availableWeights(font: SubtitleFontKey): SubtitleWeightKey[] {
+  return SUBTITLE_WEIGHTS.map((w) => w.key).filter((k) => k in FONT_WEIGHT_FILES[font]);
+}
+// A weight the chosen font doesn't have falls back to the nearest lighter one it does.
+function resolveWeight(font: SubtitleFontKey, weight: SubtitleWeightKey | undefined): SubtitleWeightKey {
+  const order: SubtitleWeightKey[] = ["regular", "semibold", "bold", "black"];
+  const have = availableWeights(font);
+  let i = order.indexOf(weight ?? "regular");
+  while (i > 0 && !have.includes(order[i])) i--;
+  return have.includes(order[i]) ? order[i] : "regular";
+}
 
 // Regular weight, not Bold - subtitles read as too thick/heavy on screen at full bold,
 // especially at the larger sizes below.
@@ -40,6 +67,8 @@ export interface SubtitleSettings {
   // Which language of subtitle to prefer when a title carries both (the other one is used only when
   // the preferred one is missing).
   language: SubtitleLanguage;
+  // The font's weight (Settings only) - see availableWeights.
+  weight?: SubtitleWeightKey;
 }
 
 export const DEFAULT_SUBTITLE_SETTINGS: SubtitleSettings = {
@@ -49,10 +78,17 @@ export const DEFAULT_SUBTITLE_SETTINGS: SubtitleSettings = {
   color: "#ffffff",
   background: false,
   language: "ar",
+  weight: "regular",
 };
 
-export function subtitleFontFamily(key: SubtitleFontKey): string | undefined {
-  return SUBTITLE_FONTS.find((f) => f.key === key)?.family;
+export function subtitleFontFamily(key: SubtitleFontKey, weight?: SubtitleWeightKey): string | undefined {
+  if (!weight) return SUBTITLE_FONTS.find((f) => f.key === key)?.family;
+  return FONT_WEIGHT_FILES[key]?.[resolveWeight(key, weight)];
+}
+// Only the device's default font takes a fontWeight; bundled fonts get their weight from the file.
+export function subtitleFontWeight(key: SubtitleFontKey, weight?: SubtitleWeightKey): "normal" | "bold" | undefined {
+  if (key !== "system") return undefined;
+  return resolveWeight(key, weight) === "bold" ? "bold" : "normal";
 }
 
 export function subtitleFontSize(key: SubtitleSizeKey): number {

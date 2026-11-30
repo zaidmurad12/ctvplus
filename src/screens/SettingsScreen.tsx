@@ -3,7 +3,7 @@ import { View, Text, Image, ScrollView, StyleSheet, findNodeHandle, NativeEventE
 import { Check, Settings as SettingsIcon, Captions, ChevronLeft, Download, RefreshCw, Clapperboard } from "lucide-react-native";
 import Focusable from "../components/Focusable";
 import { useFocusClamp } from "../useFocusClamp";
-import { colors, font, focusShadowTight, radius, spacing, SIDEBAR_LOGO } from "../theme";
+import { colors, font, focusShadowTight, radius, spacing, SIDEBAR_LOGO, PAGE_TITLE_LEFT } from "../theme";
 import { s, fs, UI_SCALE_OPTIONS } from "../scale";
 import { Lang, t } from "../i18n";
 import { registerSettingsEntry, useSidebarHomeHandle } from "../focusRefs";
@@ -21,7 +21,11 @@ import {
   SubtitleFontKey,
   SubtitleSizeKey,
   subtitleFontFamily,
+  subtitleFontWeight,
   subtitleFontSize,
+  availableWeights,
+  SUBTITLE_WEIGHTS,
+  SubtitleWeightKey,
   SubtitleLanguage,
 } from "../subtitleSettings";
 
@@ -94,7 +98,7 @@ function useHandleGroup<K extends string>(keys: readonly K[]) {
 const NAV_KEYS = ["system", "content", "subtitles"] as const;
 const SYSTEM_KEYS = ["lang", "uiSize", "update"] as const;
 const CONTENT_KEYS = ["onlyAvailable", "familyFilter"] as const;
-const SUBTITLE_KEYS = ["language", "font", "size", "color", "background"] as const;
+const SUBTITLE_KEYS = ["language", "font", "weight", "size", "color", "background"] as const;
 
 // Two-pane layout (a fixed nav rail + a scrollable content panel) instead of pill tabs across
 // the top - closer to how an actual TV settings app (or System Preferences) is organized, and
@@ -372,7 +376,8 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
                   style={[
                     styles.previewText,
                     {
-                      fontFamily: subtitleFontFamily(subtitleSettings.font),
+                      fontFamily: subtitleFontFamily(subtitleSettings.font, subtitleSettings.weight),
+                      fontWeight: subtitleFontWeight(subtitleSettings.font, subtitleSettings.weight),
                       fontSize: subtitleFontSize(subtitleSettings.size),
                       color: subtitleSettings.color,
                       backgroundColor: subtitleSettings.background ? "rgba(0,0,0,0.6)" : "transparent",
@@ -409,6 +414,22 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
                   value={subtitleSettings.font}
                   onChange={(key) => patch({ font: key as SubtitleFontKey })}
                   nextFocusUp={subtitle.handleOf("language")}
+                  nextFocusDown={subtitle.handleOf("weight")}
+                  nextFocusLeft={nav.handleOf("subtitles")}
+                />
+              </SettingsRow>
+
+              {/* Only the weights the chosen font actually has (its bundled files). */}
+              <SettingsRow title={lang === "ar" ? "وزن الخط" : "Font weight"} description={lang === "ar" ? "سماكة حروف الترجمة - حسب الأوزان المتوفرة للخط المختار." : "How thick the subtitle letters are - the weights the chosen font has."}>
+                <SegmentedControl
+                  ref={subtitle.setRef("weight")}
+                  options={SUBTITLE_WEIGHTS.filter((w) => availableWeights(subtitleSettings.font).includes(w.key)).map((w) => ({
+                    key: w.key,
+                    label: lang === "ar" ? w.labelAr : w.labelEn,
+                  }))}
+                  value={availableWeights(subtitleSettings.font).includes(subtitleSettings.weight ?? "regular") ? subtitleSettings.weight ?? "regular" : "regular"}
+                  onChange={(key) => patch({ weight: key as SubtitleWeightKey })}
+                  nextFocusUp={subtitle.handleOf("font")}
                   nextFocusDown={subtitle.handleOf("size")}
                   nextFocusLeft={nav.handleOf("subtitles")}
                 />
@@ -422,7 +443,7 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
                   index={Math.max(0, SUBTITLE_SIZES.findIndex((sz) => sz.key === subtitleSettings.size))}
                   onChange={(i) => patch({ size: SUBTITLE_SIZES[i].key as SubtitleSizeKey })}
                   valueLabel={lang === "ar" ? SUBTITLE_SIZES.find((sz) => sz.key === subtitleSettings.size)?.labelAr ?? "" : SUBTITLE_SIZES.find((sz) => sz.key === subtitleSettings.size)?.labelEn ?? ""}
-                  nextFocusUp={subtitle.handleOf("font")}
+                  nextFocusUp={subtitle.handleOf("weight")}
                   nextFocusDown={subtitle.handleOf("color")}
                   nextFocusLeft={nav.handleOf("subtitles")}
                 />
@@ -1025,6 +1046,8 @@ const styles = StyleSheet.create({
     height: PAGE_TITLE_ROW_H,
     marginTop: s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height / 2 - PAGE_TITLE_ROW_H / 2 - ROOT_PADDING_TOP,
     marginBottom: s(12),
+    // The nav column starts at contentStart + 10; the title moves on to clear the logo.
+    marginLeft: PAGE_TITLE_LEFT - (spacing.contentStart + s(10)),
     justifyContent: "center",
   },
   pageTitle: { color: "#fff", fontSize: fs(19), fontFamily: font.semiBold, includeFontPadding: false },

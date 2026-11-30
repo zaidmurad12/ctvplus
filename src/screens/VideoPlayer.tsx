@@ -19,6 +19,7 @@ import {
   SUBTITLE_SIZES,
   SUBTITLE_COLORS,
   subtitleFontFamily,
+  subtitleFontWeight,
   subtitleFontSize,
   pickSubtitleTrack,
 } from "../subtitleSettings";
@@ -2363,6 +2364,8 @@ function SubtitlePanel({
   const sizeIndex = Math.max(0, SUBTITLE_SIZES.findIndex((sz) => sz.key === settings.size));
   const sizePct = SUBTITLE_SIZES.length > 1 ? (sizeIndex / (SUBTITLE_SIZES.length - 1)) * 100 : 0;
   const toggle1Ref = useRef<View>(null);
+  const langArRef = useRef<View>(null);
+  const langEnRef = useRef<View>(null);
   const toggle2Ref = useRef<View>(null);
   const sizeRef = useRef<View>(null);
   useEffect(() => retryFocus(toggle1Ref), []);
@@ -2375,6 +2378,8 @@ function SubtitlePanel({
   const h = React.useMemo(
     () => ({
       toggle1: findNodeHandle(toggle1Ref.current) ?? undefined,
+      langAr: findNodeHandle(langArRef.current) ?? undefined,
+      langEn: findNodeHandle(langEnRef.current) ?? undefined,
       toggle2: findNodeHandle(toggle2Ref.current) ?? undefined,
       size: findNodeHandle(sizeRef.current) ?? undefined,
     }),
@@ -2393,15 +2398,48 @@ function SubtitlePanel({
           // that button, and its onFocus closes the panel: the menu looked dead.
           hasTVPreferredFocus
           nextFocusUp={h.toggle1}
-          nextFocusDown={h.toggle2}
+          nextFocusDown={h.langAr}
           selfHandle={h.toggle1}
           label={ar ? "تشغيل الترجمة" : "Show subtitles"}
           value={settings.enabled}
           onChange={(v) => onChangeSettings({ ...settings, enabled: v })}
         />
+        {/* Subtitle language - the other one is used only when a title lacks the chosen one. */}
+        <View style={[styles.panelSection, styles.panelLangRow]}>
+          <Text style={styles.panelRowLabel}>{ar ? "لغة الترجمة" : "Subtitle language"}</Text>
+          <View style={styles.segmented}>
+            {([
+              { key: "ar", label: "العربية", ref: langArRef },
+              { key: "en", label: "English", ref: langEnRef },
+            ] as const).map((o) => (
+              <View key={o.key} style={styles.segmentItemWrap}>
+                <Focusable
+                  ref={o.ref}
+                  nextFocusUp={h.toggle1}
+                  nextFocusDown={h.toggle2}
+                  nextFocusLeft={o.key === "ar" ? h.langAr : h.langAr}
+                  nextFocusRight={o.key === "ar" ? h.langEn : h.langEn}
+                  onPress={() => onChangeSettings({ ...settings, language: o.key })}
+                  style={styles.segmentItemTouch}
+                  scaleTo={1.04}
+                  focusRadius={radius.pill}
+                  clipFocusOverflow
+                >
+                  {(focused: boolean) => (
+                    <View style={[styles.segmentItem, (settings.language ?? "ar") === o.key && !focused && styles.segmentItemActive, focused && styles.segmentItemFocused]}>
+                      <Text style={[styles.segmentText, (settings.language ?? "ar") === o.key && styles.segmentTextActive, focused && styles.segmentTextFocused]} numberOfLines={1}>
+                        {o.label}
+                      </Text>
+                    </View>
+                  )}
+                </Focusable>
+              </View>
+            ))}
+          </View>
+        </View>
         <PanelToggleRow
           ref={toggle2Ref}
-          nextFocusUp={h.toggle1}
+          nextFocusUp={h.langAr}
           nextFocusDown={h.size}
           selfHandle={h.toggle2}
           label={ar ? "تظليل الترجمة" : "Subtitle shade"}
@@ -2653,7 +2691,8 @@ const SubtitleLines = React.memo(function SubtitleLines({ text, settings }: { te
   const lineStyle = [
     styles.subtitleText,
     {
-      fontFamily: subtitleFontFamily(settings.font),
+      fontFamily: subtitleFontFamily(settings.font, settings.weight),
+      fontWeight: subtitleFontWeight(settings.font, settings.weight),
       fontSize: subtitleFontSize(settings.size),
       color: settings.color,
       backgroundColor: settings.background ? "rgba(0,0,0,0.6)" : "transparent",
@@ -3001,6 +3040,7 @@ const styles = StyleSheet.create({
   // Narrower and less padded than before (was 340/18, then 300/14) - per-row collapsing (see
   // openSettingRow/openSyncRow above) already did most of the work of shrinking this panel; this
   // trims the remaining chrome around it further to match, per explicit follow-up request.
+  panelLangRow: { gap: s(8) },
   subtitlePanelTitle: { color: "#fff", fontSize: fs(15), fontFamily: font.semiBold, marginBottom: s(6), paddingHorizontal: s(4) },
   subtitlePanel: {
     width: s(270),

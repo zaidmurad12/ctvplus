@@ -4,7 +4,7 @@ import type { Movie } from "../api";
 import { fetchMoviesPage } from "../api";
 import OpenCardRow, { useOpenCell } from "../components/OpenCardRow";
 import { FilterBar } from "./BrowseScreen";
-import { colors, font, spacing, SIDEBAR_LOGO } from "../theme";
+import { colors, font, spacing, SIDEBAR_LOGO, PAGE_TITLE_LEFT } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, languageName } from "../i18n";
 import { OnlyAvailableContext } from "../availability";
@@ -352,7 +352,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginLeft: spacing.contentStart,
+    marginLeft: PAGE_TITLE_LEFT,
     marginRight: s(32),
     height: HEADER_H,
     marginTop: s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height / 2 - HEADER_H / 2 - ROOT_PADDING_TOP,

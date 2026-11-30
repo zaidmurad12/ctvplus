@@ -9,7 +9,7 @@ import Focusable from "../components/Focusable";
 import FocusRing from "../components/FocusRing";
 import LogoImage from "../components/LogoImage";
 import { CARD_WIDTH_FILL } from "../gridLayout";
-import { colors, font, spacing, SIDEBAR_LOGO } from "../theme";
+import { colors, font, spacing, SIDEBAR_LOGO, PAGE_TITLE_LEFT } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, pickText, t } from "../i18n";
 import { loadJson, storageKeys } from "../storage";
@@ -333,7 +333,7 @@ const styles = StyleSheet.create({
   pageTitleRow: {
     height: PAGE_TITLE_ROW_H,
     marginTop: s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height / 2 - PAGE_TITLE_ROW_H / 2 - CONTENT_PADDING_TOP,
-    marginLeft: spacing.contentStart,
+    marginLeft: PAGE_TITLE_LEFT,
     marginBottom: s(16),
     justifyContent: "center",
   },
