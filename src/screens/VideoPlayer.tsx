@@ -3,7 +3,7 @@ import { View, Text, ActivityIndicator, StyleSheet, NativeEventEmitter, NativeMo
 import { WebView } from "react-native-webview";
 import LinearGradient from "react-native-linear-gradient";
 import Video, { BufferingStrategyType, OnLoadData, OnProgressData, VideoRef, ViewType } from "react-native-video";
-import { Play, Pause, ShieldAlert, Subtitles, Settings, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Check, SkipForward, ShieldCheck, ShieldOff } from "lucide-react-native";
+import { Play, Pause, ShieldAlert, Subtitles, Settings, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Check, SkipForward, Scissors } from "lucide-react-native";
 import EpisodeRow, { type EpisodeRowZone } from "../components/EpisodeRow";
 import PlayerPauseInfo from "../components/PlayerPauseInfo";
 import type { Movie, Season, Episode, StreamServer, SkipRange } from "../api";
@@ -2215,7 +2215,8 @@ export default function VideoPlayerScreen({
             />
             {hasFamilyScenes && (
               <CtrlButton
-                Icon={familyOn ? ShieldCheck : ShieldOff}
+                Icon={Scissors}
+                struck={!familyOn}
                 focusable={!subtitlePanelOpen && !qualityPanelOpen}
                 forceFocused={activeControl === "family"}
                 onFocus={() => {
@@ -3169,6 +3170,8 @@ const CtrlButton = React.forwardRef<View, {
   big?: boolean;
   iconFill?: boolean;
   busy?: boolean;
+  // A diagonal line through the icon - the "off" look for a toggle (the family-viewing scissors).
+  struck?: boolean;
   // Overrides the highlight regardless of Focusable's own tracked focus state - see
   // activeControl's own comment in VideoPlayerScreen for why that tracked state alone isn't
   // reliable here.
@@ -3177,7 +3180,7 @@ const CtrlButton = React.forwardRef<View, {
   // contain focus away from - see the panel's own containment comment in VideoPlayerScreen.
   focusable?: boolean;
 }>(function CtrlButton(
-  { Icon, onPress, onPressIn, onPressOut, onFocus, hasTVPreferredFocus, nextFocusUp, nextFocusDown, nextFocusLeft, nextFocusRight, big, iconFill, busy, forceFocused, focusable },
+  { Icon, onPress, onPressIn, onPressOut, onFocus, hasTVPreferredFocus, nextFocusUp, nextFocusDown, nextFocusLeft, nextFocusRight, big, iconFill, busy, struck, forceFocused, focusable },
   ref
 ) {
   return (
@@ -3207,8 +3210,11 @@ const CtrlButton = React.forwardRef<View, {
             {busy ? (
               <ActivityIndicator color={focused ? "#000" : "#fff"} />
             ) : (
-              <Icon size={big ? s(28) : s(22)} color={focused ? "#000" : "#fff"} fill={iconFill ? (focused ? "#000" : "#fff") : "none"} />
+              <View style={struck ? styles.ctrlIconDimmed : undefined}>
+                <Icon size={big ? s(28) : s(22)} color={focused ? "#000" : "#fff"} fill={iconFill ? (focused ? "#000" : "#fff") : "none"} />
+              </View>
             )}
+            {struck && <View style={[styles.ctrlStrike, { backgroundColor: focused ? "#000" : "#fff" }]} pointerEvents="none" />}
           </View>
         );
       }}
@@ -3218,6 +3224,8 @@ const CtrlButton = React.forwardRef<View, {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#000" },
+  ctrlIconDimmed: { opacity: 0.4 },
+  ctrlStrike: { position: "absolute", width: s(32), height: s(3), borderRadius: s(2), transform: [{ rotate: "45deg" }] },
   skipIntroWrap: { position: "absolute", right: s(48), alignItems: "center", gap: s(6) },
   skipIntroBtn: {
     flexDirection: "row",
