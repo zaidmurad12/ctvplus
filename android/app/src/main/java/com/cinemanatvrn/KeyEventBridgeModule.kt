@@ -105,6 +105,13 @@ class KeyEventBridgeModule(reactContext: ReactApplicationContext) :
     var upEscapeActive: Boolean = false
       private set
 
+    // Home's slider button: LEFT goes to the sidebar from JS (HomeHero). The plain nextFocusLeft
+    // link was ignored there on the TV (the same renderer limitation the rows hit after a vertical
+    // move) - one captured key, one imperative focus, like upEscapeActive.
+    @Volatile
+    var leftEscapeActive: Boolean = false
+      private set
+
     // A grid-navigation equivalent of this (capturing up/down entirely in JS to move focus
     // imperatively, the same way upEscapeActive above does for a single key) has been tried twice
     // for BrowseScreen's grid, in two different shapes - once with an 8-frame retry loop, once as
@@ -273,6 +280,11 @@ class KeyEventBridgeModule(reactContext: ReactApplicationContext) :
   @ReactMethod
   fun setDpadNavActive(active: Boolean) {
     dpadNavActive = active
+  }
+
+  @ReactMethod
+  fun setLeftEscapeActive(active: Boolean) {
+    leftEscapeActive = active
   }
 
   @ReactMethod

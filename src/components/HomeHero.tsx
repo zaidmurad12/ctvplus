@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, Image, StyleSheet, Animated, Dimensions, Easing } from "react-native";
+import { View, Text, Image, StyleSheet, Animated, Dimensions, Easing, NativeModules, NativeEventEmitter } from "react-native";
+import { sidebarFocus } from "../focusRefs";
 import LinearGradient from "react-native-linear-gradient";
 import { Info } from "lucide-react-native";
 import type { Movie } from "../api";
@@ -93,6 +94,21 @@ function HomeHero({ movies, lang, active, onOpen, buttonRef, nextFocusLeft, next
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index, slides.length]);
 
+  // LEFT from the button goes to the sidebar - caught natively while the button has focus (see
+  // KeyEventBridge.leftEscapeActive); the nextFocusLeft link alone was ignored on the TV.
+  useEffect(() => {
+    const { KeyEventBridge } = NativeModules;
+    if (!focused || !active || !KeyEventBridge?.setLeftEscapeActive) return;
+    KeyEventBridge.setLeftEscapeActive(true);
+    const sub = new NativeEventEmitter(KeyEventBridge).addListener("onNavKey", (e: { direction?: string; action?: string }) => {
+      if (e.direction === "left" && e.action === "down") sidebarFocus.homeNode?.focus?.();
+    });
+    return () => {
+      sub.remove();
+      KeyEventBridge.setLeftEscapeActive(false);
+    };
+  }, [focused, active]);
+
   // Auto-advance, with the active dot filling up as the time runs.
   const progress = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -185,38 +201,39 @@ function HomeHero({ movies, lang, active, onOpen, buttonRef, nextFocusLeft, next
           // RIGHT and UP have nowhere to go from here - they stay on the button.
           trapRight
           scaleTo={1}
-          focusRadius={s(30)}
+          focusRadius={s(22)}
           clipFocusOverflow
         >
           {(isFocused: boolean) => (
             <View style={[styles.button, isFocused && styles.buttonFocused]}>
-              <Info size={s(22)} color={isFocused ? "#000" : "#fff"} strokeWidth={2.3} />
+              <Info size={s(17)} color={isFocused ? "#000" : "#fff"} strokeWidth={2.3} />
               <Text style={[styles.buttonText, isFocused && styles.buttonTextFocused]}>{lang === "ar" ? "عرض التفاصيل" : "View details"}</Text>
             </View>
           )}
         </Focusable>
-        {slides.length > 1 && (
-          <View style={styles.dots} pointerEvents="none">
-            {slides.map((m, i) =>
-              i === index ? (
-                <View key={m.id} style={styles.dotActive}>
-                  <Animated.View
-                    style={[
-                      styles.dotFill,
-                      rotating
-                        ? { transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-DOT_ACTIVE_W, 0] }) }] }
-                        : null,
-                    ]}
-                  />
-                </View>
-              ) : (
-                <View key={m.id} style={styles.dot} />
-              )
-            )}
-          </View>
-        )}
       </View>
       </View>
+      {/* Slide dots on the opposite side, level with the button. */}
+      {slides.length > 1 && (
+        <View style={styles.dots} pointerEvents="none">
+          {slides.map((m, i) =>
+            i === index ? (
+              <View key={m.id} style={styles.dotActive}>
+                <Animated.View
+                  style={[
+                    styles.dotFill,
+                    rotating
+                      ? { transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-DOT_ACTIVE_W, 0] }) }] }
+                      : null,
+                  ]}
+                />
+              </View>
+            ) : (
+              <View key={m.id} style={styles.dot} />
+            )
+          )}
+        </View>
+      )}
     </View>
   );
 }
@@ -254,17 +271,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: s(10),
     alignSelf: "flex-start",
-    paddingHorizontal: s(28),
-    paddingVertical: s(12),
-    borderRadius: s(30),
+    paddingHorizontal: s(20),
+    paddingVertical: s(8),
+    borderRadius: s(22),
     backgroundColor: "rgba(255,255,255,0.14)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.28)",
   },
   buttonFocused: { backgroundColor: "#fff", borderColor: "#fff" },
-  buttonText: { color: "#fff", fontSize: fs(17), fontFamily: font.bold, includeFontPadding: false },
+  buttonText: { color: "#fff", fontSize: fs(14), fontFamily: font.bold, includeFontPadding: false },
   buttonTextFocused: { color: "#000" },
-  dots: { flexDirection: "row", alignItems: "center", gap: s(8) },
+  dots: { position: "absolute", right: s(48), bottom: Math.round(HERO_HEIGHT * 0.1) + s(14), flexDirection: "row", alignItems: "center", gap: s(8) },
   dot: { width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: "rgba(255,255,255,0.32)" },
   dotActive: { width: DOT_ACTIVE_W, height: s(6), borderRadius: s(3), backgroundColor: "rgba(255,255,255,0.28)", overflow: "hidden" },
   dotFill: { width: DOT_ACTIVE_W, height: "100%", borderRadius: s(3), backgroundColor: "#fff" },

@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator, Animated, Easing, findNodeHandle } from "react-native";
-import LinearGradient from "react-native-linear-gradient";
 import type { Category, Movie } from "../api";
-import { posterUrl, HOME_ROW_MAX_ITEMS } from "../api";
+import { HOME_ROW_MAX_ITEMS } from "../api";
 import Focusable from "../components/Focusable";
 import MovieCard, { ExpandedPanel } from "../components/MovieCard";
 import FocusRing from "../components/FocusRing";
@@ -15,7 +14,7 @@ import { useFocusClamp } from "../useFocusClamp";
 import { useProgressiveReveal } from "../useProgressiveReveal";
 
 // The server names this specific category "recent" (see server.ts's categories array) - kept
-// first in the row order below, matching the emphasis it had as this screen's own hero before.
+// first in the row order below.
 const RECENT_CATEGORY_ID = "recent";
 // Every row below is styled to this same fixed height, title included - kept only so every row
 // looks visually consistent regardless of its own title length/content, *not* relied on for the
@@ -55,19 +54,17 @@ const ROW_WINDOW_AHEAD = 3;
 // number to decide whether a row's own "View more" card should appear at all.
 const ROW_MAX_ITEMS = HOME_ROW_MAX_ITEMS;
 const INITIAL_ROWS = 3;
-// One card's footprint along a row: recentCard's width plus its two side margins.
 // Home rows show portrait posters; the focused one turns into a landscape panel in its place (the
 // portrait poster is covered), and the posters after it slide right to make room.
 const RAIL_POSTER_W = s(160);
 const RAIL_POSTER_H = Math.round(RAIL_POSTER_W * 1.5);
 const RAIL_CARD_MARGIN = s(8); // MovieCard's own side margin
 const RAIL_STEP = RAIL_POSTER_W + 2 * RAIL_CARD_MARGIN;
-const RAIL_PANEL_GAP = s(10);
 const RAIL_PANEL_W = Math.round((RAIL_POSTER_H * 16) / 9);
 const RAIL_PAD_TOP = s(16);
 const RAIL_EXPAND_DELAY_MS = 420;
 // Where a row's title lands when focus moves into it: just under the logo line, with the bottom of
-// the row above still showing (dimmed by the top shade) - the slider has scrolled away by then.
+// the row above still showing - the slider has scrolled away by then.
 const ROW_TOP_INSET = s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height + s(34);
 // Debounce for committing the current row (image reveal) after focus settles - see onRowFocusChange.
 const ROW_SETTLE_MS = 320;
@@ -80,7 +77,7 @@ interface Props {
   // The "View more" card at the end of a row: opens that row's full list.
   onOpenCategory: (category: Category) => void;
   // False whenever Home is mounted but not what the viewer is looking at (another section, a details
-  // page, a person page) - it stays mounted underneath, hidden, so its hero auto-rotation must stop or
+  // page, a person page) - it stays mounted underneath, hidden, so its slider's rotation must stop or
   // it keeps decoding a full-size backdrop every few seconds behind whatever they are actually using.
   active: boolean;
   // True while another screen (a title's details page) covers Home. The card rows are then taken out
@@ -95,13 +92,10 @@ export interface HomeScreenHandle {
   scrollToTop: () => void;
 }
 
-// Redesign, per explicit request: every category's own row - "recent" included, no longer a
-// special case with its own bigger backdrop+story treatment - is now the exact same landscape-card
-// presentation (RecentCard below). A fixed hero above (driven by whichever card most recently
-// gained real focus, across any row - see focusedMovie's own comment) sits above a plain
-// scrollable list of these rows, matching the request that the rows *below* the current one stay
-// visible rather than being clipped away - an earlier version of this redesign clipped to one row
-// at a time, reverted per explicit follow-up.
+// The page is one vertical list: the slider (HomeHero - the featured titles, with a "View details"
+// button) at the top, then one row per category, every row the same: portrait posters, the focused
+// one opening into a landscape card at the row's start while the row slides along under it. Moving
+// down from the slider scrolls it away; each row then lands just under the logo (ROW_TOP_INSET).
 //
 // Deliberately reuses the exact navigation mechanism the previous design (and BrowseScreen's own
 // rows) already proved reliable rather than inventing a new one: real Android focus search moves
@@ -117,7 +111,7 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
 ) {
   const homeHandle = useSidebarHomeHandle();
 
-  // "recent" kept first (matching the emphasis it had as this screen's own hero before), every
+  // "recent" kept first, every
   // other category following in whatever order the server sent them. Falls back to a single
   // synthetic "featured" row built from heroMovies only if the server sent no categories at all -
   // an edge case (a totally empty catalog), not the normal shape, but one this screen's own props
@@ -190,8 +184,8 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
   // is unavoidable for a ScrollView's own contentOffset) to get a duration/curve plain
   // scrollTo({animated:true}) doesn't expose any control over. Reported as choppier, not smoother
   // - every one of those per-frame ticks runs on the JS thread and crosses the bridge into a real
-  // native scrollTo call, competing with this same transition's own state updates (the hero
-  // banner swapping to a new backdrop Image, revealImages/currentRowIndex changing) for the same
+  // native scrollTo call, competing with this same transition's own state updates
+  // (revealImages/currentRowIndex changing) for the same
   // thread right when it matters most. Reverted back to plain native animated scrollTo - Android's
   // own UI-thread-driven smooth scroll, the same mechanism this app already trusts everywhere
   // else - rather than keep tuning an approach that made this measurably worse.
@@ -368,14 +362,6 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
           />
         ))}
       </ScrollView>
-      {/* The row above the current one shows its bottom edge under the logo - shaded so the logo and
-          the current row's title stay clear. Last child, untouchable: draws on top, takes no focus. */}
-      <LinearGradient
-        colors={["rgba(0,0,0,0.96)", "rgba(0,0,0,0.82)", "rgba(0,0,0,0)"]}
-        locations={[0, 0.55, 1]}
-        style={styles.topShade}
-        pointerEvents="none"
-      />
     </View>
   );
 });
@@ -630,13 +616,12 @@ const CategoryRow = React.memo(function CategoryRow({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   loadingRoot: { flex: 1, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center" },
-  // A plain scrollable list below the hero now, not clipped to one row at a time - per explicit
+  // One scrollable list (slider, then the rows), not clipped to one row at a time - per explicit
   // request, the rows *below* the current one need to stay visible (a normal, familiar rail-list
   // feel), with the "smooth slide" ask covered by the scrollTo below already being animated. Each
   // row's own real position is measured via its own onLayout (see rowOffsets/scrollToRow above),
   // not computed from this fixed height - ROW_HEIGHT is only for consistent visual sizing.
   rowsScroll: { flex: 1 },
-  topShade: { position: "absolute", top: 0, left: 0, right: 0, height: ROW_TOP_INSET + s(8) },
   // Back to a plain column (was a row: title beside the strip) - per explicit follow-up request.
   rowBlock: { height: ROW_HEIGHT },
   railTitleRow: { flexDirection: "row", alignItems: "center", gap: s(8), marginLeft: spacing.contentStart, marginBottom: s(6) },
@@ -650,7 +635,7 @@ const styles = StyleSheet.create({
   // paddingLeft here is contentStart *minus* the sidebarWidth railClip's own marginLeft above
   // already accounts for - without it the first card sits flush against this box's own x=0 with
   // no buffer of its own. paddingTop/Bottom trimmed down (was 20/20) as part of shrinking
-  // ROW_HEIGHT overall - RecentCard doesn't scale on focus (scaleTo={1}, see its own comment on
+  // ROW_HEIGHT overall - the cards don't scale on focus (scaleTo={1}, see its own comment on
   // why), so unlike a scaling card, there's no focus-grow headroom this vertical padding needs to
   // reserve for; it's purely breathing room now.
   recentStripContent: {
@@ -659,11 +644,6 @@ const styles = StyleSheet.create({
     paddingTop: RAIL_PAD_TOP,
     paddingBottom: RAIL_PAD_TOP,
   },
-  imdbBadge: { backgroundColor: colors.imdbYellow, borderRadius: 3, paddingHorizontal: s(5), paddingVertical: 1 },
-  imdbBadgeText: { color: "#000", fontSize: fs(9), fontFamily: font.black },
-  // Was 280, then 360, then 400 (each per explicit request), settled at 360. marginHorizontal
-  // brought down too (was 10) - per explicit request to bring the cards closer together.
-  recentCard: { width: s(360), marginHorizontal: s(6) },
   // "View more" at the end of a poster row: poster-sized.
   morePoster: { width: RAIL_POSTER_W, marginHorizontal: RAIL_CARD_MARGIN },
   // No overflow:hidden on the frame itself, same reasoning as MovieCard's own posterFrame -
@@ -672,59 +652,9 @@ const styles = StyleSheet.create({
   // inner view instead, so it never masks the border.
   // Unselected border much darker (was the gray colors.border) - it read as a visible gray outline.
   recentFrame: { width: "100%", borderRadius: s(10), borderWidth: 2, borderColor: "#0d0d0d", backgroundColor: colors.cardBg },
-  recentFrameFocused: { borderColor: "#fff" },
-  // Rounded on all four corners now (was top-only) - the info panel that used to sit below the
-  // image, squaring off its bottom edge, is gone: this clip *is* the whole visible card now.
-  recentImageClip: { width: "100%", aspectRatio: 16 / 9, borderRadius: s(9), overflow: "hidden" },
-  recentImage: { width: "100%", height: "100%" },
   // The "View more" card: same footprint as a title card (16:9 inside the same framed border), so the row keeps its height.
   moreFrame: { aspectRatio: 2 / 3, alignItems: "center", justifyContent: "center", gap: s(4), backgroundColor: "rgba(255,255,255,0.06)" },
   morePlus: { color: "rgba(255,255,255,0.8)", fontSize: fs(44), fontFamily: font.black, lineHeight: fs(50) },
   moreText: { color: "rgba(255,255,255,0.8)", fontSize: fs(16), fontFamily: font.bold },
   moreTextFocused: { color: "#fff" },
-  // Flush corner tag (matches MovieCard's own partBadge - see its own comment for why this
-  // replaced an earlier solid accent-red floating circle) - zero-offset into the thumbnail's own
-  // top-left corner, sharing recentImageClip's own radius on its two outer corners instead of
-  // floating on top of the image as an unrelated sticker.
-  partBadgeRecent: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    minWidth: s(24),
-    paddingHorizontal: s(8),
-    paddingVertical: s(4),
-    borderTopLeftRadius: s(9),
-    borderBottomRightRadius: s(10),
-    backgroundColor: "rgba(0,0,0,0.82)",
-    borderBottomWidth: 1,
-    borderRightWidth: 1,
-    borderColor: "rgba(255,255,255,0.28)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  partBadgeRecentText: { color: "#fff", fontSize: fs(13), fontFamily: font.black, letterSpacing: 0.2 },
-  // One combined row - age rating, IMDb, the numeric rating, and the year/country/genre/quality
-  // facts that used to run on their own separate line underneath. recentMeta's own flex:1 is
-  // what actually keeps this to one line: it soaks up whatever width the fixed-size items ahead
-  // of it don't use, so a long facts string ellipsizes there instead of wrapping/overflowing.
-  recentBadgeRow: { flexDirection: "row", alignItems: "center", gap: s(6) },
-  recentAgeBadge: { borderWidth: 1.5, borderColor: "rgba(255,255,255,0.5)", borderRadius: 4, paddingHorizontal: s(6), paddingVertical: s(1) },
-  recentAgeBadgeText: { color: "#fff", fontSize: fs(10), fontFamily: font.black },
-  // Same border width/vertical padding/radius as recentAgeBadge above (just filled white with a
-  // matching white border, instead of outlined) - what actually keeps the two badges the same
-  // height, not just an eyeballed match.
-  // Smaller (was fs(10), padding s(6)/s(1), border 1.5) - read as oversized on the card, per request.
-  recentImdbBadge: { backgroundColor: "#fff", borderWidth: 1, borderColor: "#fff", borderRadius: 3, paddingHorizontal: s(4), paddingVertical: 0 },
-  recentImdbBadgeText: { color: "#000", fontSize: fs(8), fontFamily: font.black },
-  recentRating: { color: "#fff", fontSize: fs(12), fontFamily: font.black },
-  // Pinned to the image's own bottom edge (was a plain panel below it) - sits over the gradient
-  // above, so it needs no background of its own.
-  recentInfo: { position: "absolute", left: 0, right: 0, bottom: 0, padding: s(12), gap: s(12) },
-  // Always white (was textSecondary/white on focus) - unlike a plain poster row's caption text,
-  // this now sits on the artwork itself, over a dark gradient built to keep it readable
-  // regardless of focus, so dimming it unfocused had nothing left to actually contrast against.
-  // Stands in for a missing title logo (s(40) tall) - enlarged from fs(16), then 20, then 22, per request.
-  // Nudged down (per request) - its line box sat it visibly higher than a logo in the same spot.
-  recentTitle: { color: "#fff", fontSize: fs(30), fontFamily: font.black, textTransform: "uppercase", marginBottom: -s(8) },
-  recentMeta: { flex: 1, color: "rgba(255,255,255,0.75)", fontSize: fs(12), fontFamily: font.semiBold },
 });

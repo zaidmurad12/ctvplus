@@ -7,10 +7,12 @@ import { findNodeHandle } from "react-native";
 // presses left/back toward the sidebar - instead of Android's geometric nearest-neighbor
 // guess, which was picking whichever icon happened to sit closest to wherever focus already
 // was, unpredictably.
-export const sidebarFocus: { homeHandle: number | null } = { homeHandle: null };
+export const sidebarFocus: { homeHandle: number | null; homeNode: { focus?: () => void } | null } = { homeHandle: null, homeNode: null };
 
 export function registerSidebarHome(instance: unknown) {
   sidebarFocus.homeHandle = findNodeHandle(instance as any) ?? null;
+  // The view itself too, for an imperative focus() where nextFocusLeft isn't honoured (HomeHero).
+  sidebarFocus.homeNode = (instance as { focus?: () => void } | null) ?? null;
 }
 
 // Sidebar and the screen consuming this both mount in the same commit, so

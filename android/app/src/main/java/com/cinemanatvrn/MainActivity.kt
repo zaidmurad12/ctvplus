@@ -60,6 +60,14 @@ class MainActivity : ReactActivity() {
       return true
     }
 
+    if (KeyEventBridgeModule.leftEscapeActive && event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) {
+      when (event.action) {
+        KeyEvent.ACTION_DOWN -> KeyEventBridgeModule.emitNavKey("left", "down")
+        KeyEvent.ACTION_UP -> KeyEventBridgeModule.emitNavKey("left", "up")
+      }
+      return true
+    }
+
     if (KeyEventBridgeModule.leftRightSeekActive &&
         (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
       val direction = if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) "left" else "right"
