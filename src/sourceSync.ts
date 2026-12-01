@@ -25,7 +25,9 @@ interface LatestItem {
 }
 
 const FETCH_LATEST: Record<Source, (kind: "movie" | "series") => Promise<LatestItem[]>> = {
-  cinemana: (kind) => fetchCinemanaLatest(kind),
+  // Always as an anonymous viewer: what is sent here becomes playable for every TV, and titles only a
+  // signed-in Cinemana account sees would show up for viewers who can't play them.
+  cinemana: (kind) => fetchCinemanaLatest(kind, 0, { anonymous: true }),
   cee: (kind) => fetchCeeLatest(kind),
 };
 

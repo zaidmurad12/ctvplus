@@ -38,6 +38,9 @@ const KEYS = {
   familyFilter: "cinemana.familyFilter",
   // Search queries that led to opening a title, newest first (see SearchScreen).
   recentSearches: "cinemana.recentSearches",
+  // Settings > Cinemana account (optional): the signed-in account's tokens - never the password (see
+  // providers/cinemanaAuth.ts).
+  cinemanaAccount: "cinemana.account",
 } as const;
 
 async function loadJson<T>(key: string, fallback: T): Promise<T> {

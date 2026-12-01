@@ -39,6 +39,13 @@ const SYMBOL_ROWS: string[][] = (() => {
   for (let i = 0; i < chars.length; i += COLUMNS) rows.push(chars.slice(i, i + COLUMNS));
   return rows;
 })();
+// Sign-in (Settings > Cinemana account): passwords can use more symbols than a search ever needs.
+const LOGIN_SYMBOL_ROWS: string[][] = (() => {
+  const chars = Array.from(".@-_!#$%&*+=?/:;~^()[]{}<>,'\"|\`");
+  const rows: string[][] = [];
+  for (let i = 0; i < chars.length; i += COLUMNS) rows.push(chars.slice(i, i + COLUMNS));
+  return rows;
+})();
 
 interface Props {
   onKey: (ch: string) => void;
@@ -47,6 +54,9 @@ interface Props {
   // Keys per row (default 9). The letters keep their alphabetical order and simply wrap at this
   // width - Search's narrow column uses 6.
   columns?: number;
+  // "login": English first, a caps key in place of the language key (passwords are case-sensitive,
+  // search isn't), and the extra password symbols.
+  mode?: "search" | "login";
 }
 
 function chunk<T>(list: T[], size: number): T[][] {
@@ -81,9 +91,11 @@ const KEY_H_TALL = s(52);
 // preferred focus, pulling focus back to it mid-typing ("control lost while typing").
 export default React.memo(VirtualKeyboard);
 
-function VirtualKeyboard({ onKey, onBackspace, onSpace, columns = COLUMNS }: Props) {
-  const [kbLang, setKbLang] = useState<"ar" | "en">("ar");
+function VirtualKeyboard({ onKey, onBackspace, onSpace, columns = COLUMNS, mode = "search" }: Props) {
+  const login = mode === "login";
+  const [kbLang, setKbLang] = useState<"ar" | "en">(login ? "en" : "ar");
   const [showSymbols, setShowSymbols] = useState(false);
+  const [caps, setCaps] = useState(false);
   // The first key asks for focus only briefly - when the keyboard first appears or its layout
   // switches (the key that had focus is gone then) - never again while typing.
   const [claimFocus, setClaimFocus] = useState(true);
@@ -93,17 +105,23 @@ function VirtualKeyboard({ onKey, onBackspace, onSpace, columns = COLUMNS }: Pro
     return () => clearTimeout(timer);
   }, [kbLang, showSymbols]);
   const rows = React.useMemo(() => {
+    if (login) {
+      if (showSymbols) return LOGIN_SYMBOL_ROWS;
+      const letters = EN_ROWS.map((row) => row.filter((k) => k !== "TH"));
+      return caps ? letters : letters.map((row) => row.map((k) => k.toLowerCase()));
+    }
     if (columns === COLUMNS) return showSymbols ? SYMBOL_ROWS : kbLang === "ar" ? AR_ROWS : EN_ROWS;
     if (showSymbols) return chunk(SYMBOL_FLAT, columns);
     // Arabic rows read right-to-left, so each wrapped row is mirrored like the 9-wide ones.
     return kbLang === "ar" ? chunk(AR_FLAT, columns).map((r) => [...r].reverse()) : chunk(EN_FLAT, columns);
-  }, [columns, showSymbols, kbLang]);
+  }, [columns, showSymbols, kbLang, login, caps]);
   // The full-width keyboard keeps all ten digits on one row (as it always had); only the narrow one wraps.
   const numberRows = React.useMemo(() => (columns >= COLUMNS ? [NUMBER_ROW] : chunk(NUMBER_ROW, columns)), [columns]);
   const rtl = !showSymbols && kbLang === "ar";
-  const preferredKey = showSymbols ? "." : kbLang === "ar" ? "ا" : "A";
-  // The English keys are drawn in capitals but typed as lowercase (search is case-insensitive).
-  const typeKey = (ch: string) => onKey(/^[A-Z]+$/.test(ch) ? ch.toLowerCase() : ch);
+  const preferredKey = showSymbols ? "." : kbLang === "ar" ? "ا" : login && !caps ? "a" : "A";
+  // The English keys are drawn in capitals but typed as lowercase (search is case-insensitive); the
+  // sign-in keyboard types exactly what it shows.
+  const typeKey = (ch: string) => onKey(!login && /^[A-Z]+$/.test(ch) ? ch.toLowerCase() : ch);
 
   return (
     <View style={styles.panel}>
@@ -141,7 +159,10 @@ function VirtualKeyboard({ onKey, onBackspace, onSpace, columns = COLUMNS }: Pro
             large
             onPress={() => setShowSymbols((v) => !v)}
           />
-          {!showSymbols && (
+          {login && !showSymbols && (
+            <Key label={caps ? "ABC" : "abc"} flexGrow={1} tall tone="control" lastRow large onPress={() => setCaps((v) => !v)} />
+          )}
+          {!login && !showSymbols && (
             <Key
               label=""
               icon={Globe}

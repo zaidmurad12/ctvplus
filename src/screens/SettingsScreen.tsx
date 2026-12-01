@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { View, Text, Image, ScrollView, StyleSheet, findNodeHandle, NativeEventEmitter, NativeModules, Linking, ActivityIndicator } from "react-native";
-import { Check, Settings as SettingsIcon, Captions, ChevronLeft, Download, RefreshCw, Clapperboard } from "lucide-react-native";
+import { Check, Settings as SettingsIcon, Captions, ChevronLeft, Download, RefreshCw, Clapperboard, UserRound } from "lucide-react-native";
+import CinemanaAccountPanel from "../components/CinemanaAccountPanel";
 import Focusable from "../components/Focusable";
 import { useFocusClamp } from "../useFocusClamp";
 import { colors, font, focusShadowTight, radius, spacing, SIDEBAR_LOGO, PAGE_TITLE_LEFT } from "../theme";
@@ -30,7 +31,7 @@ import {
   SubtitleLanguage,
 } from "../subtitleSettings";
 
-type Tab = "system" | "content" | "subtitles";
+type Tab = "system" | "content" | "subtitles" | "account";
 
 interface Props {
   lang: Lang;
@@ -96,10 +97,11 @@ function useHandleGroup<K extends string>(keys: readonly K[]) {
   };
 }
 
-const NAV_KEYS = ["system", "content", "subtitles"] as const;
+const NAV_KEYS = ["system", "content", "subtitles", "account"] as const;
 const SYSTEM_KEYS = ["lang", "uiSize", "update"] as const;
 const CONTENT_KEYS = ["onlyAvailable", "familyFilter"] as const;
 const SUBTITLE_KEYS = ["language", "font", "weight", "size", "color", "background"] as const;
+const ACCOUNT_KEYS = ["first"] as const;
 
 // Two-pane layout (a fixed nav rail + a scrollable content panel) instead of pill tabs across
 // the top - closer to how an actual TV settings app (or System Preferences) is organized, and
@@ -159,6 +161,7 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
   const system = useHandleGroup(SYSTEM_KEYS);
   const subtitle = useHandleGroup(SUBTITLE_KEYS);
   const content = useHandleGroup(CONTENT_KEYS);
+  const accountRows = useHandleGroup(ACCOUNT_KEYS);
   // Same fix as SegmentedControl/StopsSlider above, just for the color swatch row specifically
   // (a plain row of same-sized buttons at this call site, not its own reusable component) -
   // every swatch gets an explicit handle to its neighbor instead of only the first one.
@@ -166,7 +169,13 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
   // RIGHT from the nav rail always lands on the open tab's first row (was left to Android's
   // nearest-neighbor guess, which picked whichever row happened to sit level with the nav item).
   const firstRowHandle =
-    tab === "system" ? system.handleOf("lang") : tab === "content" ? content.handleOf("onlyAvailable") : subtitle.handleOf("language");
+    tab === "system"
+      ? system.handleOf("lang")
+      : tab === "content"
+        ? content.handleOf("onlyAvailable")
+        : tab === "account"
+          ? accountRows.handleOf("first")
+          : subtitle.handleOf("language");
   // RIGHT from the nav rail still landed on the System tab's last row (the available-titles toggle)
   // on the TV, despite the explicit nextFocusRight. Backstop: a row other than the first that takes
   // focus straight from the nav rail hands it on to the first row.
@@ -242,7 +251,19 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
           onPress={() => setTab("subtitles")}
           onFocusChange={onNavFocusChange}
           nextFocusUp={nav.handleOf("content")}
-          nextFocusDown={nav.handleOf("subtitles")}
+          nextFocusDown={nav.handleOf("account")}
+          nextFocusLeft={homeHandle ?? undefined}
+          nextFocusRight={firstRowHandle}
+        />
+        <NavItem
+          ref={nav.setRef("account")}
+          label={lang === "ar" ? "حساب سينمانا" : "Cinemana Account"}
+          Icon={UserRound}
+          active={tab === "account"}
+          onPress={() => setTab("account")}
+          onFocusChange={onNavFocusChange}
+          nextFocusUp={nav.handleOf("subtitles")}
+          nextFocusDown={nav.handleOf("account")}
           nextFocusLeft={homeHandle ?? undefined}
           nextFocusRight={firstRowHandle}
         />
@@ -307,6 +328,8 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
             />
 
           </ScrollView>
+        ) : tab === "account" ? (
+          <CinemanaAccountPanel lang={lang} active={active} navHandle={nav.handleOf("account")} firstRowRef={accountRows.setRef("first")} />
         ) : tab === "content" ? (
           <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
             <SettingsCard
