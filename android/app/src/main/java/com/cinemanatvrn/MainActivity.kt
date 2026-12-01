@@ -85,6 +85,31 @@ class MainActivity : ReactActivity() {
       return true
     }
 
+    // See KeyEventBridgeModule.textCaptureActive. D-pad, OK and back are never taken - focus still
+    // moves around the form and the on-screen keyboard as usual.
+    if (KeyEventBridgeModule.textCaptureActive) {
+      val kind: String? = when (event.keyCode) {
+        KeyEvent.KEYCODE_DEL -> "backspace"
+        KeyEvent.KEYCODE_FORWARD_DEL -> "delete"
+        KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_MOVE_HOME -> "left"
+        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_MOVE_END -> "right"
+        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
+        KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+        KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_TAB -> null
+        else -> {
+          val ch = event.unicodeChar
+          if (ch != 0 && !Character.isISOControl(ch)) "char" else null
+        }
+      }
+      if (kind != null) {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+          val text = if (kind == "char") String(Character.toChars(event.unicodeChar)) else ""
+          KeyEventBridgeModule.emitTextKey(kind, text)
+        }
+        return true
+      }
+    }
+
     if (KeyEventBridgeModule.digitCaptureActive &&
         (event.keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 ||
             event.keyCode in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9)) {

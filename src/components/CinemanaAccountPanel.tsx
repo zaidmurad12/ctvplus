@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from "react";
-import { View, Text, ScrollView, StyleSheet, ActivityIndicator } from "react-native";
-import { LogIn, LogOut, SearchCheck, Eye, EyeOff, UserRound, KeyRound } from "lucide-react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { View, Text, ScrollView, StyleSheet, ActivityIndicator, NativeModules, NativeEventEmitter } from "react-native";
+import { LogIn, LogOut, Eye, EyeOff, UserRound, KeyRound } from "lucide-react-native";
 import Focusable from "./Focusable";
 import VirtualKeyboard from "./VirtualKeyboard";
 import { colors, font } from "../theme";
@@ -8,11 +8,10 @@ import { s, fs } from "../scale";
 import { Lang } from "../i18n";
 import { pushBackHandler } from "../backStack";
 import { CinemanaAccount, getCinemanaAccount, loginCinemana, logoutCinemana, subscribeCinemanaAccount, LoginError } from "../providers/cinemanaAuth";
-import { runCinemanaAccountCheck, AccountCheckResult } from "../cinemanaAccountCheck";
 
-// Settings > Cinemana account (optional). Signed out it is one button; pressing it opens a sign-in
-// form (two fields + the on-screen keyboard). Signed in it shows the account, the "what does the
-// account unlock" check (see cinemanaAccountCheck.ts) and sign-out.
+// Settings > Account: the Cinemana account. Signed out it is one button; pressing it opens a sign-in
+// form (two fields + the on-screen keyboard, plus whatever the remote can type). Signed in it shows
+// the account and sign-out.
 
 interface Props {
   lang: Lang;
@@ -24,6 +23,12 @@ interface Props {
 }
 
 type Field = "username" | "password";
+interface FieldText {
+  value: string;
+  // Cursor position, 0..value.length - typing, delete and the cursor keys act here.
+  cursor: number;
+}
+const MAX_LEN = 120;
 
 export default function CinemanaAccountPanel({ lang, active, navHandle, firstRowRef }: Props) {
   const ar = lang === "ar";
@@ -56,6 +61,7 @@ export default function CinemanaAccountPanel({ lang, active, navHandle, firstRow
     return (
       <LoginForm
         lang={lang}
+        active={active}
         navHandle={navHandle}
         firstRowRef={firstRowRef}
         onDone={() => {
@@ -69,7 +75,7 @@ export default function CinemanaAccountPanel({ lang, active, navHandle, firstRow
   return (
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>{ar ? "حساب سينمانا (اختياري)" : "Cinemana account (optional)"}</Text>
+        <Text style={styles.cardTitle}>{ar ? "حساب سينمانا" : "Cinemana account"}</Text>
         <Text style={styles.cardDescription}>
           {account
             ? ar
@@ -82,7 +88,17 @@ export default function CinemanaAccountPanel({ lang, active, navHandle, firstRow
       </View>
 
       {account ? (
-        <SignedIn lang={lang} navHandle={navHandle} firstRowRef={firstRowRef} focusFirst={justChanged} onSignedOut={() => setJustChanged(true)} />
+        <ActionRow
+          ref={firstRowRef}
+          icon={LogOut}
+          label={ar ? "تسجيل الخروج" : "Sign out"}
+          status={ar ? "يعود التطبيق للعمل بدون حساب" : "The app goes back to working without an account"}
+          onPress={() => {
+            logoutCinemana().then(() => setJustChanged(true));
+          }}
+          hasTVPreferredFocus={justChanged}
+          nextFocusLeft={navHandle}
+        />
       ) : (
         <ActionRow
           ref={firstRowRef}
@@ -98,125 +114,84 @@ export default function CinemanaAccountPanel({ lang, active, navHandle, firstRow
   );
 }
 
-function SignedIn({
+function LoginForm({
   lang,
+  active,
   navHandle,
   firstRowRef,
-  focusFirst,
-  onSignedOut,
+  onDone,
 }: {
   lang: Lang;
+  active: boolean;
   navHandle?: number;
   firstRowRef: (node: View | null) => void;
-  focusFirst: boolean;
-  onSignedOut: () => void;
+  onDone: () => void;
 }) {
   const ar = lang === "ar";
-  const [checking, setChecking] = useState(false);
-  const [result, setResult] = useState<AccountCheckResult | null>(null);
-
-  const check = async () => {
-    if (checking) return;
-    setChecking(true);
-    setResult(null);
-    try {
-      setResult(await runCinemanaAccountCheck(lang));
-    } catch {
-      setResult({ level: "?", anonymousCount: 0, accountCount: 0, onlyWithAccount: [], control: [], filesLocked: 0, failed: "error" });
-    } finally {
-      setChecking(false);
-    }
-  };
-
-  const status = checking
-    ? ar
-      ? "جارٍ الفحص... قد يستغرق دقيقة"
-      : "Checking... this can take a minute"
-    : result
-      ? summary(result, ar)
-      : ar
-        ? "يقارن ما تعرضه سينمانا للزائر بما تعرضه لحسابك (أحدث الأفلام والمسلسلات وملفات التشغيل)"
-        : "Compares what Cinemana shows a visitor with what it shows your account (newest films, series and video files)";
-
-  return (
-    <>
-      <ActionRow
-        ref={firstRowRef}
-        icon={SearchCheck}
-        label={ar ? "فحص ما يفتحه الحساب" : "Check what the account unlocks"}
-        status={status}
-        busy={checking}
-        onPress={check}
-        hasTVPreferredFocus={focusFirst}
-        nextFocusLeft={navHandle}
-      />
-      {!!result && !result.failed && result.onlyWithAccount.length > 0 && (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>{ar ? "أعمال تظهر للحساب فقط" : "Titles shown to the account only"}</Text>
-          {result.onlyWithAccount.slice(0, 12).map((t) => (
-            <Text key={t.nb} style={styles.listLine} numberOfLines={1}>
-              {`${t.kind === "series" ? (ar ? "مسلسل" : "Series") : ar ? "فيلم" : "Film"} · ${t.title || t.nb}${
-                t.filesAccount != null
-                  ? ar
-                    ? ` · ملفات: زائر ${t.filesAnonymous}، حساب ${t.filesAccount}`
-                    : ` · files: visitor ${t.filesAnonymous}, account ${t.filesAccount}`
-                  : ""
-              }`}
-            </Text>
-          ))}
-        </View>
-      )}
-      <ActionRow
-        icon={LogOut}
-        label={ar ? "تسجيل الخروج" : "Sign out"}
-        status={ar ? "يعود التطبيق للعمل بدون حساب" : "The app goes back to working without an account"}
-        onPress={() => {
-          logoutCinemana().then(onSignedOut);
-        }}
-        nextFocusLeft={navHandle}
-      />
-    </>
-  );
-}
-
-function summary(r: AccountCheckResult, ar: boolean): string {
-  if (r.failed) return ar ? "تعذّر الفحص - لم تُجب سينمانا. حاول مرة أخرى." : "The check failed - Cinemana didn't answer. Try again.";
-  const lines = ar
-    ? [
-        `مستوى الحساب ${r.level}. أحدث الأعمال: ${r.anonymousCount} للزائر، ${r.accountCount} للحساب.`,
-        r.onlyWithAccount.length ? `${r.onlyWithAccount.length} عمل يظهر للحساب فقط.` : "لا توجد أعمال إضافية للحساب في أحدث القوائم.",
-        r.filesLocked ? `${r.filesLocked} عمل لا تُعطى ملفاته للزائر وتُعطى للحساب.` : "ملفات التشغيل نفسها للزائر والحساب في العينة المفحوصة.",
-        "أُرسلت نسخة من النتيجة إلى سجل الخادم.",
-      ]
-    : [
-        `Account level ${r.level}. Newest titles: ${r.anonymousCount} for a visitor, ${r.accountCount} for the account.`,
-        r.onlyWithAccount.length ? `${r.onlyWithAccount.length} titles are shown to the account only.` : "No extra titles for the account in the newest lists.",
-        r.filesLocked ? `${r.filesLocked} titles give their files to the account but not a visitor.` : "Same video files for visitor and account in the sample.",
-        "A copy of the result was sent to the server log.",
-      ];
-  return lines.join("\n");
-}
-
-function LoginForm({ lang, navHandle, firstRowRef, onDone }: { lang: Lang; navHandle?: number; firstRowRef: (node: View | null) => void; onDone: () => void }) {
-  const ar = lang === "ar";
   const [field, setField] = useState<Field>("username");
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
+  const [texts, setTexts] = useState<Record<Field, FieldText>>({ username: { value: "", cursor: 0 }, password: { value: "", cursor: 0 } });
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<LoginError | "empty" | null>(null);
+  // The keyboard's callbacks stay the same across renders (it is memoized - see VirtualKeyboard);
+  // they read the field being typed into from here.
+  const fieldRef = useRef<Field>("username");
+  fieldRef.current = field;
 
-  const edit = (fn: (v: string) => string) => {
+  const edit = React.useCallback((fn: (t: FieldText) => FieldText) => {
     setError(null);
-    if (field === "username") setUsername((v) => fn(v).slice(0, 120));
-    else setPassword((v) => fn(v).slice(0, 120));
-  };
-  const onKey = React.useCallback((ch: string) => edit((v) => v + ch), [field]); // eslint-disable-line react-hooks/exhaustive-deps
-  const onBackspace = React.useCallback(() => edit((v) => v.slice(0, -1)), [field]); // eslint-disable-line react-hooks/exhaustive-deps
-  const onSpace = React.useCallback(() => edit((v) => v + " "), [field]); // eslint-disable-line react-hooks/exhaustive-deps
+    const f = fieldRef.current;
+    setTexts((all) => ({ ...all, [f]: fn(all[f]) }));
+  }, []);
+  const insert = React.useCallback(
+    (text: string) =>
+      edit(({ value, cursor }) => {
+        const room = MAX_LEN - value.length;
+        if (room <= 0) return { value, cursor };
+        const add = text.slice(0, room);
+        return { value: value.slice(0, cursor) + add + value.slice(cursor), cursor: cursor + add.length };
+      }),
+    [edit]
+  );
+  const backspace = React.useCallback(
+    () => edit(({ value, cursor }) => (cursor > 0 ? { value: value.slice(0, cursor - 1) + value.slice(cursor), cursor: cursor - 1 } : { value, cursor })),
+    [edit]
+  );
+  const deleteForward = React.useCallback(
+    () => edit(({ value, cursor }) => ({ value: value.slice(0, cursor) + value.slice(cursor + 1), cursor })),
+    [edit]
+  );
+  const moveCursor = React.useCallback(
+    (step: -1 | 1) => edit(({ value, cursor }) => ({ value, cursor: Math.min(value.length, Math.max(0, cursor + step)) })),
+    [edit]
+  );
+  const space = React.useCallback(() => insert(" "), [insert]);
+
+  // The remote's own keys type into the selected field: number keys, letters on remotes/keyboards
+  // that have them, delete, and rewind/forward (or channel -/+) move the cursor. See
+  // KeyEventBridge.textCaptureActive.
+  useEffect(() => {
+    const { KeyEventBridge } = NativeModules;
+    if (!KeyEventBridge?.setTextCaptureActive || !active) return;
+    KeyEventBridge.setTextCaptureActive(true);
+    const emitter = new NativeEventEmitter(KeyEventBridge);
+    const sub = emitter.addListener("onTextKey", (event: { kind?: string; text?: string }) => {
+      if (event.kind === "char" && event.text) insert(event.text);
+      else if (event.kind === "backspace") backspace();
+      else if (event.kind === "delete") deleteForward();
+      else if (event.kind === "left") moveCursor(-1);
+      else if (event.kind === "right") moveCursor(1);
+    });
+    return () => {
+      sub.remove();
+      KeyEventBridge.setTextCaptureActive(false);
+    };
+  }, [active, insert, backspace, deleteForward, moveCursor]);
 
   const submit = async () => {
     if (busy) return;
+    const username = texts.username.value;
+    const password = texts.password.value;
     if (!username.trim() || !password) {
       setError("empty");
       return;
@@ -226,7 +201,7 @@ function LoginForm({ lang, navHandle, firstRowRef, onDone }: { lang: Lang; navHa
     const res = await loginCinemana(username, password, lang);
     setBusy(false);
     if (res.ok) {
-      setPassword("");
+      setTexts((all) => ({ ...all, password: { value: "", cursor: 0 } }));
       onDone();
     } else setError(res.error);
   };
@@ -250,6 +225,7 @@ function LoginForm({ lang, navHandle, firstRowRef, onDone }: { lang: Lang; navHa
               : "Cinemana refused the request, try later"
             : null;
 
+  const pw = texts.password;
   return (
     <View style={styles.formRoot}>
       <View style={styles.formFields}>
@@ -258,7 +234,7 @@ function LoginForm({ lang, navHandle, firstRowRef, onDone }: { lang: Lang; navHa
           ref={firstRowRef}
           icon={UserRound}
           label={ar ? "البريد أو اسم المستخدم" : "Email or username"}
-          value={username}
+          text={texts.username}
           selected={field === "username"}
           onPress={() => setField("username")}
           hasTVPreferredFocus
@@ -267,7 +243,7 @@ function LoginForm({ lang, navHandle, firstRowRef, onDone }: { lang: Lang; navHa
         <FieldRow
           icon={KeyRound}
           label={ar ? "كلمة المرور" : "Password"}
-          value={showPassword ? password : "•".repeat(password.length)}
+          text={showPassword ? pw : { value: "•".repeat(pw.value.length), cursor: pw.cursor }}
           selected={field === "password"}
           onPress={() => setField("password")}
           nextFocusLeft={navHandle}
@@ -290,12 +266,12 @@ function LoginForm({ lang, navHandle, firstRowRef, onDone }: { lang: Lang; navHa
         />
         <Text style={styles.hint}>
           {ar
-            ? "اختر الحقل ثم اكتب بلوحة المفاتيح. زر abc يبدّل بين الأحرف الصغيرة والكبيرة، و #+= للرموز. زر الرجوع يلغي."
-            : "Pick a field, then type on the keyboard. abc switches lower/upper case, #+= the symbols. Back cancels."}
+            ? "اختر الخانة ثم اكتب. الأسهم ‹ › تحرّك مؤشر الكتابة داخل النص لتعديله أو الحذف منه. زر abc يكتب الحرف التالي كبيرًا، و #+= للرموز، والكرة الأرضية للعربية. أزرار الأرقام في الريموت تكتب مباشرة، وزر الرجوع يلغي."
+            : "Pick a field, then type. The ‹ › keys move the cursor inside the text to edit or delete. abc makes the next letter a capital, #+= the symbols, the globe Arabic. The remote's number keys type directly; Back cancels."}
         </Text>
       </View>
       <View style={styles.formKeyboard}>
-        <VirtualKeyboard mode="login" onKey={onKey} onBackspace={onBackspace} onSpace={onSpace} />
+        <VirtualKeyboard mode="login" onKey={insert} onBackspace={backspace} onSpace={space} onCursor={moveCursor} />
       </View>
     </View>
   );
@@ -303,8 +279,10 @@ function LoginForm({ lang, navHandle, firstRowRef, onDone }: { lang: Lang; navHa
 
 const FieldRow = React.forwardRef<
   View,
-  { icon: typeof LogIn; label: string; value: string; selected: boolean; onPress: () => void; hasTVPreferredFocus?: boolean; nextFocusLeft?: number }
->(function FieldRow({ icon: Icon, label, value, selected, onPress, hasTVPreferredFocus, nextFocusLeft }, ref) {
+  { icon: typeof LogIn; label: string; text: FieldText; selected: boolean; onPress: () => void; hasTVPreferredFocus?: boolean; nextFocusLeft?: number }
+>(function FieldRow({ icon: Icon, label, text, selected, onPress, hasTVPreferredFocus, nextFocusLeft }, ref) {
+  const before = text.value.slice(0, text.cursor);
+  const after = text.value.slice(text.cursor);
   return (
     <Focusable ref={ref} onPress={onPress} hasTVPreferredFocus={hasTVPreferredFocus} nextFocusLeft={nextFocusLeft} scaleTo={1} focusRadius={s(14)} clipFocusOverflow>
       {(focused: boolean) => (
@@ -312,9 +290,12 @@ const FieldRow = React.forwardRef<
           <Icon size={s(18)} color={focused ? "#000" : selected ? "#fff" : colors.textMuted} strokeWidth={2.1} />
           <View style={{ flex: 1 }}>
             <Text style={[styles.rowStatus, focused && styles.textFocusedMuted]}>{label}</Text>
-            <Text style={[styles.fieldValue, focused && styles.textFocused]} numberOfLines={1}>
-              {value || " "}
-              {selected ? "|" : ""}
+            {/* Cut from the start when too long, so the end being typed (and the cursor) stays in view. */}
+            <Text style={[styles.fieldValue, focused && styles.textFocused]} numberOfLines={1} ellipsizeMode="head">
+              {before}
+              {selected ? <Text style={[styles.cursor, focused && styles.cursorFocused]}>|</Text> : null}
+              {after}
+              {!text.value && !selected ? " " : ""}
             </Text>
           </View>
         </View>
@@ -366,7 +347,6 @@ const styles = StyleSheet.create({
   },
   cardTitle: { color: "#fff", fontSize: fs(16.5), lineHeight: fs(26), fontFamily: font.semiBold },
   cardDescription: { color: colors.textMuted, fontSize: fs(12.5), lineHeight: fs(21), fontFamily: font.regular },
-  listLine: { color: "#d4d4d8", fontSize: fs(12.5), lineHeight: fs(21), fontFamily: font.regular },
   row: {
     marginBottom: s(14),
     flexDirection: "row",
@@ -403,5 +383,7 @@ const styles = StyleSheet.create({
   },
   fieldSelected: { borderColor: "#71717a" },
   fieldValue: { color: "#fff", fontSize: fs(16), lineHeight: fs(26), fontFamily: font.semiBold, writingDirection: "ltr", textAlign: "left" },
+  cursor: { color: "#38bdf8" },
+  cursorFocused: { color: "#0369a1" },
   hint: { color: colors.textFaint, fontSize: fs(11.5), lineHeight: fs(19), fontFamily: font.regular, marginTop: s(4) },
 });

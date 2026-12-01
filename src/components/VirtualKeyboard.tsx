@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { View, Text, StyleSheet } from "react-native";
-import { Globe, Delete } from "lucide-react-native";
+import { Globe, Delete, ChevronLeft, ChevronRight } from "lucide-react-native";
 import Focusable from "./Focusable";
 import { font } from "../theme";
 import { s, fs } from "../scale";
@@ -54,9 +54,11 @@ interface Props {
   // Keys per row (default 9). The letters keep their alphabetical order and simply wrap at this
   // width - Search's narrow column uses 6.
   columns?: number;
-  // "login": English first, a caps key in place of the language key (passwords are case-sensitive,
-  // search isn't), and the extra password symbols.
+  // "login": English first; a one-letter capital key (passwords are case-sensitive, search isn't),
+  // Arabic still a press away, ".com", cursor keys and the extra password symbols.
   mode?: "search" | "login";
+  // Login mode: move the text cursor one character (-1 left / +1 right).
+  onCursor?: (step: -1 | 1) => void;
 }
 
 function chunk<T>(list: T[], size: number): T[][] {
@@ -91,7 +93,7 @@ const KEY_H_TALL = s(52);
 // preferred focus, pulling focus back to it mid-typing ("control lost while typing").
 export default React.memo(VirtualKeyboard);
 
-function VirtualKeyboard({ onKey, onBackspace, onSpace, columns = COLUMNS, mode = "search" }: Props) {
+function VirtualKeyboard({ onKey, onBackspace, onSpace, columns = COLUMNS, mode = "search", onCursor }: Props) {
   const login = mode === "login";
   const [kbLang, setKbLang] = useState<"ar" | "en">(login ? "en" : "ar");
   const [showSymbols, setShowSymbols] = useState(false);
@@ -107,6 +109,7 @@ function VirtualKeyboard({ onKey, onBackspace, onSpace, columns = COLUMNS, mode 
   const rows = React.useMemo(() => {
     if (login) {
       if (showSymbols) return LOGIN_SYMBOL_ROWS;
+      if (kbLang === "ar") return AR_ROWS;
       const letters = EN_ROWS.map((row) => row.filter((k) => k !== "TH"));
       return caps ? letters : letters.map((row) => row.map((k) => k.toLowerCase()));
     }
@@ -121,7 +124,13 @@ function VirtualKeyboard({ onKey, onBackspace, onSpace, columns = COLUMNS, mode 
   const preferredKey = showSymbols ? "." : kbLang === "ar" ? "ا" : login && !caps ? "a" : "A";
   // The English keys are drawn in capitals but typed as lowercase (search is case-insensitive); the
   // sign-in keyboard types exactly what it shows.
-  const typeKey = (ch: string) => onKey(!login && /^[A-Z]+$/.test(ch) ? ch.toLowerCase() : ch);
+  // The capital key covers ONE letter, then the keys go back to small letters.
+  const typeKey = (ch: string) => {
+    if (!login) return onKey(/^[A-Z]+$/.test(ch) ? ch.toLowerCase() : ch);
+    onKey(ch);
+    if (caps && /^[A-Z]$/.test(ch)) setCaps(false);
+  };
+  const loginControls = login ? 1 + (!showSymbols && kbLang === "en" ? 1 : 0) + (!showSymbols ? 1 : 0) + 1 + 2 + 1 : 0;
 
   return (
     <View style={styles.panel}>
@@ -159,10 +168,10 @@ function VirtualKeyboard({ onKey, onBackspace, onSpace, columns = COLUMNS, mode 
             large
             onPress={() => setShowSymbols((v) => !v)}
           />
-          {login && !showSymbols && (
+          {login && !showSymbols && kbLang === "en" && (
             <Key label={caps ? "ABC" : "abc"} flexGrow={1} tall tone="control" lastRow large onPress={() => setCaps((v) => !v)} />
           )}
-          {!login && !showSymbols && (
+          {!showSymbols && (
             <Key
               label=""
               icon={Globe}
@@ -173,7 +182,18 @@ function VirtualKeyboard({ onKey, onBackspace, onSpace, columns = COLUMNS, mode 
               onPress={() => setKbLang((l) => (l === "ar" ? "en" : "ar"))}
             />
           )}
-          <Key label={kbLang === "ar" ? "مسافة" : "space"} flexGrow={showSymbols ? columns - 2 : columns - 3} tall lastRow large tone="control" onPress={onSpace} />
+          {login && <Key label=".com" flexGrow={1} tall lastRow large tone="control" onPress={() => onKey(".com")} />}
+          {login && <Key label="" icon={ChevronLeft} flexGrow={1} tall lastRow tone="control" onPress={() => onCursor?.(-1)} />}
+          {login && <Key label="" icon={ChevronRight} flexGrow={1} tall lastRow tone="control" onPress={() => onCursor?.(1)} />}
+          <Key
+            label={kbLang === "ar" ? "مسافة" : "space"}
+            flexGrow={login ? Math.max(1, columns - loginControls) : showSymbols ? columns - 2 : columns - 3}
+            tall
+            lastRow
+            large
+            tone="control"
+            onPress={onSpace}
+          />
           <Key label="" icon={Delete} flexGrow={1} tall lastRow lastCol tone="control" onPress={onBackspace} />
         </View>
       </View>
@@ -211,7 +231,9 @@ function Row({
       {rtl && pads}
       {keys.map((ch, i) => (
         <Key
-          key={ch}
+          // By position, not by character: the sign-in keyboard's capital key relabels the same keys
+          // (a -> A and back), and keying on the character remounted the focused key - focus lost.
+          key={i}
           label={ch}
           flexGrow={1}
           lastRow={lastRow}

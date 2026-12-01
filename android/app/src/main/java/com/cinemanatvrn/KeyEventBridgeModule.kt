@@ -66,6 +66,24 @@ class KeyEventBridgeModule(reactContext: ReactApplicationContext) :
     var digitCaptureActive: Boolean = false
       private set
 
+    // Settings > Account sign-in form: every typed character from the remote (number keys, or a
+    // remote/keyboard with letters), delete, and the rewind/forward or channel keys (move the cursor)
+    // go to the focused text field as "onTextKey" - separate from digitCaptureActive so the search
+    // screen (kept mounted) and the sign-in form never switch each other's capture off.
+    @Volatile
+    var textCaptureActive: Boolean = false
+      private set
+
+    fun emitTextKey(kind: String, text: String) {
+      val module = instance ?: return
+      module.reactApplicationContext
+        .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
+        .emit("onTextKey", Arguments.createMap().apply {
+          putString("kind", kind)
+          putString("text", text)
+        })
+    }
+
     fun emitDigitKey(digit: Int) {
       val module = instance ?: return
       module.reactApplicationContext
@@ -240,6 +258,11 @@ class KeyEventBridgeModule(reactContext: ReactApplicationContext) :
   @ReactMethod
   fun setDigitCaptureActive(active: Boolean) {
     digitCaptureActive = active
+  }
+
+  @ReactMethod
+  fun setTextCaptureActive(active: Boolean) {
+    textCaptureActive = active
   }
 
   @ReactMethod

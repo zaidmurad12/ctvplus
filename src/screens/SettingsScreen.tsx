@@ -257,7 +257,7 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
         />
         <NavItem
           ref={nav.setRef("account")}
-          label={lang === "ar" ? "حساب سينمانا" : "Cinemana Account"}
+          label={lang === "ar" ? "الحساب" : "Account"}
           Icon={UserRound}
           active={tab === "account"}
           onPress={() => setTab("account")}

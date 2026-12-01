@@ -64,8 +64,7 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 // `anonymous` sends the request the way it always was, without the optional account (see
-// cinemanaAuth.ts) - used where the answer must be what any viewer sees (sourceSync) and by the
-// account check in Settings to compare the two.
+// cinemanaAuth.ts) - used where the answer must be what any viewer sees (sourceSync).
 interface RequestOptions {
   anonymous?: boolean;
 }
@@ -164,11 +163,3 @@ export async function fetchCinemanaLatest(kind: "movie" | "series", page = 0, op
   return request<CinemanaLatestItem[] | { data?: CinemanaLatestItem[] }>(`/${method}/level/${level}/itemsPerPage/24/page/${page}`, options).then(asArray);
 }
 
-// Settings > Cinemana account > check: the same request asked with and without the account.
-export function fetchCinemanaVideosAs(id: string, anonymous: boolean): Promise<CinemanaVideo[]> {
-  return request<CinemanaVideo[] | { data?: CinemanaVideo[] }>(`/transcoddedFiles/id/${encodeURIComponent(rawCinemanaId(id))}`, { anonymous }).then(asArray);
-}
-export function searchCinemanaAs(query: string, anonymous: boolean): Promise<CinemanaSearchItem[]> {
-  const params = new URLSearchParams({ videoTitle: query });
-  return request<CinemanaSearchItem[] | { data?: CinemanaSearchItem[] }>(`/AdvancedSearch?${params.toString()}`, { anonymous }).then(asArray);
-}
