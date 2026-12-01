@@ -206,6 +206,9 @@ interface PersonCreditDto {
   titleAr?: string | null;
   hasSourceMatch?: boolean | null;
   poster?: string | null;
+  // Landscape picture and title logo, for the open card (server v2026-12-01+; absent before).
+  backdrop?: string | null;
+  logo?: string | null;
   rating?: number | null;
   releaseDate?: string | null;
 }
@@ -1874,6 +1877,8 @@ export async function fetchByPerson(personId: string): Promise<Movie[]> {
     hasSourceMatch: c.hasSourceMatch ?? null,
     titleEn: c.title,
     poster: c.poster ?? undefined,
+    backdrop: c.backdrop ?? undefined,
+    logoUrl: c.logo ?? undefined,
     rating: c.rating ?? undefined,
     year: c.releaseDate ? new Date(c.releaseDate).getUTCFullYear() : undefined,
     type: c.type === "show" ? "series" : "movie",
