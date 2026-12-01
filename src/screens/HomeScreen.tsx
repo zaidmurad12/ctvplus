@@ -1,15 +1,15 @@
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { View, Text, Image, ScrollView, StyleSheet, ActivityIndicator, Animated, Dimensions, Easing } from "react-native";
+import { View, Text, ScrollView, StyleSheet, ActivityIndicator, Animated, Easing, findNodeHandle } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
 import type { Category, Movie } from "../api";
 import { posterUrl, HOME_ROW_MAX_ITEMS } from "../api";
 import Focusable from "../components/Focusable";
 import MovieCard, { ExpandedPanel } from "../components/MovieCard";
 import FocusRing from "../components/FocusRing";
-import LogoImage from "../components/LogoImage";
-import { colors, font, focusShadow, spacing } from "../theme";
+import HomeHero from "../components/HomeHero";
+import { colors, font, spacing, SIDEBAR_LOGO } from "../theme";
 import { s, fs } from "../scale";
-import { Lang, countryName, genreName, pickText, t } from "../i18n";
+import { Lang, pickText } from "../i18n";
 import { useSidebarHomeHandle } from "../focusRefs";
 import { useFocusClamp } from "../useFocusClamp";
 import { useProgressiveReveal } from "../useProgressiveReveal";
@@ -31,31 +31,6 @@ const RECENT_CATEGORY_ID = "recent";
 // tighter this is to that real content height, the less empty space shows between rows.
 // Poster rows: title + strip (poster + its title/meta underneath).
 const ROW_HEIGHT = s(336);
-// Taller than before (was 360, then 410) - per explicit request, now that the story text
-// underneath the logo is gone entirely: the extra room goes to the backdrop itself (this View
-// clips its own Image to exactly this height), showing more of the poster/backdrop instead of
-// cropping it.
-const HERO_HEIGHT = s(450);
-// The hero picture is sized so nearly the whole 16:9 image shows - only the bottom
-// HERO_PICTURE_BOTTOM_HIDDEN of it is cut off, and that part sits under the fade anyway. It's pinned
-// flush to the top and right edges of the screen (its left edge is faded into the background).
-// Width is derived from the hero's height rather than a share of the screen, so it stays "almost the
-// full picture" on any TV; capped so it never takes more than 68% of the width.
-const HERO_PICTURE_BOTTOM_HIDDEN = 0.2; // was 0.12 - a larger picture (more of its bottom sits under the fade)
-const HERO_IMAGE_TOP_OFFSET = 0;
-const HERO_PICTURE_WIDTH = Math.min(
-  Math.round((HERO_HEIGHT * (16 / 9)) / (1 - HERO_PICTURE_BOTTOM_HIDDEN)),
-  Math.round(Dimensions.get("window").width * 0.68)
-);
-const HERO_PICTURE_HEIGHT = Math.round(HERO_PICTURE_WIDTH * (9 / 16));
-// See onRowFocusChange's own comment on why the hero's own backdrop swap is debounced by this
-// much rather than committing on every single card focus change - long enough to skip past
-// scrubbing quickly through a row (including a held direction key's own repeat rate), short
-// enough that pausing on a card still feels immediate.
-const HERO_UPDATE_DEBOUNCE_MS = 320;
-// How long the hero sits on one title before auto-advancing to the next - long enough to actually
-// read the title/story, short enough to still read as a "slider" rather than a static banner.
-const HERO_AUTO_ROTATE_MS = 7000;
 // A row further than this from the currently-focused row doesn't render its own card Images yet
 // (see revealImages's own use below) - the same lever BrowseScreen's own IMAGE_REVEAL_RADIUS uses
 // for the same reason, just a smaller radius: unlike that screen's grid, only one row here is ever
@@ -66,10 +41,6 @@ const HERO_AUTO_ROTATE_MS = 7000;
 // BrowseScreen's own IMAGE_REVEAL_RADIUS was just tightened for. 1 still keeps both neighbors a
 // single up/down press could reach ready ahead of time, just without the second ring beyond that.
 const ROW_REVEAL_RADIUS = 1;
-// The banner's picture swaps a second after focus settles, well after the row scroll (~300ms) has
-// finished, instead of in the same instant the next row's images start loading. Tried behind the
-// Settings experimental switch first (v179-v180) - smoother on the TV by its own measurements.
-const HERO_SWAP_DELAY_MS = 1000;
 // Each row builds its first ROW_WINDOW_START cards and adds
 // ROW_WINDOW_STEP more as focus comes within ROW_WINDOW_AHEAD of the last built one - about 40
 // cards on Home instead of all 100 at once (5 rows x 20). Proven behind the experimental switch
@@ -95,6 +66,11 @@ const RAIL_PANEL_GAP = s(10);
 const RAIL_PANEL_W = Math.round((RAIL_POSTER_H * 16) / 9);
 const RAIL_PAD_TOP = s(16);
 const RAIL_EXPAND_DELAY_MS = 420;
+// Where a row's title lands when focus moves into it: just under the logo line, with the bottom of
+// the row above still showing (dimmed by the top shade) - the slider has scrolled away by then.
+const ROW_TOP_INSET = s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height + s(34);
+// Debounce for committing the current row (image reveal) after focus settles - see onRowFocusChange.
+const ROW_SETTLE_MS = 320;
 
 interface Props {
   heroMovies: Movie[];
@@ -177,21 +153,16 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
   // (useImperativeHandle below) imperatively refocuses this the same one-shot way BrowseScreen's
   // own filter-bar transitions do (see retryFocus's own comment), since scrolling back to the top
   // alone doesn't also move real focus back there on its own.
-  const firstCardRef = useRef<View>(null);
+  const firstCardRef = useRef<View | null>(null);
 
-  // The banner above the stage (restored per explicit request - the redesign initially dropped it
-  // entirely) - unlike the old hero, this is *always* mounted, never toggled on/off, so it never
-  // has the enlarge/reflow or clipping bugs the old show/hide hero went through (see this file's
-  // own git history) - it just always shows whichever card most recently gained real focus,
-  // exactly the same always-mounted, just-swap-the-content shape BrowseScreen's own banner uses.
-  const [focusedMovie, setFocusedMovie] = useState<Movie | null>(() => rowItems[0]?.[0] ?? null);
   // Which row is current, for revealImages below - a separate piece of *state* (not just the
   // lastScrolledTo ref, which exists purely to guard against redundant scrollTo calls and isn't
   // itself something a render can react to).
   const [currentRowIndex, setCurrentRowIndex] = useState(0);
   // The row focus is in RIGHT NOW (currentRowIndex above is debounced for the heavier work) - the
   // row focus just left slides back to its start immediately, so coming back lands on its first card.
-  const [railRow, setRailRow] = useState(0);
+  // -1 while the slider's button has focus.
+  const [railRow, setRailRow] = useState(-1);
   const [reattachRadius, setReattachRadius] = useState<number | null>(null);
   useEffect(() => {
     if (detached) {
@@ -227,8 +198,12 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
   const scrollToRow = useCallback((index: number) => {
     if (lastScrolledTo.current === index) return;
     lastScrolledTo.current = index;
+    if (index < 0) {
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+      return;
+    }
     const y = rowOffsets.current[index];
-    if (y != null) scrollRef.current?.scrollTo({ y, animated: true });
+    if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - ROW_TOP_INSET), animated: true });
   }, []);
   const onRowLayout = useCallback((index: number, e: { nativeEvent: { layout: { y: number } } }) => {
     rowOffsets.current[index] = e.nativeEvent.layout.y;
@@ -237,56 +212,8 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
   // one of its cards just gain focus") - stable via useCallback, same reasoning as every other
   // screen's own identically-shaped callback (see BrowseScreen's own handleCardFocusChange).
   //
-  // setFocusedMovie itself is debounced (see HERO_UPDATE_DEBOUNCE_MS) - this fires on *every*
-  // card that gains focus, including a plain left/right move between cards in the same row, not
-  // just a row-to-row change. Each one used to swap the hero's backdrop Image immediately, which
-  // meant scrubbing quickly across a row (or holding a direction key, which repeats several times
-  // a second) fired one full-resolution network fetch+decode per card passed through - real,
-  // frequent work landing in the exact same moment as the scroll/focus animation, and the more
-  // likely root cause of this screen reading as choppy to navigate than the scroll mechanism
-  // itself (already tried and reverted, see scrollToRow's own comment). Only committing the swap
-  // once focus has actually settled on a card for a beat - the same "preview lags a hair behind
-  // fast scrubbing" behavior other TV UIs use for an identical reason - cuts that down to at most
-  // one fetch per pause, not one per card passed through.
-  const heroUpdateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const heroSwapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Auto-rotating hero (restored per explicit request) - cycles through heroMovies on its own
-  // whenever the viewer hasn't touched navigation for a while, the same "slider" behavior the
-  // hero originally had. A plain recursive setTimeout, not setInterval, so a real focus change
-  // below can cleanly cancel-and-reschedule it instead of two timers racing to set focusedMovie.
-  const heroAutoRotateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const heroRotateIndexRef = useRef(0);
-  // True only for a change the auto-rotation itself made - those crossfade like a slider; a change
-  // from real navigation swaps instantly, exactly as before (an animation there competed with the
-  // scroll/focus animation and read as choppy).
-  const heroChangeIsAutoRef = useRef(false);
-  // Reads the banner list and "active" through refs and keeps one identity: a copy of this
-  // function captured earlier (by a row, before the banner had loaded or while Home was inactive)
-  // used to clear the running timer and then stop, seeing an empty list - the banner stood still
-  // until Home data happened to load again (which the "available only" setting did, hiding it there).
-  const heroRotateStateRef = useRef({ heroMovies, active });
-  heroRotateStateRef.current = { heroMovies, active };
-  const scheduleHeroAutoRotate = useCallback(() => {
-    if (heroAutoRotateTimerRef.current) clearTimeout(heroAutoRotateTimerRef.current);
-    heroAutoRotateTimerRef.current = null;
-    const { heroMovies: list, active: on } = heroRotateStateRef.current;
-    if (list.length < 2 || !on) return;
-    heroAutoRotateTimerRef.current = setTimeout(() => {
-      const { heroMovies: current, active: stillOn } = heroRotateStateRef.current;
-      if (current.length < 2 || !stillOn) return;
-      heroRotateIndexRef.current = (heroRotateIndexRef.current + 1) % current.length;
-      heroChangeIsAutoRef.current = true;
-      setFocusedMovie(current[heroRotateIndexRef.current]);
-      scheduleHeroAutoRotate();
-    }, HERO_AUTO_ROTATE_MS);
-  }, []);
-  useEffect(() => {
-    scheduleHeroAutoRotate();
-    return () => {
-      if (heroAutoRotateTimerRef.current) clearTimeout(heroAutoRotateTimerRef.current);
-    };
-  }, [heroMovies, active, scheduleHeroAutoRotate]);
+  const heroUpdateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Which card is open - one value for the whole page (see BrowseScreen's openCell for why).
   const [openCell, setOpenCell] = useState<{ row: number; index: number } | null>(null);
@@ -303,28 +230,42 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
     setOpenCell((c) => (c && (c.row !== row || c.index !== index) ? null : c));
     openTimerRef.current = setTimeout(() => setOpenCell({ row, index }), RAIL_EXPAND_DELAY_MS);
   }, []);
+  // The cards no longer drive a banner (the slider shows its own titles), so a card focus only moves
+  // the page; the current row (image reveal) is committed once focus has settled - a re-render landing
+  // mid scroll animation is what made moving between rows stutter.
   const onRowFocusChange = useCallback(
-    (index: number, movie: Movie) => {
+    (index: number, _movie: Movie) => {
       setRailRow(index);
       scrollToRow(index);
       if (heroUpdateTimerRef.current) clearTimeout(heroUpdateTimerRef.current);
-      // Real navigation always wins over the auto-rotation and pushes its next tick back out -
-      // rotating to a different title a moment after the viewer just deliberately focused one
-      // would read as the screen fighting their own input.
-      // The current-row state and the hero swap are committed together, once focus has settled - a
-      // re-render (and newly revealed images) landing mid scroll animation is what made moving
-      // between rows stutter.
-      heroUpdateTimerRef.current = setTimeout(() => {
-        setCurrentRowIndex(index);
-      }, HERO_UPDATE_DEBOUNCE_MS);
-      if (heroSwapTimerRef.current) clearTimeout(heroSwapTimerRef.current);
-      heroSwapTimerRef.current = setTimeout(() => {
-        setFocusedMovie(movie);
-        scheduleHeroAutoRotate();
-      }, HERO_SWAP_DELAY_MS);
+      heroUpdateTimerRef.current = setTimeout(() => setCurrentRowIndex(index), ROW_SETTLE_MS);
     },
-    [scrollToRow, scheduleHeroAutoRotate]
+    [scrollToRow]
   );
+  const onHeroFocus = useCallback(
+    (focused: boolean) => {
+      if (!focused) return;
+      setRailRow(-1);
+      scrollToRow(-1);
+      if (heroUpdateTimerRef.current) clearTimeout(heroUpdateTimerRef.current);
+      heroUpdateTimerRef.current = setTimeout(() => setCurrentRowIndex(0), ROW_SETTLE_MS);
+    },
+    [scrollToRow]
+  );
+  // The slider's button and the first row's first card point at each other (UP / DOWN).
+  const heroButtonRef = useRef<View | null>(null);
+  const [heroButtonHandle, setHeroButtonHandle] = useState<number | undefined>(undefined);
+  const setHeroButton = useCallback((node: View | null) => {
+    heroButtonRef.current = node;
+    setHeroButtonHandle(node ? findNodeHandle(node) ?? undefined : undefined);
+  }, []);
+  const [firstCardHandle, setFirstCardHandle] = useState<number | undefined>(undefined);
+  const setFirstCard = useCallback((node: View | null) => {
+    firstCardRef.current = node;
+    const handle = node ? findNodeHandle(node) ?? undefined : undefined;
+    setFirstCardHandle((h) => (h === handle ? h : handle));
+  }, []);
+  const hasHero = heroMovies.length > 0;
 
   // See VideoPlayer.tsx's/BrowseScreen.tsx's own identical helper (word-for-word) for the full
   // reasoning - only used here for the sidebar's own Home icon (below), a single one-shot
@@ -350,7 +291,8 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
   // land back on row 0 with real focus there, not wherever the screen happened to be left.
   useImperativeHandle(ref, () => ({
     scrollToTop: () => {
-      lastScrolledTo.current = 0;
+      lastScrolledTo.current = -1;
+      setRailRow(-1);
       // The top rows are the ones on screen now - their images are revealed around currentRowIndex,
       // which still pointed at whatever row had focus before (a row far down), so the top rows came
       // back as black cards until focus moved into them.
@@ -358,58 +300,10 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
       setCurrentRowIndex(0);
       scrollRef.current?.scrollTo({ y: 0, animated: true });
       retryFocusRef.current?.();
-      retryFocusRef.current = retryFocus(firstCardRef);
+      retryFocusRef.current = retryFocus(heroButtonRef);
     },
   }));
 
-  // A backdrop that fails to load falls back to the poster rather than leaving the banner black.
-  const [failedHeroUri, setFailedHeroUri] = useState<string | null>(null);
-  const backdropUri = focusedMovie ? posterUrl(focusedMovie.backdrop || focusedMovie.poster, "w1280") : "";
-  const heroUri =
-    backdropUri && backdropUri === failedHeroUri && focusedMovie?.poster ? posterUrl(focusedMovie.poster, "w1280") : backdropUri;
-  const lastHeroUriRef = useRef(heroUri);
-  // Banner pictures downloaded ahead (disk cache only, no decoding), so a rotation never waits on
-  // the network - the banner showed black on titles whose picture was still downloading.
-  useEffect(() => {
-    const timers = heroMovies.slice(0, 10).map((m, i) =>
-      setTimeout(() => {
-        const uri = posterUrl(m.backdrop || m.poster, "w1280");
-        if (uri) Image.prefetch(uri).catch(() => {});
-      }, 1500 + i * 400)
-    );
-    return () => timers.forEach(clearTimeout);
-  }, [heroMovies]);
-  // The crossfade starts once the new picture has actually loaded (onLoad below) - it used to start
-  // at once and drop the previous picture after 700ms whether or not the new one had arrived.
-  const heroFadePendingRef = useRef(false);
-  const startHeroFade = useCallback(() => {
-    if (!heroFadePendingRef.current) return;
-    heroFadePendingRef.current = false;
-    Animated.timing(heroFade, { toValue: 1, duration: 700, useNativeDriver: true }).start(({ finished }) => {
-      if (finished) setPrevHeroUri(null);
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const [prevHeroUri, setPrevHeroUri] = useState<string | null>(null);
-  const heroFade = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    if (heroUri === lastHeroUriRef.current) return;
-    const previous = lastHeroUriRef.current;
-    lastHeroUriRef.current = heroUri;
-    if (!heroChangeIsAutoRef.current || !previous) {
-      heroFadePendingRef.current = false;
-      heroFade.setValue(1);
-      setPrevHeroUri(null);
-      return;
-    }
-    heroChangeIsAutoRef.current = false;
-    setPrevHeroUri(previous);
-    heroFade.setValue(0);
-    heroFadePendingRef.current = true;
-    // Never stuck on the previous picture if onLoad doesn't come (e.g. an already-shown source).
-    const fallback = setTimeout(startHeroFade, 4000);
-    return () => clearTimeout(fallback);
-  }, [heroUri, heroFade, startHeroFade]);
 
   // App.tsx no longer waits for the catalog fetch to resolve before letting a guest reach this
   // screen (see its own comment on why) - this is the gap that closes: a real loading state
@@ -425,131 +319,6 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
 
   return (
     <View style={styles.root}>
-      {!!focusedMovie && (
-        <View style={styles.hero}>
-          {/* No key={focusedMovie.id} here (there once was) - this fires on every settled focus
-              change (see onRowFocusChange's own debounce), including a plain left/right move
-              between cards in the same row, not just a row-to-row change, so a key forcing a full
-              destroy-and-recreate of this native image view on every one was real, frequent work
-              competing with whatever scroll/focus animation was also happening in that same
-              moment - reported as the whole screen feeling choppy to navigate, not just switching
-              rows. A plain source swap re-decodes the same new image either way; it just doesn't
-              also tear down and rebuild the view around it first. w1280 (was w780 - reported as
-              visibly soft/blurry stretched full-width across this box on a real TV, so the decode
-              cost tradeoff below no longer held) - this still swaps far more often than a typical
-              hero/detail backdrop (see onRowFocusChange's own debounce comment), so it's worth
-              watching for the same choppy-navigation regression if this ever comes up again. */}
-          {/* The picture sits in a box on the right (HERO_IMAGE_WIDTH of the screen) instead of spanning
-              it edge to edge, freeing the left side for real details. Its left edge is painted over
-              with the solid background color and fades out to the right, so there is no visible
-              poster border anywhere - the image just emerges from the dark. */}
-          <View style={styles.heroImageBox} pointerEvents="none">
-            {!!prevHeroUri && <Image source={{ uri: prevHeroUri }} style={styles.heroPicture} resizeMode="cover" fadeDuration={0} />}
-            <Animated.Image
-              source={{ uri: heroUri }}
-              style={[styles.heroPicture, { opacity: heroFade }]}
-              resizeMode="cover"
-              fadeDuration={0}
-              onLoad={startHeroFade}
-              onError={() => {
-                if (heroUri === backdropUri) setFailedHeroUri(backdropUri);
-                else startHeroFade();
-              }}
-            />
-            <LinearGradient
-              // Many stops on an ease-out curve (not 4-5 straight segments): a few linear segments each read as
-              // a visible "step", i.e. an edge. This falloff is gradual enough to melt into the black.
-              // A "smootherstep" fade: flat at both ends (solid at the very edge, so the picture's own
-              // edge never shows; fully clear by 80% of the width), so neither where the shade starts nor
-              // where it ends reads as a line - it melts into the page background.
-              colors={[
-                "rgba(0,0,0,1)",
-                "rgba(0,0,0,0.997)",
-                "rgba(0,0,0,0.977)",
-                "rgba(0,0,0,0.931)",
-                "rgba(0,0,0,0.855)",
-                "rgba(0,0,0,0.754)",
-                "rgba(0,0,0,0.632)",
-                "rgba(0,0,0,0.5)",
-                "rgba(0,0,0,0.368)",
-                "rgba(0,0,0,0.246)",
-                "rgba(0,0,0,0.145)",
-                "rgba(0,0,0,0.069)",
-                "rgba(0,0,0,0.023)",
-                "rgba(0,0,0,0.003)",
-                "rgba(0,0,0,0)",
-                "rgba(0,0,0,0)",
-              ]}
-              locations={[0, 0.057, 0.114, 0.171, 0.229, 0.286, 0.343, 0.4, 0.457, 0.514, 0.571, 0.629, 0.686, 0.743, 0.8, 1]}
-              start={{ x: 0, y: 0.5 }}
-              end={{ x: 1, y: 0.5 }}
-              style={StyleSheet.absoluteFill}
-            />
-          </View>
-          {/* Both gradients lightened (was 0.55/0.9) - per explicit request, matching a
-              reference screenshot's own lighter dimming, so the backdrop itself reads as more
-              vibrant/colorful instead of mostly darkened out. */}
-          <LinearGradient
-            // Same flat-ended smootherstep from the middle of the picture down to solid at the bottom
-            // edge - no visible start line, and the rows below blend into the picture with no seam.
-            colors={[
-              "rgba(0,0,0,0)",
-              "rgba(0,0,0,0)",
-              "rgba(0,0,0,0.003)",
-              "rgba(0,0,0,0.023)",
-              "rgba(0,0,0,0.069)",
-              "rgba(0,0,0,0.145)",
-              "rgba(0,0,0,0.246)",
-              "rgba(0,0,0,0.368)",
-              "rgba(0,0,0,0.5)",
-              "rgba(0,0,0,0.632)",
-              "rgba(0,0,0,0.754)",
-              "rgba(0,0,0,0.855)",
-              "rgba(0,0,0,0.931)",
-              "rgba(0,0,0,0.977)",
-              "rgba(0,0,0,0.997)",
-              "rgba(0,0,0,1)",
-            ]}
-            locations={[0, 0.5, 0.536, 0.571, 0.607, 0.643, 0.679, 0.714, 0.75, 0.786, 0.821, 0.857, 0.893, 0.929, 0.964, 1]}
-            style={StyleSheet.absoluteFill}
-          />
-          {/* Meta row back to type/year/duration/rating only (was genre/age-rating/rating/year/
-              country) and back above the story text (was below it) - both per explicit request,
-              matching that same reference screenshot. No buttons here on purpose, per that same
-              request - this banner stays purely informational, not interactive. */}
-          <View style={styles.heroContent}>
-            {focusedMovie.logoUrl || focusedMovie.titleLogo ? (
-              <LogoImage uri={posterUrl(focusedMovie.logoUrl || focusedMovie.titleLogo, "w780")} height={s(80)} maxWidth={s(340)} />
-            ) : (
-              <Text style={styles.heroTitle} numberOfLines={2}>{pickText(focusedMovie.titleAr, focusedMovie.titleEn, lang)}</Text>
-            )}
-            <View style={styles.heroMetaRow}>
-              <Text style={styles.heroMetaLine}>{focusedMovie.type === "series" ? t("series", lang) : t("movies", lang)}</Text>
-              {!!focusedMovie.year && <Text style={styles.heroMetaLine}>{focusedMovie.year}</Text>}
-              {!!focusedMovie.duration && <Text style={styles.heroMetaLine}>{focusedMovie.duration}</Text>}
-              <View style={styles.imdbBadge}>
-                <Text style={styles.imdbBadgeText}>IMDb</Text>
-              </View>
-              <Text style={styles.heroRating}>{focusedMovie.rating}</Text>
-            </View>
-            {!!focusedMovie.genres?.length && (
-              <Text numberOfLines={1} style={styles.heroGenres}>
-                {focusedMovie.genres.slice(0, 4).map((g) => genreName(g, lang)).join("  •  ")}
-              </Text>
-            )}
-            <Text numberOfLines={4} style={styles.heroStory}>
-              {pickText(focusedMovie.storyAr, focusedMovie.storyEn, lang)}
-            </Text>
-          </View>
-          {heroMovies.length > 1 && (
-            <View style={styles.heroDots} pointerEvents="none">
-              {heroMovies.slice(0, 10).map((m) => (
-                <View key={m.id} style={[styles.heroDot, m.id === focusedMovie.id && styles.heroDotActive]} />
-              ))}
-            </View>
-          )}
-        </View>
-      )}
       {/* Root cause of the choppy vertical scrolling: on focus, Android's own ScrollView (RN's
           ReactScrollView.requestChildFocus -> scrollToChild -> scrollBy) INSTANTLY jumps to reveal the
           newly focused card, and then this screen's own animated scrollTo (see scrollToRow) starts a second
@@ -557,6 +326,19 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
           between rows. scrollsChildToFocus={false} removes the native jump so the one animated scroll is
           the only thing that moves. */}
       <ScrollView ref={scrollRef} style={styles.rowsScroll} showsVerticalScrollIndicator={false} scrollsChildToFocus={false}>
+        {hasHero && (
+          <HomeHero
+            movies={heroMovies}
+            lang={lang}
+            active={active && !detached}
+            onOpen={onSelectMovie}
+            buttonRef={setHeroButton}
+            nextFocusLeft={homeHandle ?? undefined}
+            nextFocusDown={firstCardHandle}
+            hasTVPreferredFocus
+            onFocusChange={onHeroFocus}
+          />
+        )}
         {rows.slice(0, builtRows).map((cat, index) => (
           <CategoryRow
             key={cat.id}
@@ -577,13 +359,23 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
             // While Home sits hidden under a details/person page, only its current row keeps its bitmaps -
             // the rest are released, which cuts peak memory exactly when the heavier page is on screen.
             revealImages={Math.abs(index - currentRowIndex) <= (active ? ROW_REVEAL_RADIUS : 0)}
-            firstCardRef={index === 0 ? firstCardRef : undefined}
+            firstCardRef={index === 0 ? setFirstCard : undefined}
+            upHandle={index === 0 ? heroButtonHandle : undefined}
+            preferFirst={index === 0 && !hasHero}
             isCurrent={index === railRow}
             windowed
             detached={detached || (reattachRadius != null && Math.abs(index - currentRowIndex) > reattachRadius)}
           />
         ))}
       </ScrollView>
+      {/* The row above the current one shows its bottom edge under the logo - shaded so the logo and
+          the current row's title stay clear. Last child, untouchable: draws on top, takes no focus. */}
+      <LinearGradient
+        colors={["rgba(0,0,0,0.96)", "rgba(0,0,0,0.82)", "rgba(0,0,0,0)"]}
+        locations={[0, 0.55, 1]}
+        style={styles.topShade}
+        pointerEvents="none"
+      />
     </View>
   );
 });
@@ -609,6 +401,8 @@ const CategoryRow = React.memo(function CategoryRow({
   onRowLayout,
   revealImages,
   firstCardRef,
+  upHandle,
+  preferFirst,
   isCurrent,
   detached,
   windowed,
@@ -632,7 +426,11 @@ const CategoryRow = React.memo(function CategoryRow({
   // reliable navigation, matching BrowseScreen's own identical reasoning), only each row's own
   // Image is deferred while it's far from the currently-focused row.
   revealImages: boolean;
-  firstCardRef?: React.RefObject<View | null>;
+  firstCardRef?: (node: View | null) => void;
+  // First row only: UP goes to the slider's button.
+  upHandle?: number;
+  // The first card takes the initial focus (only when there's no slider).
+  preferFirst?: boolean;
   // Whether this is the row real focus is currently on - used only to snap this row's own
   // horizontal scroll back to column 0 the moment focus leaves it (see hScrollRef's own effect
   // below), never to gate rendering/reveal (that's revealImages' job).
@@ -769,14 +567,15 @@ const CategoryRow = React.memo(function CategoryRow({
             <MovieCard
               ref={(node: View | null) => {
                 clamp.setRef(i)(node);
-                if (i === 0 && firstCardRef) firstCardRef.current = node;
+                if (i === 0 && firstCardRef) firstCardRef(node);
               }}
               movie={movie}
               lang={lang}
               width={RAIL_POSTER_W}
               showImage={revealImages && i < visibleImages}
               onSelect={onSelect}
-              hasTVPreferredFocus={rowIndex === 0 && i === 0}
+              hasTVPreferredFocus={!!preferFirst && i === 0}
+              nextFocusUp={upHandle}
               onFocusChange={cardFocusHandlers[i]}
               ringHidden={panelIndex === i}
               // Explicit neighbours in this row only (first card: the sidebar) - never another row.
@@ -831,37 +630,13 @@ const CategoryRow = React.memo(function CategoryRow({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   loadingRoot: { flex: 1, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center" },
-  // Always mounted (see focusedMovie's own comment above) - a fixed height, backdrop + gradients
-  // + logo/meta, the same recipe BrowseScreen's own banner uses. No more story text underneath -
-  // removed per explicit request, freeing the extra height HERO_HEIGHT now gives the backdrop
-  // itself instead.
-  hero: { height: HERO_HEIGHT, overflow: "hidden", justifyContent: "flex-end" },
-  heroPicture: { position: "absolute", top: 0, left: 0, right: 0, height: HERO_PICTURE_HEIGHT },
-  heroImageBox: { position: "absolute", top: HERO_IMAGE_TOP_OFFSET, right: 0, height: HERO_HEIGHT - HERO_IMAGE_TOP_OFFSET, width: HERO_PICTURE_WIDTH, overflow: "hidden" },
-  // Back to a plain vertical stack - logo, then one meta line under it - per explicit follow-up
-  // request (an earlier version put the meta info in its own column facing the logo from the
-  // opposite side of a row instead of underneath it).
-  heroDots: { position: "absolute", right: s(32), bottom: s(18), flexDirection: "row", gap: s(6) },
-  heroDot: { width: s(8), height: s(8), borderRadius: s(4), backgroundColor: "rgba(255,255,255,0.3)" },
-  heroDotActive: { width: s(24), backgroundColor: "#fff" },
-  heroContent: { padding: s(32), paddingLeft: spacing.contentStart, gap: s(10) },
-  // Enlarged (was fs(38), then 44, then 50) - stands in for a missing title logo, per request.
-  // Only shown for titles with no logo - bigger and in capitals so it reads like one (per request).
-  heroTitle: { color: "#fff", fontSize: fs(66), lineHeight: fs(74), textTransform: "uppercase", maxWidth: s(760), fontFamily: font.black, textShadowColor: "rgba(0,0,0,0.6)", textShadowOffset: { width: 0, height: 3 }, textShadowRadius: 10 },
-  // One line - type, year, duration, rating (with its IMDb badge).
-  heroMetaRow: { flexDirection: "row", gap: s(10), alignItems: "center" },
-  heroMetaLine: { color: colors.textSecondary, fontSize: fs(13), fontFamily: font.bold },
-  heroRating: { color: "#fff", fontSize: fs(13), fontFamily: font.black },
-  // maxWidth capped at half the screen (was unconstrained) - per explicit request, so this
-  // doesn't stretch all the way to the far edge on a wide screen.
-  heroGenres: { color: colors.textSecondary, fontSize: fs(13), fontFamily: font.bold },
-  heroStory: { maxWidth: "46%", color: colors.textSecondary, fontSize: fs(14), lineHeight: fs(21), fontFamily: font.semiBold },
   // A plain scrollable list below the hero now, not clipped to one row at a time - per explicit
   // request, the rows *below* the current one need to stay visible (a normal, familiar rail-list
   // feel), with the "smooth slide" ask covered by the scrollTo below already being animated. Each
   // row's own real position is measured via its own onLayout (see rowOffsets/scrollToRow above),
   // not computed from this fixed height - ROW_HEIGHT is only for consistent visual sizing.
-  rowsScroll: { flex: 1, marginTop: s(20) },
+  rowsScroll: { flex: 1 },
+  topShade: { position: "absolute", top: 0, left: 0, right: 0, height: ROW_TOP_INSET + s(8) },
   // Back to a plain column (was a row: title beside the strip) - per explicit follow-up request.
   rowBlock: { height: ROW_HEIGHT },
   railTitleRow: { flexDirection: "row", alignItems: "center", gap: s(8), marginLeft: spacing.contentStart, marginBottom: s(6) },

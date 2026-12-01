@@ -1,0 +1,271 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { View, Text, Image, StyleSheet, Animated, Dimensions, Easing } from "react-native";
+import LinearGradient from "react-native-linear-gradient";
+import { Info } from "lucide-react-native";
+import type { Movie } from "../api";
+import { posterUrl } from "../api";
+import Focusable from "./Focusable";
+import LogoImage from "./LogoImage";
+import { colors, font, spacing } from "../theme";
+import { s, fs } from "../scale";
+import { Lang, genreName, pickText, t } from "../i18n";
+
+// Home's big slider (the top of the page, scrolled away once focus moves down into the rows): the
+// featured title's wide picture filling most of the screen, its logo, facts and story on the left,
+// and one button - "عرض التفاصيل" - that opens its page. It moves to the next title every
+// ROTATE_MS, only while its button has focus (hidden, it would keep decoding full-size pictures
+// behind the rows).
+//
+// Sized from the screen itself (not s()), so it fills the same share of any TV.
+const WINDOW = Dimensions.get("window");
+export const HERO_HEIGHT = Math.round(WINDOW.height * 0.8);
+const PICTURE_W = Math.round(WINDOW.width * 0.84);
+const PICTURE_H = Math.max(HERO_HEIGHT, Math.round((PICTURE_W * 9) / 16));
+const ROTATE_MS = 8000;
+const MAX_SLIDES = 8;
+const DOT = s(8);
+const DOT_ACTIVE_W = s(40);
+
+// Flat-ended "smootherstep" fades - a few straight segments read as visible steps on a TV panel.
+const SIDE_FADE = [
+  "rgba(0,0,0,1)", "rgba(0,0,0,0.997)", "rgba(0,0,0,0.977)", "rgba(0,0,0,0.931)", "rgba(0,0,0,0.855)", "rgba(0,0,0,0.754)",
+  "rgba(0,0,0,0.632)", "rgba(0,0,0,0.5)", "rgba(0,0,0,0.368)", "rgba(0,0,0,0.246)", "rgba(0,0,0,0.145)", "rgba(0,0,0,0.069)",
+  "rgba(0,0,0,0.023)", "rgba(0,0,0,0.003)", "rgba(0,0,0,0)", "rgba(0,0,0,0)",
+];
+const SIDE_FADE_AT = [0, 0.04, 0.08, 0.12, 0.16, 0.2, 0.24, 0.28, 0.32, 0.36, 0.4, 0.44, 0.48, 0.52, 0.56, 1];
+const BOTTOM_FADE = [...SIDE_FADE].reverse();
+const BOTTOM_FADE_AT = [0, 0.55, 0.58, 0.61, 0.64, 0.67, 0.7, 0.73, 0.76, 0.79, 0.82, 0.85, 0.88, 0.91, 0.95, 1];
+
+interface Props {
+  movies: Movie[];
+  lang: Lang;
+  // Home is what's on screen (another section or page isn't covering it).
+  active: boolean;
+  onOpen: (movie: Movie) => void;
+  // The button: Home's first focus target, and where UP from the first row lands.
+  buttonRef: (node: View | null) => void;
+  nextFocusLeft?: number;
+  nextFocusDown?: number;
+  hasTVPreferredFocus?: boolean;
+  onFocusChange: (focused: boolean) => void;
+}
+
+function HomeHero({ movies, lang, active, onOpen, buttonRef, nextFocusLeft, nextFocusDown, hasTVPreferredFocus, onFocusChange }: Props) {
+  const slides = movies.slice(0, MAX_SLIDES);
+  const [index, setIndex] = useState(0);
+  const [focused, setFocused] = useState(false);
+  const movie = slides[Math.min(index, slides.length - 1)];
+  const rotating = active && focused && slides.length > 1;
+
+  // The picture crossfades once the next one has loaded (the old one stays underneath until then).
+  const uriOf = (m?: Movie) => (m ? posterUrl(m.backdrop || m.poster, "w1280") : "");
+  const uri = uriOf(movie);
+  const [prevUri, setPrevUri] = useState<string | null>(null);
+  const fade = useRef(new Animated.Value(1)).current;
+  const contentIn = useRef(new Animated.Value(1)).current;
+  const lastUri = useRef(uri);
+  const fadePending = useRef(false);
+  const startFade = useCallback(() => {
+    if (!fadePending.current) return;
+    fadePending.current = false;
+    Animated.parallel([
+      Animated.timing(fade, { toValue: 1, duration: 650, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      Animated.timing(contentIn, { toValue: 1, duration: 420, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+    ]).start(({ finished }) => finished && setPrevUri(null));
+  }, [fade, contentIn]);
+  useEffect(() => {
+    if (uri === lastUri.current) return;
+    const previous = lastUri.current;
+    lastUri.current = uri;
+    setPrevUri(previous || null);
+    fade.setValue(0);
+    contentIn.setValue(0);
+    fadePending.current = true;
+    const fallback = setTimeout(startFade, 3000);
+    return () => clearTimeout(fallback);
+  }, [uri, fade, contentIn, startFade]);
+
+  // The next slide's picture is downloaded ahead (disk only), so a change never waits on the network.
+  useEffect(() => {
+    if (slides.length < 2) return;
+    const next = uriOf(slides[(index + 1) % slides.length]);
+    if (next) Image.prefetch(next).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, slides.length]);
+
+  // Auto-advance, with the active dot filling up as the time runs.
+  const progress = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    progress.stopAnimation();
+    progress.setValue(0);
+    if (!rotating) return;
+    const run = Animated.timing(progress, { toValue: 1, duration: ROTATE_MS, easing: Easing.linear, useNativeDriver: true });
+    run.start(({ finished }) => {
+      if (finished) setIndex((i) => (i + 1) % slides.length);
+    });
+    return () => run.stop();
+  }, [rotating, index, slides.length, progress]);
+
+  if (!movie) return <View style={styles.root} />;
+
+  const facts = [
+    movie.type === "series" ? t("series", lang) : t("movies", lang),
+    movie.year,
+    movie.duration,
+    ...(movie.genres ?? []).slice(0, 2).map((g) => genreName(g, lang)),
+  ].filter(Boolean) as Array<string | number>;
+  const story = pickText(movie.storyAr, movie.storyEn, lang);
+  const logo = movie.logoUrl || movie.titleLogo;
+
+  return (
+    <View style={styles.root}>
+      <View style={styles.pictureBox} pointerEvents="none">
+        {!!prevUri && <Image source={{ uri: prevUri }} style={styles.picture} resizeMode="cover" fadeDuration={0} />}
+        <Animated.Image
+          source={{ uri }}
+          style={[styles.picture, { opacity: fade }]}
+          resizeMode="cover"
+          fadeDuration={0}
+          onLoad={startFade}
+          onError={startFade}
+        />
+        <LinearGradient colors={SIDE_FADE} locations={SIDE_FADE_AT} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
+      </View>
+      <LinearGradient colors={BOTTOM_FADE} locations={BOTTOM_FADE_AT} style={StyleSheet.absoluteFill} pointerEvents="none" />
+
+      {/* One column anchored to the bottom: details grow upwards, the button and dots stay put. */}
+      <View style={styles.column}>
+      <Animated.View style={[styles.content, { opacity: contentIn }]}>
+        {logo ? (
+          <LogoImage uri={posterUrl(logo, "w780")} height={s(118)} maxWidth={s(470)} />
+        ) : (
+          <Text style={styles.title} numberOfLines={2}>
+            {pickText(movie.titleAr, movie.titleEn, lang)}
+          </Text>
+        )}
+        <View style={styles.metaRow}>
+          {facts.map((fact, i) => (
+            // One Text per fact: joined into one string, Arabic and Latin facts reorder each other (bidi).
+            <React.Fragment key={i}>
+              {i > 0 && <View style={styles.metaDot} />}
+              <Text style={styles.metaText} numberOfLines={1}>
+                {String(fact)}
+              </Text>
+            </React.Fragment>
+          ))}
+          {!!movie.rating && (
+            <>
+              <View style={styles.metaDot} />
+              <View style={styles.imdb}>
+                <Text style={styles.imdbText}>IMDb</Text>
+              </View>
+              <Text style={styles.rating}>{movie.rating}</Text>
+            </>
+          )}
+        </View>
+        {!!story && (
+          <Text style={styles.story} numberOfLines={3}>
+            {story}
+          </Text>
+        )}
+      </Animated.View>
+
+      {/* Outside the fading content: the focused button never fades or moves with a slide change. */}
+      <View style={styles.actions}>
+        <Focusable
+          ref={buttonRef}
+          onPress={() => onOpen(movie)}
+          onFocusChange={(f) => {
+            setFocused(f);
+            onFocusChange(f);
+          }}
+          hasTVPreferredFocus={hasTVPreferredFocus}
+          nextFocusLeft={nextFocusLeft}
+          nextFocusDown={nextFocusDown}
+          // RIGHT and UP have nowhere to go from here - they stay on the button.
+          trapRight
+          scaleTo={1}
+          focusRadius={s(30)}
+          clipFocusOverflow
+        >
+          {(isFocused: boolean) => (
+            <View style={[styles.button, isFocused && styles.buttonFocused]}>
+              <Info size={s(22)} color={isFocused ? "#000" : "#fff"} strokeWidth={2.3} />
+              <Text style={[styles.buttonText, isFocused && styles.buttonTextFocused]}>{lang === "ar" ? "عرض التفاصيل" : "View details"}</Text>
+            </View>
+          )}
+        </Focusable>
+        {slides.length > 1 && (
+          <View style={styles.dots} pointerEvents="none">
+            {slides.map((m, i) =>
+              i === index ? (
+                <View key={m.id} style={styles.dotActive}>
+                  <Animated.View
+                    style={[
+                      styles.dotFill,
+                      rotating
+                        ? { transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-DOT_ACTIVE_W, 0] }) }] }
+                        : null,
+                    ]}
+                  />
+                </View>
+              ) : (
+                <View key={m.id} style={styles.dot} />
+              )
+            )}
+          </View>
+        )}
+      </View>
+      </View>
+    </View>
+  );
+}
+
+export default React.memo(HomeHero);
+
+const CONTENT_LEFT = spacing.contentStart + s(6);
+
+const styles = StyleSheet.create({
+  root: { height: HERO_HEIGHT, overflow: "hidden", backgroundColor: colors.bg },
+  pictureBox: { position: "absolute", top: 0, right: 0, width: PICTURE_W, height: PICTURE_H },
+  picture: { position: "absolute", top: 0, left: 0, width: PICTURE_W, height: PICTURE_H },
+  column: { position: "absolute", left: CONTENT_LEFT, bottom: Math.round(HERO_HEIGHT * 0.1), width: Math.round(WINDOW.width * 0.42), gap: s(28) },
+  content: { gap: s(14) },
+  title: {
+    color: "#fff",
+    fontSize: fs(54),
+    lineHeight: fs(62),
+    fontFamily: font.black,
+    textTransform: "uppercase",
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowOffset: { width: 0, height: 3 },
+    textShadowRadius: 10,
+  },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: s(10), marginTop: s(6) },
+  metaText: { color: colors.textSecondary, fontSize: fs(15), fontFamily: font.bold },
+  metaDot: { width: s(4), height: s(4), borderRadius: s(2), backgroundColor: "rgba(255,255,255,0.45)" },
+  imdb: { backgroundColor: colors.imdbYellow, borderRadius: 4, paddingHorizontal: s(6), paddingVertical: 1 },
+  imdbText: { color: "#000", fontSize: fs(11), fontFamily: font.black },
+  rating: { color: "#fff", fontSize: fs(15), fontFamily: font.black },
+  story: { color: "rgba(255,255,255,0.78)", fontSize: fs(15), lineHeight: fs(25), fontFamily: font.regular },
+  actions: { gap: s(24) },
+  button: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: s(10),
+    alignSelf: "flex-start",
+    paddingHorizontal: s(28),
+    paddingVertical: s(12),
+    borderRadius: s(30),
+    backgroundColor: "rgba(255,255,255,0.14)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.28)",
+  },
+  buttonFocused: { backgroundColor: "#fff", borderColor: "#fff" },
+  buttonText: { color: "#fff", fontSize: fs(17), fontFamily: font.bold, includeFontPadding: false },
+  buttonTextFocused: { color: "#000" },
+  dots: { flexDirection: "row", alignItems: "center", gap: s(8) },
+  dot: { width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: "rgba(255,255,255,0.32)" },
+  dotActive: { width: DOT_ACTIVE_W, height: s(6), borderRadius: s(3), backgroundColor: "rgba(255,255,255,0.28)", overflow: "hidden" },
+  dotFill: { width: DOT_ACTIVE_W, height: "100%", borderRadius: s(3), backgroundColor: "#fff" },
+});
