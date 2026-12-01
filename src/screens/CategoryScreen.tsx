@@ -4,6 +4,7 @@ import type { Category, Movie } from "../api";
 import MovieCard from "../components/MovieCard";
 import OpenCardRow, { useOpenCell } from "../components/OpenCardRow";
 import { colors, font, SIDEBAR_LOGO, PAGE_TITLE_LEFT } from "../theme";
+import PageTitle from "../components/PageTitle";
 import { GRID_START, NUM_COLUMNS, CARD_WIDTH_FILL } from "../gridLayout";
 import { useSidebarHomeHandle } from "../focusRefs";
 import { s, fs } from "../scale";
@@ -121,8 +122,7 @@ export default function CategoryScreen({ category, lang, onSelectMovie, onBack }
         scrollEventThrottle={100}
       >
         <View style={styles.header}>
-          <View style={styles.titleBar} />
-          <Text style={styles.title}>{pickText(category.titleAr, category.titleEn, lang)}</Text>
+          <PageTitle title={pickText(category.titleAr, category.titleEn, lang)} offsetLeft={PAGE_TITLE_LEFT} />
           <Text style={styles.count}>{lang === "ar" ? `${items.length} عمل` : `${items.length} titles`}</Text>
           {loading && <ActivityIndicator color="#fff" size="small" />}
         </View>

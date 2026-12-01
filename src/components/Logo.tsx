@@ -11,12 +11,17 @@ import { Image, PixelRatio, View } from "react-native";
 // sliver is what made the small logo look soft and jagged.
 const FULL = require("../assets/logo-ctvplus.png");
 const SMALL = require("../assets/logo-ctvplus-sm.png");
+// 1024px - the boot screen's logo. Decoding the 3056px original on the TV sometimes took longer than
+// the boot screen was up, so it showed without its logo.
+const MEDIUM = require("../assets/logo-ctvplus-md.png");
 const SMALL_PX = 512;
+const MEDIUM_PX = 1024;
 const ASPECT = 3056 / 444;
 
 export default function Logo({ height, maxWidth }: { height: number; maxWidth?: number }) {
   const width = Math.min(maxWidth ?? height * ASPECT, height * ASPECT);
-  const source = PixelRatio.getPixelSizeForLayoutSize(width) <= SMALL_PX ? SMALL : FULL;
+  const px = PixelRatio.getPixelSizeForLayoutSize(width);
+  const source = px <= SMALL_PX ? SMALL : px <= MEDIUM_PX * 1.25 ? MEDIUM : FULL;
   return (
     <View style={{ height, justifyContent: "center", alignItems: "center" }}>
       <Image source={source} style={{ width, height: width / ASPECT }} resizeMode="contain" fadeDuration={0} />

@@ -5,6 +5,7 @@ import { fetchMoviesPage } from "../api";
 import OpenCardRow, { useOpenCell } from "../components/OpenCardRow";
 import { FilterBar } from "./BrowseScreen";
 import { colors, font, spacing, SIDEBAR_LOGO, PAGE_TITLE_LEFT } from "../theme";
+import PageTitle from "../components/PageTitle";
 import { s, fs } from "../scale";
 import { Lang, languageName } from "../i18n";
 import { OnlyAvailableContext } from "../availability";
@@ -150,10 +151,7 @@ export default function CatalogRowsScreen({ title, type, lang, onSelect }: { tit
   return (
     <View style={styles.root}>
       <View style={styles.header}>
-        <View style={styles.titleRow}>
-          <View style={styles.titleBar} />
-          <Text style={styles.title}>{title}</Text>
-        </View>
+        <PageTitle title={title} offsetLeft={PAGE_TITLE_LEFT} />
         <FilterBar
           ref={setFilterBarRef}
           steppers={steppers}

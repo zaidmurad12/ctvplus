@@ -5,6 +5,7 @@ import AccountPanel from "../components/AccountPanel";
 import Focusable from "../components/Focusable";
 import { useFocusClamp } from "../useFocusClamp";
 import { colors, font, focusShadowTight, radius, spacing, SIDEBAR_LOGO, PAGE_TITLE_LEFT } from "../theme";
+import PageTitle from "../components/PageTitle";
 import { s, fs, UI_SCALE_OPTIONS } from "../scale";
 import { Lang, t } from "../i18n";
 import { registerSettingsEntry, useSidebarHomeHandle } from "../focusRefs";
@@ -218,7 +219,7 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
     <View style={styles.root}>
       <View style={styles.nav}>
         <View style={styles.pageTitleRow}>
-          <Text style={styles.pageTitle}>{t("settings", lang)}</Text>
+          <PageTitle title={t("settings", lang)} offsetLeft={spacing.contentStart + s(24)} />
         </View>
         <NavItem
           ref={systemNavRef}
@@ -1150,8 +1151,6 @@ const styles = StyleSheet.create({
     height: PAGE_TITLE_ROW_H,
     marginTop: s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height / 2 - PAGE_TITLE_ROW_H / 2 - ROOT_PADDING_TOP,
     marginBottom: s(12),
-    // The nav column starts at contentStart + 10; the title moves on to clear the logo.
-    marginLeft: Math.max(0, PAGE_TITLE_LEFT - (spacing.contentStart + s(24))),
     justifyContent: "center",
   },
   pageTitle: { color: "#fff", fontSize: fs(19), fontFamily: font.semiBold, includeFontPadding: false },
@@ -1188,9 +1187,9 @@ const styles = StyleSheet.create({
   // A visually distinct panel (not just the bare background) for the content side - this,
   // more than any individual control, is what separates "a screen with some settings on it"
   // from a page that reads as an actual settings app.
-  panel: { flex: 1, marginRight: s(32) },
-  // Fills the space beside the menu (it was capped, leaving a wide empty strip on big screens).
-  content: { paddingTop: s(40), paddingBottom: s(56), paddingHorizontal: s(8) },
+  // Back to the narrower content column of before v246 (the owner preferred it); the section menu keeps its wider size.
+  panel: { flex: 1, marginRight: s(40) },
+  content: { paddingTop: s(40), paddingBottom: s(56), paddingHorizontal: s(8), maxWidth: s(860) },
   previewBox: { marginBottom: s(20) },
   previewLabel: { color: colors.textMuted, fontSize: fs(12.5), lineHeight: fs(20), fontFamily: font.regular, marginBottom: s(10) },
   // Taller (was s(84)) now that it shows a real still, with the line near the bottom the way the

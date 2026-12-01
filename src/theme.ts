@@ -80,8 +80,10 @@ export const SIDEBAR_LOGO = { top: 40, height: 28 };
 // The CTVPLUS logo's place at the top-left: a little in from the screen edge and wider than the
 // sidebar column, so it can be a readable size. Page titles on the same line start after it
 // (PAGE_TITLE_LEFT) instead of overlapping it.
-export const LOGO_SLOT = { left: 8, width: 136 };
+// Width was 136 - a little smaller per request.
+export const LOGO_SLOT = { left: 8, width: 120 };
 // The logo's real on-screen width: its slot width, unless the slot's height (SIDEBAR_LOGO.height)
 // caps it first (the wordmark is about 6.9 : 1). Titles start a small gap after the logo itself.
 export const LOGO_WIDTH = Math.min(s(LOGO_SLOT.width), SIDEBAR_LOGO.height * (3056 / 444));
+// Where every page's title block (components/PageTitle: a thin line, then the name) starts.
 export const PAGE_TITLE_LEFT = s(LOGO_SLOT.left) + LOGO_WIDTH + s(14);

@@ -26,7 +26,7 @@ const GRID_GAP = s(32);
 // too or the grid's column count would be computed one column too generous.
 const NUM_COLUMNS = Math.max(
   2,
-  Math.floor((Dimensions.get("window").width - spacing.contentStart - KEYBOARD_COL_WIDTH - GRID_GAP * 2 - GRID_END_PADDING) / CARD_TOTAL_WIDTH)
+  Math.floor((Dimensions.get("window").width - spacing.contentStart - KEYBOARD_COL_WIDTH - GRID_GAP * 2 - 1 - GRID_END_PADDING) / CARD_TOTAL_WIDTH)
 );
 const ROW_GAP = s(30);
 
@@ -175,7 +175,8 @@ export default function SearchScreen({ lang, onSelect }: Props) {
           showSoftInputOnFocus={false}
           placeholder={t("searchPlaceholder", lang)}
           placeholderTextColor={colors.textFaint}
-          style={styles.input}
+          // The "search for a film or series" hint in a lighter weight; what's typed stays bold.
+          style={[styles.input, !query && styles.inputPlaceholder]}
         />
       </View>
         <View style={styles.filterRow}>
@@ -201,6 +202,9 @@ export default function SearchScreen({ lang, onSelect }: Props) {
         <View style={styles.keyboardCol}>
           <VirtualKeyboard onKey={typeChar} onSpace={typeSpace} onBackspace={deleteChar} />
         </View>
+
+        {/* Thin line between the keyboard and the results. */}
+        <View style={styles.divider} />
 
         <View style={styles.resultsCol}>
           {loading && filtered.length === 0 && (
@@ -293,10 +297,13 @@ const styles = StyleSheet.create({
   },
   // Bigger per request - easier to read what's been typed from the couch.
   input: { flex: 1, color: "#fff", fontSize: fs(20), fontFamily: font.bold, padding: 0 },
+  inputPlaceholder: { fontFamily: font.regular },
   // The keyboard column has a fixed width and never scrolls; only resultsCol's own FlatList
   // does - flex:1 on this row plus flex:1 on resultsCol is what lets that FlatList size itself
   // to (and scroll within) the remaining space instead of pushing the whole page taller.
-  body: { flex: 1, flexDirection: "row", marginTop: s(28), gap: GRID_GAP * 2 },
+  // gap on each side of the divider - together the same space the two columns had before.
+  body: { flex: 1, flexDirection: "row", marginTop: s(28), gap: GRID_GAP },
+  divider: { width: 1, backgroundColor: "#222226" },
   keyboardCol: { width: KEYBOARD_COL_WIDTH },
   resultsCol: { flex: 1, paddingRight: GRID_END_PADDING },
   topRow: { flexDirection: "row", alignItems: "center" },

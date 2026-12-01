@@ -20,6 +20,7 @@ import MovieCard, { ExpandedPanel } from "../components/MovieCard";
 import { GRID_START, NUM_COLUMNS, CARD_WIDTH_FILL } from "../gridLayout";
 import Focusable from "../components/Focusable";
 import { colors, font, SIDEBAR_LOGO } from "../theme";
+import PageTitle from "../components/PageTitle";
 import { s, fs } from "../scale";
 import { Lang, languageName, genreName } from "../i18n";
 import { useSidebarHomeHandle } from "../focusRefs";
@@ -615,10 +616,7 @@ export default function BrowseScreen({ title, type, lang = "ar", emptyLabel, onS
           the top of the page now that the banner above them (which used to reflect whichever
           card had focus) is gone, per explicit request. */}
       <View style={styles.headerRow}>
-        <View style={styles.titleRow}>
-          <View style={styles.titleBar} />
-          <Text style={styles.title}>{title}</Text>
-        </View>
+        <PageTitle title={title} offsetLeft={GRID_START} />
 
         <FilterBar
           ref={setFilterBarRef}

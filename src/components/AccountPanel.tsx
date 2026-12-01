@@ -365,7 +365,8 @@ const ActionRow = React.forwardRef<
 });
 
 const styles = StyleSheet.create({
-  content: { paddingTop: s(40), paddingBottom: s(56), paddingHorizontal: s(8) },
+  // Same width as the other Settings sections (SettingsScreen content.maxWidth); the form is wider for the keyboard.
+  content: { paddingTop: s(40), paddingBottom: s(56), paddingHorizontal: s(8), maxWidth: s(860) },
   card: {
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -396,7 +397,7 @@ const styles = StyleSheet.create({
   statusError: { color: "#dc2626" },
   textFocused: { color: "#000" },
   textFocusedMuted: { color: "rgba(0,0,0,0.6)" },
-  formRoot: { flex: 1, flexDirection: "row", paddingTop: s(40), gap: s(28) },
+  formRoot: { flex: 1, flexDirection: "row", paddingTop: s(40), gap: s(28), maxWidth: s(1180) },
   formFields: { flex: 1, gap: s(4) },
   formKeyboard: { width: "52%" },
   field: {

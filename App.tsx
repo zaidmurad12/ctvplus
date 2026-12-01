@@ -12,7 +12,8 @@ import { Lang, t } from "./src/i18n";
 import { DEFAULT_SUBTITLE_SETTINGS, SubtitleSettings } from "./src/subtitleSettings";
 import { DEFAULT_PREFERRED_QUALITY } from "./src/quality";
 import { hasStoredValue, loadJson, saveJson, storageKeys } from "./src/storage";
-import { DEFAULT_UI_SCALE, getUIScale, setUIScale, suggestInitialUIScale } from "./src/scale";
+import { DEFAULT_UI_SCALE, getUIScale, setUIScale, suggestInitialUIScale, s } from "./src/scale";
+import Logo from "./src/components/Logo";
 import { dispatchBack, pushBackHandler } from "./src/backStack";
 import { FocusScopeContext, type FocusScope } from "./src/components/Focusable";
 import FocusBlockView from "./src/components/FocusBlockView";
@@ -874,7 +875,7 @@ export default function App() {
   // that uiScale resolves via its own separate, faster read (see its own comment) - either one
   // still in flight means setUIScale() might not have run yet.
   if (!settingsLoaded || !uiScaleReady) {
-    return <View style={styles.root} />;
+    return <BootLogo />;
   }
 
   return (
@@ -1138,7 +1139,7 @@ export default function App() {
           exists underneath it. */}
       {exitDialogOpen && !playing && <ExitDialog lang={lang} onConfirm={confirmExit} onCancel={closeExitDialog} />}
       {screen === "splash" && (
-        <Suspense fallback={<View style={styles.root} />}>
+        <Suspense fallback={<BootLogo />}>
           <SplashScreen posters={data?.categories?.[0]?.items ?? []} />
         </Suspense>
       )}
@@ -1172,8 +1173,24 @@ function ScreenLoader() {
   );
 }
 
+// The logo from the very first frame: before the saved settings are read and while the (lazy) boot
+// screen loads, the app used to show plain black - and when Home was ready quickly, the boot screen
+// went away before its logo had even been drawn. Same place and size as SplashScreen's logo, so the
+// hand-over doesn't move it. (s() here is read at render time, not frozen at import.)
+function BootLogo() {
+  return (
+    <View style={[styles.root, styles.bootCenter]}>
+      <View style={{ alignItems: "center", gap: s(18) }}>
+        <Logo height={s(60)} maxWidth={s(300)} />
+        <ActivityIndicator size="large" color="#ffffff" />
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#000" },
+  bootCenter: { alignItems: "center", justifyContent: "center" },
   sectionHidden: { display: "none" },
   sectionCovered: { opacity: 0 },
   loaderWrap: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#000" },

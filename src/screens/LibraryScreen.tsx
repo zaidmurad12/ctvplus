@@ -10,6 +10,7 @@ import FocusRing from "../components/FocusRing";
 import LogoImage from "../components/LogoImage";
 import { CARD_WIDTH_FILL } from "../gridLayout";
 import { colors, font, spacing, SIDEBAR_LOGO, PAGE_TITLE_LEFT } from "../theme";
+import PageTitle from "../components/PageTitle";
 import { s, fs } from "../scale";
 import { Lang, pickText, t } from "../i18n";
 import { loadJson, storageKeys } from "../storage";
@@ -135,7 +136,7 @@ export default function LibraryScreen({ lang, watchLater, history, lastEpisodes,
     // rails scroll, sideways.
     <View style={[styles.root, styles.content]}>
       <View style={styles.pageTitleRow}>
-        <Text style={styles.pageTitle}>{t("library", lang)}</Text>
+        <PageTitle title={t("library", lang)} />
       </View>
 
       {continueItems.length > 0 && (
@@ -333,7 +334,6 @@ const styles = StyleSheet.create({
   pageTitleRow: {
     height: PAGE_TITLE_ROW_H,
     marginTop: s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height / 2 - PAGE_TITLE_ROW_H / 2 - CONTENT_PADDING_TOP,
-    marginLeft: PAGE_TITLE_LEFT,
     marginBottom: s(16),
     justifyContent: "center",
   },
