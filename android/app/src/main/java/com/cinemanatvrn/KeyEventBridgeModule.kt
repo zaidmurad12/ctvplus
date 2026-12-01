@@ -282,6 +282,18 @@ class KeyEventBridgeModule(reactContext: ReactApplicationContext) :
     dpadNavActive = active
   }
 
+  // Android's own requestFocus() on a view found by its React tag - a JS-side focus() on a plain
+  // (non-text) view did nothing on the TV, so LEFT from Home's slider never reached the sidebar.
+  @ReactMethod
+  fun focusView(tag: Int) {
+    UiThreadUtil.runOnUiThread {
+      try {
+        UIManagerHelper.getUIManagerForReactTag(reactApplicationContext, tag)?.resolveView(tag)?.requestFocus()
+      } catch (_: Exception) {
+      }
+    }
+  }
+
   @ReactMethod
   fun setLeftEscapeActive(active: Boolean) {
     leftEscapeActive = active

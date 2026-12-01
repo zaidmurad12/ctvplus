@@ -331,6 +331,7 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
             nextFocusDown={firstCardHandle}
             hasTVPreferredFocus
             onFocusChange={onHeroFocus}
+            shown={railRow < 0}
           />
         )}
         {rows.slice(0, builtRows).map((cat, index) => (
@@ -468,10 +469,17 @@ const CategoryRow = React.memo(function CategoryRow({
   const panelOpacity = useRef(new Animated.Value(0)).current;
   const [panelIndex, setPanelIndex] = useState<number | null>(null);
   const pendingOpenRef = useRef<number | null>(null);
+  // Only the cards that actually move are animated - those after the card opening, or after the one
+  // that was open (every card before both stays at 0). It used to start one animation per card in the
+  // row (20+) on every open and close.
+  const shiftedFrom = useRef<number | null>(null);
   const animateOpen = useCallback(
     (index: number | null, done?: () => void) => {
+      const from = Math.min(index ?? Infinity, shiftedFrom.current ?? Infinity);
+      shiftedFrom.current = index;
+      const moving = Number.isFinite(from) ? shifts.current.slice(from + 1).map((v, k) => ({ v, i: from + 1 + k })) : [];
       Animated.parallel([
-        ...shifts.current.map((v, i) =>
+        ...moving.map(({ v, i }) =>
           Animated.timing(v, {
             toValue: index != null && i > index ? RAIL_PANEL_W - RAIL_POSTER_W : 0,
             duration: index == null ? 220 : 300,
@@ -525,6 +533,17 @@ const CategoryRow = React.memo(function CategoryRow({
     () => items.map((_, i) => (f: boolean) => handleCardFocusChange(i, f)),
     [items, handleCardFocusChange]
   );
+  // Stable per card: an inline ref callback is a new function on every row render (each card focus
+  // re-renders the row), which made React detach and re-attach every card's ref each time.
+  const cardRefs = useMemo(
+    () =>
+      items.map((_, i) => (node: View | null) => {
+        clamp.setRef(i)(node);
+        if (i === 0 && firstCardRef) firstCardRef(node);
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- clamp is stable
+    [items, firstCardRef]
+  );
 
   return (
     <View style={styles.rowBlock} onLayout={(e) => onRowLayout(rowIndex, e)}>
@@ -551,10 +570,7 @@ const CategoryRow = React.memo(function CategoryRow({
           {items.slice(0, builtCards).map((movie, i) => (
             <Animated.View key={movie.id} style={{ transform: [{ translateX: shifts.current[i] }] }}>
             <MovieCard
-              ref={(node: View | null) => {
-                clamp.setRef(i)(node);
-                if (i === 0 && firstCardRef) firstCardRef(node);
-              }}
+              ref={cardRefs[i]}
               movie={movie}
               lang={lang}
               width={RAIL_POSTER_W}
