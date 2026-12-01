@@ -27,7 +27,8 @@ import { parseVtt, activeCueText, SubtitleCue } from "../vtt";
 import { decodeSubtitleBytes } from "../subtitleEncoding";
 import { isRtlText } from "../rtl";
 import { pushBackHandler } from "../backStack";
-import { loadJson, saveJson, storageKeys } from "../storage";
+import { saveJson, storageKeys } from "../storage";
+import { loadWatchProgressMap, notifyWatchProgressChanged, WATCH_PROGRESS_MAX, type WatchProgressEntry } from "../watchProgress";
 import { recordPlaybackMemory, trimImageMemory } from "../crashReporter";
 import { Lang, ageRatingDescription, ageRatingColor } from "../i18n";
 
@@ -160,22 +161,7 @@ function formatTime(totalSeconds: number): string {
   return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
-// The resume-point map, read from storage once and then kept in memory: saving during playback
-// used to re-read and re-parse the whole (ever-growing) map from storage every 10 seconds.
-interface WatchProgressEntry {
-  positionSeconds: number;
-  durationSeconds: number;
-  updatedAt: number;
-  // Only on the "series:<id>" entry (see saveWatchProgress): which episode it is about.
-  season?: number;
-  episode?: number;
-}
-const WATCH_PROGRESS_MAX = 300;
-let watchProgressMap: Record<string, WatchProgressEntry> | null = null;
-function loadWatchProgressMap(): Promise<Record<string, WatchProgressEntry>> {
-  if (watchProgressMap) return Promise.resolve(watchProgressMap);
-  return loadJson<Record<string, WatchProgressEntry>>(storageKeys.watchProgress, {}).then((map) => (watchProgressMap = watchProgressMap ?? map ?? {}));
-}
+// The resume-point map now lives in src/watchProgress.ts (shared with watch-history deletion).
 
 export default function VideoPlayerScreen({
   servers,
@@ -562,6 +548,7 @@ export default function VideoPlayerScreen({
       const keys = Object.keys(map);
       for (let i = 0; i < keys.length - WATCH_PROGRESS_MAX; i++) delete map[keys[i]];
       saveJson(storageKeys.watchProgress, map);
+      notifyWatchProgressChanged();
     });
   };
   useEffect(() => {

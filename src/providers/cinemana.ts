@@ -1,5 +1,4 @@
 import { cachedSearch } from "./searchCache";
-import { getCinemanaLevel, getCinemanaToken, onCinemanaUnauthorized, subscribeCinemanaAccount } from "./cinemanaAuth";
 
 const CINEMANA_BASE = "https://cinemana.shabakaty.com/api/android";
 
@@ -63,36 +62,22 @@ const RETRY_DELAY_MS = 700;
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
-// `anonymous` sends the request the way it always was, without the optional account (see
-// cinemanaAuth.ts) - used where the answer must be what any viewer sees (sourceSync).
-interface RequestOptions {
-  anonymous?: boolean;
-}
-async function fetchWithToken(url: string, token: string | null, signal: AbortSignal): Promise<Response> {
-  return fetch(url, token ? { signal, headers: { Authorization: token } } : { signal });
-}
-async function requestOnce<T>(path: string, options: RequestOptions): Promise<T> {
+async function requestOnce<T>(path: string): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const url = `${CINEMANA_BASE}${path}`;
-    const token = options.anonymous ? null : await getCinemanaToken();
-    let response = await fetchWithToken(url, token, controller.signal);
-    if (token && response.status === 401) {
-      // The token was refused: one refresh, else the request goes out anonymously as before.
-      response = await fetchWithToken(url, await onCinemanaUnauthorized(token), controller.signal);
-    }
+    const response = await fetch(`${CINEMANA_BASE}${path}`, { signal: controller.signal });
     if (!response.ok) throw new Error(`Cinemana API error ${response.status}`);
     return (await response.json()) as T;
   } finally {
     clearTimeout(timer);
   }
 }
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+async function request<T>(path: string): Promise<T> {
   let lastError: unknown;
   for (let attempt = 0; attempt <= REQUEST_RETRIES; attempt++) {
     try {
-      return await requestOnce<T>(path, options);
+      return await requestOnce<T>(path);
     } catch (err) {
       lastError = err;
       if (attempt < REQUEST_RETRIES) await sleep(RETRY_DELAY_MS * (attempt + 1));
@@ -118,8 +103,6 @@ export function rawCinemanaId(id: string): string {
 }
 
 const searchCache = new Map<string, { at: number; value: Promise<CinemanaSearchItem[]> }>();
-// Signing in or out can change what the search finds - start over instead of reusing old answers.
-subscribeCinemanaAccount(() => searchCache.clear());
 
 export function searchCinemana(query: string, type?: "movie" | "series"): Promise<CinemanaSearchItem[]> {
   // Keyed on the exact query: matching retries spelling variants (case, a trailing space...) that
@@ -155,11 +138,7 @@ export function fetchCinemanaEpisodeVideos(id: string): Promise<CinemanaVideo[]>
 export interface CinemanaLatestItem extends CinemanaSearchItem {
   other_title?: string;
 }
-// `anonymous` (sourceSync) asks as any viewer would: level 0, no account - what it reports to our
-// server is shown to every TV, signed in or not.
-export async function fetchCinemanaLatest(kind: "movie" | "series", page = 0, options: RequestOptions = {}): Promise<CinemanaLatestItem[]> {
+export function fetchCinemanaLatest(kind: "movie" | "series", page = 0): Promise<CinemanaLatestItem[]> {
   const method = kind === "series" ? "latestSeries" : "latestMovies";
-  const level = options.anonymous ? "0" : await getCinemanaLevel();
-  return request<CinemanaLatestItem[] | { data?: CinemanaLatestItem[] }>(`/${method}/level/${level}/itemsPerPage/24/page/${page}`, options).then(asArray);
+  return request<CinemanaLatestItem[] | { data?: CinemanaLatestItem[] }>(`/${method}/level/0/itemsPerPage/24/page/${page}`).then(asArray);
 }
-

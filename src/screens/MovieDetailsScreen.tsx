@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, Image, ScrollView, StyleSheet, Dimensions, ActivityIndicator, Animated, NativeModules, NativeEventEmitter, findNodeHandle } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
-import { Play, Bookmark, Users, Check, ChevronDown, Languages, Scissors } from "lucide-react-native";
+import { Play, Bookmark, Users, Check, ChevronDown, Languages, Scissors, History } from "lucide-react-native";
 import type { Movie, Season, Episode, StreamServer, SubtitleTrack, SourceVersion, PlaybackMapping } from "../api";
 import { findSourceVersions, posterUrl, fetchCollection, fetchMovieDetail, fetchShowDetail, fetchEpisodePlayback, fetchCinemanaMoviePlayback, fetchCeeMoviePlayback, findCinemanaMatch, findCeeMatch, bestQualityLabel } from "../api";
 import { pickBestServers } from "../streamSelect";
@@ -29,6 +29,9 @@ interface Props {
   isFavorite: boolean;
   lang: Lang;
   onToggleFavorite: () => void;
+  // In the watch history (App.tsx) - shows the "remove from watch history" button.
+  inHistory: boolean;
+  onRemoveFromHistory: () => void;
   onPlay: (source: { servers: StreamServer[]; movie: Movie; season?: Season; episode?: Episode }) => void;
   onSelectPerson: (person: SelectedPerson) => void;
   onSelectMovie: (movie: Movie) => void;
@@ -42,13 +45,14 @@ interface Props {
   playerActive: boolean;
 }
 
-export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, lang, onToggleFavorite, onPlay, onSelectPerson, onSelectMovie, onBack, isEpisodeWatched, lastEpisode, playerActive: covered }: Props) {
+export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, lang, onToggleFavorite, inHistory, onRemoveFromHistory, onPlay, onSelectPerson, onSelectMovie, onBack, isEpisodeWatched, lastEpisode, playerActive: covered }: Props) {
   // Home/Browse/Search only ever hand this screen the new backend's *summary* shape (no
   // titleAr/genres/cast/director yet - only its dedicated detail endpoint has those, see
   // fetchMovieDetail in api.ts). Shadowing the prop with local state of the same name means
   // every other `movie.x` reference below keeps working unchanged once the fuller detail
   // arrives, without threading a second variable through this whole file.
   const [movie, setMovie] = useState<Movie>(initialMovie);
+  const [removedFromHistory, setRemovedFromHistory] = useState(false);
   // Cast/crew and country only ever come from this detail fetch, never the summary the screen
   // opens with - the section below rendered nothing at all until it resolved, reading as cast/
   // crew being "slow to appear" (or missing) rather than "still loading," especially on a slow
@@ -727,6 +731,25 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
               hasTVPreferredFocus={!covered && (movie.type === "series" ? !isSeries : !hasPlaybackSource)}
               onFocusChange={(f) => f && scrollToTop()}
             />
+            {/* Stays after pressing (as "removed") instead of vanishing: a focused button that
+                disappears leaves the D-pad with nothing focused on this TV. */}
+            {(inHistory || removedFromHistory) && (
+              <DetailButton
+                label={
+                  removedFromHistory
+                    ? lang === "ar" ? "أُزيل من سجل المشاهدة" : "Removed from watch history"
+                    : lang === "ar" ? "إزالة من سجل المشاهدة" : "Remove from watch history"
+                }
+                Icon={removedFromHistory ? Check : History}
+                onPress={() => {
+                  if (removedFromHistory) return;
+                  setRemovedFromHistory(true);
+                  onRemoveFromHistory();
+                }}
+                nextFocusDown={isSeries ? resumeEpisodeHandle ?? undefined : undefined}
+                onFocusChange={(f) => f && scrollToTop()}
+              />
+            )}
             {versions.length > 1 && (
               <DetailButton
                 label={

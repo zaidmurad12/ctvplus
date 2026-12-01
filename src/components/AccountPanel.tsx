@@ -1,17 +1,17 @@
 import React, { useEffect, useRef, useState } from "react";
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator, NativeModules, NativeEventEmitter } from "react-native";
-import { LogIn, LogOut, Eye, EyeOff, UserRound, KeyRound } from "lucide-react-native";
+import { LogIn, LogOut, UserPlus, UserRound, KeyRound } from "lucide-react-native";
 import Focusable from "./Focusable";
 import VirtualKeyboard from "./VirtualKeyboard";
 import { colors, font } from "../theme";
 import { s, fs } from "../scale";
 import { Lang } from "../i18n";
 import { pushBackHandler } from "../backStack";
-import { CinemanaAccount, getCinemanaAccount, loginCinemana, logoutCinemana, subscribeCinemanaAccount, LoginError } from "../providers/cinemanaAuth";
+import { AccountError, getViewerAccount, loginViewer, logoutViewer, registerViewer, subscribeViewerAccount, ViewerAccount } from "../viewerAccount";
 
-// Settings > Account: the Cinemana account. Signed out it is one button; pressing it opens a sign-in
-// form (two fields + the on-screen keyboard, plus whatever the remote can type). Signed in it shows
-// the account and sign-out.
+// Settings > Account: the app's own account - a username and a 4-digit PIN (see viewerAccount.ts).
+// Signed out: "sign in" and "create account", each opening the same form (two fields + the on-screen
+// keyboard, plus whatever the remote can type). Signed in: who, and sign-out.
 
 interface Props {
   lang: Lang;
@@ -22,50 +22,54 @@ interface Props {
   firstRowRef: (node: View | null) => void;
 }
 
-type Field = "username" | "password";
+type FormKind = "login" | "register";
+type Field = "username" | "pin";
 interface FieldText {
   value: string;
   // Cursor position, 0..value.length - typing, delete and the cursor keys act here.
   cursor: number;
 }
-const MAX_LEN = 120;
+const MAX_USERNAME = 24;
 
-export default function CinemanaAccountPanel({ lang, active, navHandle, firstRowRef }: Props) {
+export default function AccountPanel({ lang, active, navHandle, firstRowRef }: Props) {
   const ar = lang === "ar";
-  const [account, setAccount] = useState<CinemanaAccount | null>(null);
+  const [account, setAccount] = useState<ViewerAccount | null>(null);
   const [ready, setReady] = useState(false);
-  const [editing, setEditing] = useState(false);
-  // Set right after signing in or out, so the row that replaces the pressed one takes focus.
+  const [form, setForm] = useState<FormKind | null>(null);
+  // Set right after signing in or out (or leaving the form), so the row that replaces the pressed one
+  // takes focus.
   const [justChanged, setJustChanged] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
 
   useEffect(() => {
-    getCinemanaAccount().then((a) => {
+    getViewerAccount().then((a) => {
       setAccount(a);
       setReady(true);
     });
-    return subscribeCinemanaAccount(setAccount);
+    return subscribeViewerAccount(setAccount);
   }, []);
 
   useEffect(() => {
-    if (!active || !editing) return;
+    if (!active || !form) return;
     return pushBackHandler(() => {
-      setEditing(false);
+      setForm(null);
       setJustChanged(true);
       return true;
-    }, "CinemanaAccountPanel");
-  }, [active, editing]);
+    }, "AccountPanel");
+  }, [active, form]);
 
   if (!ready) return null;
 
-  if (editing && !account) {
+  if (form && !account) {
     return (
-      <LoginForm
+      <AccountForm
+        kind={form}
         lang={lang}
         active={active}
         navHandle={navHandle}
         firstRowRef={firstRowRef}
         onDone={() => {
-          setEditing(false);
+          setForm(null);
           setJustChanged(true);
         }}
       />
@@ -75,15 +79,15 @@ export default function CinemanaAccountPanel({ lang, active, navHandle, firstRow
   return (
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>{ar ? "حساب سينمانا" : "Cinemana account"}</Text>
+        <Text style={styles.cardTitle}>{ar ? "الحساب" : "Account"}</Text>
         <Text style={styles.cardDescription}>
           {account
             ? ar
-              ? `مسجّل الدخول باسم ${account.displayName || account.username}. مستوى المحتوى في الحساب: ${account.level}.`
-              : `Signed in as ${account.displayName || account.username}. Account content level: ${account.level}.`
+              ? `مسجّل الدخول باسم ${account.username}. قائمتي وسجل المشاهدة وأماكن التوقف محفوظة في حسابك، وتعود عند تسجيل الدخول على أي جهاز أو بعد إعادة تثبيت التطبيق.`
+              : `Signed in as ${account.username}. My List, watch history and resume points are saved in your account and come back when you sign in on any TV or after reinstalling the app.`
             : ar
-              ? "سجّل الدخول بحسابك في سينمانا (شبكتي) لتظهر الأعمال التي لا يعرضها المصدر إلا للحسابات المسجّلة. كلمة المرور تُرسل إلى سينمانا مباشرة ولا تُحفظ على الجهاز، ولا تمر بخادمنا. بدون حساب يعمل التطبيق كما هو."
-              : "Sign in with your Cinemana (Shabakaty) account to see titles the source only shows to signed-in accounts. The password goes straight to Cinemana, is not kept on this TV and never passes through our server. Without an account the app works as before."}
+              ? "أنشئ حسابًا باسم مستخدم ورمز من 4 أرقام لتُحفظ قائمتي وسجل المشاهدة وأماكن التوقف، وتعود على أي جهاز أو بعد إعادة تثبيت التطبيق. ما شاهدته على هذا الجهاز يُنقل إلى الحساب الجديد."
+              : "Create an account with a username and a 4-digit PIN to keep My List, watch history and resume points - they come back on any TV or after reinstalling the app. What you've watched on this TV moves into the new account."}
         </Text>
       </View>
 
@@ -91,36 +95,58 @@ export default function CinemanaAccountPanel({ lang, active, navHandle, firstRow
         <ActionRow
           ref={firstRowRef}
           icon={LogOut}
-          label={ar ? "تسجيل الخروج" : "Sign out"}
-          status={ar ? "يعود التطبيق للعمل بدون حساب" : "The app goes back to working without an account"}
+          label={confirmLogout ? (ar ? "اضغط مرة أخرى لتسجيل الخروج" : "Press again to sign out") : ar ? "تسجيل الخروج" : "Sign out"}
+          status={
+            ar
+              ? "تُزال قائمتي وسجل المشاهدة من هذا الجهاز فقط، وتبقى محفوظة في حسابك."
+              : "My List and the watch history are removed from this TV only - they stay saved in your account."
+          }
+          statusError={confirmLogout}
           onPress={() => {
-            logoutCinemana().then(() => setJustChanged(true));
+            if (!confirmLogout) {
+              setConfirmLogout(true);
+              return;
+            }
+            setConfirmLogout(false);
+            logoutViewer().then(() => setJustChanged(true));
           }}
+          onFocusChange={(f) => !f && setConfirmLogout(false)}
           hasTVPreferredFocus={justChanged}
           nextFocusLeft={navHandle}
         />
       ) : (
-        <ActionRow
-          ref={firstRowRef}
-          icon={LogIn}
-          label={ar ? "تسجيل الدخول" : "Sign in"}
-          status={ar ? "اضغط لإدخال البريد أو اسم المستخدم وكلمة المرور" : "Press to enter your email or username and password"}
-          onPress={() => setEditing(true)}
-          hasTVPreferredFocus={justChanged}
-          nextFocusLeft={navHandle}
-        />
+        <>
+          <ActionRow
+            ref={firstRowRef}
+            icon={LogIn}
+            label={ar ? "تسجيل الدخول" : "Sign in"}
+            status={ar ? "لديك حساب؟ أدخل اسم المستخدم والرمز" : "Have an account? Enter the username and PIN"}
+            onPress={() => setForm("login")}
+            hasTVPreferredFocus={justChanged}
+            nextFocusLeft={navHandle}
+          />
+          <ActionRow
+            icon={UserPlus}
+            label={ar ? "إنشاء حساب" : "Create account"}
+            status={ar ? "اختر اسم مستخدم ورمزًا من 4 أرقام" : "Pick a username and a 4-digit PIN"}
+            onPress={() => setForm("register")}
+            nextFocusLeft={navHandle}
+          />
+        </>
       )}
     </ScrollView>
   );
 }
 
-function LoginForm({
+function AccountForm({
+  kind,
   lang,
   active,
   navHandle,
   firstRowRef,
   onDone,
 }: {
+  kind: FormKind;
   lang: Lang;
   active: boolean;
   navHandle?: number;
@@ -129,26 +155,27 @@ function LoginForm({
 }) {
   const ar = lang === "ar";
   const [field, setField] = useState<Field>("username");
-  const [texts, setTexts] = useState<Record<Field, FieldText>>({ username: { value: "", cursor: 0 }, password: { value: "", cursor: 0 } });
-  const [showPassword, setShowPassword] = useState(false);
+  const [texts, setTexts] = useState<Record<Field, FieldText>>({ username: { value: "", cursor: 0 }, pin: { value: "", cursor: 0 } });
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<LoginError | "empty" | null>(null);
+  const [error, setError] = useState<AccountError | "empty" | null>(null);
   // The keyboard's callbacks stay the same across renders (it is memoized - see VirtualKeyboard);
   // they read the field being typed into from here.
   const fieldRef = useRef<Field>("username");
   fieldRef.current = field;
 
-  const edit = React.useCallback((fn: (t: FieldText) => FieldText) => {
+  const edit = React.useCallback((fn: (t: FieldText, f: Field) => FieldText) => {
     setError(null);
     const f = fieldRef.current;
-    setTexts((all) => ({ ...all, [f]: fn(all[f]) }));
+    setTexts((all) => ({ ...all, [f]: fn(all[f], f) }));
   }, []);
   const insert = React.useCallback(
     (text: string) =>
-      edit(({ value, cursor }) => {
-        const room = MAX_LEN - value.length;
-        if (room <= 0) return { value, cursor };
-        const add = text.slice(0, room);
+      edit(({ value, cursor }, f) => {
+        // The PIN takes digits only, 4 of them; the username no spaces.
+        const clean = f === "pin" ? text.replace(/\D/g, "") : text.replace(/\s/g, "");
+        const room = (f === "pin" ? 4 : MAX_USERNAME) - value.length;
+        const add = clean.slice(0, Math.max(0, room));
+        if (!add) return { value, cursor };
         return { value: value.slice(0, cursor) + add + value.slice(cursor), cursor: cursor + add.length };
       }),
     [edit]
@@ -165,7 +192,7 @@ function LoginForm({
     (step: -1 | 1) => edit(({ value, cursor }) => ({ value, cursor: Math.min(value.length, Math.max(0, cursor + step)) })),
     [edit]
   );
-  const space = React.useCallback(() => insert(" "), [insert]);
+  const space = React.useCallback(() => {}, []);
 
   // The remote's own keys type into the selected field: number keys, letters on remotes/keyboards
   // that have them, delete, and rewind/forward (or channel -/+) move the cursor. See
@@ -191,49 +218,51 @@ function LoginForm({
   const submit = async () => {
     if (busy) return;
     const username = texts.username.value;
-    const password = texts.password.value;
-    if (!username.trim() || !password) {
+    const pin = texts.pin.value;
+    if (!username.trim() || pin.length !== 4) {
       setError("empty");
       return;
     }
     setBusy(true);
     setError(null);
-    const res = await loginCinemana(username, password, lang);
+    const res = await (kind === "register" ? registerViewer : loginViewer)(username, pin);
     setBusy(false);
-    if (res.ok) {
-      setTexts((all) => ({ ...all, password: { value: "", cursor: 0 } }));
-      onDone();
-    } else setError(res.error);
+    if (res.ok) onDone();
+    else setError(res.error);
   };
 
-  const errorText =
-    error === "empty"
-      ? ar
-        ? "أدخل اسم المستخدم وكلمة المرور"
-        : "Enter the username and password"
-      : error === "credentials"
-        ? ar
-          ? "اسم المستخدم أو كلمة المرور غير صحيحة"
-          : "Wrong username or password"
-        : error === "network"
-          ? ar
-            ? "تعذّر الاتصال بسينمانا - تأكد من الإنترنت"
-            : "Couldn't reach Cinemana - check the connection"
-          : error
-            ? ar
-              ? "رفضت سينمانا الطلب، حاول لاحقًا"
-              : "Cinemana refused the request, try later"
-            : null;
+  const errorText = (() => {
+    switch (error) {
+      case "empty":
+        return ar ? "أدخل اسم المستخدم والرمز المكوّن من 4 أرقام" : "Enter the username and the 4-digit PIN";
+      case "taken":
+        return ar ? "اسم المستخدم مستخدم من قبل، اختر اسمًا آخر" : "That username is taken, pick another";
+      case "wrong":
+        return ar ? "اسم المستخدم أو الرمز غير صحيح" : "Wrong username or PIN";
+      case "locked":
+        return ar ? "محاولات خاطئة كثيرة - حاول بعد 15 دقيقة" : "Too many wrong tries - try again in 15 minutes";
+      case "busy":
+        return ar ? "محاولات كثيرة - انتظر دقيقة" : "Too many tries - wait a minute";
+      case "invalidUsername":
+        return ar ? "اسم المستخدم من 3 إلى 24 حرفًا أو رقمًا، بدون مسافات" : "The username is 3-24 letters or digits, no spaces";
+      case "invalidPin":
+        return ar ? "الرمز 4 أرقام" : "The PIN is 4 digits";
+      case "network":
+        return ar ? "تعذّر الاتصال بالخادم - حاول مرة أخرى" : "Couldn't reach the server - try again";
+      default:
+        return null;
+    }
+  })();
 
-  const pw = texts.password;
+  const pin = texts.pin;
   return (
     <View style={styles.formRoot}>
       <View style={styles.formFields}>
-        <Text style={styles.cardTitle}>{ar ? "تسجيل الدخول إلى سينمانا" : "Sign in to Cinemana"}</Text>
+        <Text style={styles.cardTitle}>{kind === "register" ? (ar ? "إنشاء حساب" : "Create account") : ar ? "تسجيل الدخول" : "Sign in"}</Text>
         <FieldRow
           ref={firstRowRef}
           icon={UserRound}
-          label={ar ? "البريد أو اسم المستخدم" : "Email or username"}
+          label={ar ? "اسم المستخدم" : "Username"}
           text={texts.username}
           selected={field === "username"}
           onPress={() => setField("username")}
@@ -242,23 +271,16 @@ function LoginForm({
         />
         <FieldRow
           icon={KeyRound}
-          label={ar ? "كلمة المرور" : "Password"}
-          text={showPassword ? pw : { value: "•".repeat(pw.value.length), cursor: pw.cursor }}
-          selected={field === "password"}
-          onPress={() => setField("password")}
+          label={ar ? "الرمز (4 أرقام)" : "PIN (4 digits)"}
+          text={{ value: "•".repeat(pin.value.length), cursor: pin.cursor }}
+          selected={field === "pin"}
+          onPress={() => setField("pin")}
           nextFocusLeft={navHandle}
         />
         <ActionRow
-          icon={showPassword ? EyeOff : Eye}
-          label={showPassword ? (ar ? "إخفاء كلمة المرور" : "Hide password") : ar ? "إظهار كلمة المرور" : "Show password"}
-          compact
-          onPress={() => setShowPassword((v) => !v)}
-          nextFocusLeft={navHandle}
-        />
-        <ActionRow
-          icon={LogIn}
-          label={ar ? "دخول" : "Sign in"}
-          status={busy ? (ar ? "جارٍ تسجيل الدخول..." : "Signing in...") : errorText ?? undefined}
+          icon={kind === "register" ? UserPlus : LogIn}
+          label={kind === "register" ? (ar ? "إنشاء الحساب" : "Create the account") : ar ? "دخول" : "Sign in"}
+          status={busy ? (ar ? "جارٍ الاتصال... قد يستغرق حتى دقيقة" : "Connecting... can take up to a minute") : errorText ?? undefined}
           statusError={!!errorText && !busy}
           busy={busy}
           onPress={submit}
@@ -266,8 +288,8 @@ function LoginForm({
         />
         <Text style={styles.hint}>
           {ar
-            ? "اختر الخانة ثم اكتب. الأسهم ‹ › تحرّك مؤشر الكتابة داخل النص لتعديله أو الحذف منه. زر abc يكتب الحرف التالي كبيرًا، و #+= للرموز، والكرة الأرضية للعربية. أزرار الأرقام في الريموت تكتب مباشرة، وزر الرجوع يلغي."
-            : "Pick a field, then type. The ‹ › keys move the cursor inside the text to edit or delete. abc makes the next letter a capital, #+= the symbols, the globe Arabic. The remote's number keys type directly; Back cancels."}
+            ? "اختر الخانة ثم اكتب. في خانة الرمز اكتب 4 أرقام بأزرار الريموت أو من لوحة المفاتيح. الأسهم ‹ › تحرّك مؤشر الكتابة. زر الرجوع يلغي."
+            : "Pick a field, then type. For the PIN type 4 digits with the remote's number keys or the keyboard. ‹ › move the cursor. Back cancels."}
         </Text>
       </View>
       <View style={styles.formKeyboard}>
@@ -312,19 +334,28 @@ const ActionRow = React.forwardRef<
     status?: string;
     statusError?: boolean;
     busy?: boolean;
-    compact?: boolean;
     onPress: () => void;
+    onFocusChange?: (focused: boolean) => void;
     hasTVPreferredFocus?: boolean;
     nextFocusLeft?: number;
   }
->(function ActionRow({ icon: Icon, label, status, statusError, busy, compact, onPress, hasTVPreferredFocus, nextFocusLeft }, ref) {
+>(function ActionRow({ icon: Icon, label, status, statusError, busy, onPress, onFocusChange, hasTVPreferredFocus, nextFocusLeft }, ref) {
   return (
-    <Focusable ref={ref} onPress={onPress} hasTVPreferredFocus={hasTVPreferredFocus} nextFocusLeft={nextFocusLeft} scaleTo={1} focusRadius={s(14)} clipFocusOverflow>
+    <Focusable
+      ref={ref}
+      onPress={onPress}
+      onFocusChange={onFocusChange}
+      hasTVPreferredFocus={hasTVPreferredFocus}
+      nextFocusLeft={nextFocusLeft}
+      scaleTo={1}
+      focusRadius={s(14)}
+      clipFocusOverflow
+    >
       {(focused: boolean) => (
-        <View style={[styles.row, compact && styles.rowCompact, focused && styles.rowFocused]}>
+        <View style={[styles.row, focused && styles.rowFocused]}>
           <View style={{ flex: 1 }}>
-            <Text style={[styles.rowLabel, focused && styles.textFocused]}>{label}</Text>
-            {!!status && <Text style={[styles.rowStatus, statusError && styles.statusError, focused && styles.textFocusedMuted]}>{status}</Text>}
+            <Text style={[styles.rowLabel, focused && styles.textFocused, statusError && styles.statusError]}>{label}</Text>
+            {!!status && <Text style={[styles.rowStatus, statusError && styles.statusError, focused && !statusError && styles.textFocusedMuted]}>{status}</Text>}
           </View>
           {busy ? <ActivityIndicator color={focused ? "#000" : "#fff"} size="small" /> : <Icon size={s(18)} color={focused ? "#000" : colors.textMuted} strokeWidth={2.2} />}
         </View>
@@ -359,11 +390,10 @@ const styles = StyleSheet.create({
     paddingVertical: s(18),
     gap: s(16),
   },
-  rowCompact: { paddingVertical: s(10) },
   rowFocused: { backgroundColor: "#fff", borderColor: "#fff" },
   rowLabel: { color: "#fff", fontSize: fs(15), lineHeight: fs(24), fontFamily: font.semiBold },
   rowStatus: { color: colors.textMuted, fontSize: fs(12), lineHeight: fs(19), fontFamily: font.regular },
-  statusError: { color: "#f87171" },
+  statusError: { color: "#dc2626" },
   textFocused: { color: "#000" },
   textFocusedMuted: { color: "rgba(0,0,0,0.6)" },
   formRoot: { flex: 1, flexDirection: "row", paddingTop: s(40), gap: s(28) },

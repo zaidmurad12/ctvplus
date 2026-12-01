@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { View, Text, Image, ScrollView, StyleSheet, findNodeHandle, NativeEventEmitter, NativeModules, Linking, ActivityIndicator } from "react-native";
-import { Check, Settings as SettingsIcon, Captions, ChevronLeft, Download, RefreshCw, Clapperboard, UserRound } from "lucide-react-native";
-import CinemanaAccountPanel from "../components/CinemanaAccountPanel";
+import { Check, Settings as SettingsIcon, Captions, ChevronLeft, Download, RefreshCw, Clapperboard, UserRound, Trash2 } from "lucide-react-native";
+import AccountPanel from "../components/AccountPanel";
 import Focusable from "../components/Focusable";
 import { useFocusClamp } from "../useFocusClamp";
 import { colors, font, focusShadowTight, radius, spacing, SIDEBAR_LOGO, PAGE_TITLE_LEFT } from "../theme";
@@ -44,6 +44,8 @@ interface Props {
   onChangeOnlyAvailable: (on: boolean) => void;
   familyFilter: boolean;
   onChangeFamilyFilter: (on: boolean) => void;
+  // Deletes the whole watch history (App.tsx clearHistory) - My List stays.
+  onClearHistory: () => void;
   onBack: () => void;
   // True only while `section === "settings"` in App.tsx - this component actually stays mounted
   // (hidden via style, never unmounted) for as long as a video isn't playing, the same "keep it
@@ -99,14 +101,14 @@ function useHandleGroup<K extends string>(keys: readonly K[]) {
 
 const NAV_KEYS = ["system", "content", "subtitles", "account"] as const;
 const SYSTEM_KEYS = ["lang", "uiSize", "update"] as const;
-const CONTENT_KEYS = ["onlyAvailable", "familyFilter"] as const;
+const CONTENT_KEYS = ["onlyAvailable", "familyFilter", "clearHistory"] as const;
 const SUBTITLE_KEYS = ["language", "font", "weight", "size", "color", "background"] as const;
 const ACCOUNT_KEYS = ["first"] as const;
 
 // Two-pane layout (a fixed nav rail + a scrollable content panel) instead of pill tabs across
 // the top - closer to how an actual TV settings app (or System Preferences) is organized, and
 // gives the tab list room to grow past two entries without crowding a single row.
-export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, onChangeSubtitleSettings, uiScale, onChangeUiScale, onlyAvailable, onChangeOnlyAvailable, familyFilter, onChangeFamilyFilter, onBack, active }: Props) {
+export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, onChangeSubtitleSettings, uiScale, onChangeUiScale, onlyAvailable, onChangeOnlyAvailable, familyFilter, onChangeFamilyFilter, onClearHistory, onBack, active }: Props) {
   const [tab, setTab] = useState<Tab>("system");
   // The subtitle preview sits on a real film still (a popular title's backdrop) - the bundled
   // picture stays as the fallback (offline, or if the fetch fails).
@@ -329,7 +331,7 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
 
           </ScrollView>
         ) : tab === "account" ? (
-          <CinemanaAccountPanel lang={lang} active={active} navHandle={nav.handleOf("account")} firstRowRef={accountRows.setRef("first")} />
+          <AccountPanel lang={lang} active={active} navHandle={nav.handleOf("account")} firstRowRef={accountRows.setRef("first")} />
         ) : tab === "content" ? (
           <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
             <SettingsCard
@@ -368,13 +370,23 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
                   onChange={onChangeFamilyFilter}
                   onFocusChange={toFirstContentRowIfFromNav}
                   nextFocusUp={content.handleOf("onlyAvailable")}
-                  // Last row: down stays here (was unset, and Android's own nearest-neighbor search
-                  // jumped out to the sidebar). Only LEFT leaves the panel.
-                  nextFocusDown={content.handleOf("familyFilter")}
+                  nextFocusDown={content.handleOf("clearHistory")}
                   nextFocusLeft={nav.handleOf("content")}
                 />
               </SettingsRow>
             </SettingsCard>
+
+            <ClearHistoryRow
+              ref={content.setRef("clearHistory")}
+              lang={lang}
+              onConfirm={onClearHistory}
+              onFocusChange={toFirstContentRowIfFromNav}
+              nextFocusUp={content.handleOf("familyFilter")}
+              // Last row: down stays here (Android's own nearest-neighbor search jumped out to the
+              // sidebar). Only LEFT leaves the panel.
+              nextFocusDown={content.handleOf("clearHistory")}
+              nextFocusLeft={nav.handleOf("content")}
+            />
           </ScrollView>
         ) : (
           <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -744,6 +756,69 @@ const UpdateRow = React.forwardRef<
             <Download size={s(18)} color={focused ? "#000" : "#fff"} strokeWidth={2.2} />
           ) : (
             <RefreshCw size={s(16)} color={focused ? "#000" : colors.textMuted} strokeWidth={2.2} />
+          )}
+        </View>
+      )}
+    </Focusable>
+  );
+});
+
+// Settings > Content: deletes the whole watch history. The first press only asks ("press again to
+// delete"); a second press within a few seconds deletes. Moving away cancels.
+const ClearHistoryRow = React.forwardRef<
+  View,
+  { lang: Lang; onConfirm: () => void; nextFocusUp?: number; nextFocusDown?: number; nextFocusLeft?: number; onFocusChange?: (focused: boolean) => void }
+>(function ClearHistoryRow({ lang, onConfirm, nextFocusUp, nextFocusDown, nextFocusLeft, onFocusChange }, ref) {
+  const [state, setState] = useState<"idle" | "confirm" | "done">("idle");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+  const ar = lang === "ar";
+  const press = () => {
+    if (timer.current) clearTimeout(timer.current);
+    if (state === "confirm") {
+      onConfirm();
+      setState("done");
+      timer.current = setTimeout(() => setState("idle"), 4000);
+    } else {
+      setState("confirm");
+      timer.current = setTimeout(() => setState("idle"), 6000);
+    }
+  };
+  const status =
+    state === "confirm"
+      ? ar ? "اضغط مرة أخرى لتأكيد الحذف" : "Press again to confirm"
+      : state === "done"
+        ? ar ? "تم حذف سجل المشاهدة" : "Watch history deleted"
+        : ar ? "يحذف متابعة المشاهدة والحلقات المشاهدة وأماكن التوقف. قائمتي لا تتأثر." : "Deletes continue watching, watched episodes and resume points. My List is kept.";
+  return (
+    <Focusable
+      ref={ref}
+      onPress={press}
+      onFocusChange={(f) => {
+        onFocusChange?.(f);
+        if (!f && state === "confirm") setState("idle");
+      }}
+      nextFocusUp={nextFocusUp}
+      nextFocusDown={nextFocusDown}
+      nextFocusLeft={nextFocusLeft}
+      scaleTo={1}
+      focusRadius={s(14)}
+      clipFocusOverflow
+    >
+      {(focused: boolean) => (
+        <View style={[styles.versionCard, focused && styles.versionCardFocused]}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.versionValue, focused && styles.versionValueFocused, state === "confirm" && styles.dangerText]}>
+              {ar ? "حذف سجل المشاهدة بالكامل" : "Delete all watch history"}
+            </Text>
+            <Text style={[styles.versionLabel, focused && styles.versionLabelFocused, state === "confirm" && styles.dangerText]}>{status}</Text>
+          </View>
+          {state === "done" ? (
+            <Check size={s(18)} color={focused ? "#000" : "#4ade80"} strokeWidth={2.4} />
+          ) : (
+            <Trash2 size={s(18)} color={state === "confirm" ? "#dc2626" : focused ? "#000" : colors.textMuted} strokeWidth={2.2} />
           )}
         </View>
       )}
@@ -1281,6 +1356,7 @@ const styles = StyleSheet.create({
   versionValue: { color: "#fff", fontSize: fs(15), lineHeight: fs(24), fontFamily: font.semiBold },
   versionValueAvailable: { color: "#4ade80" },
   versionValueFocused: { color: "#000" },
+  dangerText: { color: "#dc2626" },
   versionNotes: { color: colors.textMuted, fontSize: fs(12), lineHeight: fs(19), fontFamily: font.regular, marginTop: s(4) },
   progressTrack: { height: s(4), borderRadius: 2, backgroundColor: "rgba(255,255,255,0.15)", marginTop: s(8), overflow: "hidden" },
   progressFill: { height: "100%", borderRadius: 2, backgroundColor: colors.accentRed },

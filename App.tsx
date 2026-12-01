@@ -18,6 +18,8 @@ import { FocusScopeContext, type FocusScope } from "./src/components/Focusable";
 import FocusBlockView from "./src/components/FocusBlockView";
 import ExitDialog from "./src/components/ExitDialog";
 import { OnlyAvailableContext, isAvailable } from "./src/availability";
+import { removeWatchProgress, clearWatchProgress } from "./src/watchProgress";
+import { useAccountSync } from "./src/accountSync";
 
 // Every screen (and Sidebar) is lazy-loaded, not statically imported - each one's own
 // `StyleSheet.create({...})` calls s()/fs() (see scale.ts) at the moment that module is first
@@ -668,6 +670,40 @@ export default function App() {
     setHistory((prev) => [{ movie, watchedAt: Date.now() }, ...prev.filter((h) => h.movie.id !== movie.id)].slice(0, MAX_HISTORY));
   }, []);
 
+  // Deleting watch history - one title (its page's "remove from watch history" button) or all of
+  // it (Settings > Content). Everything "watched" goes: the history entry, the Library's continue-
+  // watching progress, the last-episode marker and the watched-episode ticks. My List stays.
+  const removeFromHistory = useCallback((movieId: string) => {
+    setHistory((prev) => prev.filter((h) => h.movie.id !== movieId));
+    setLastEpisodes((prev) => {
+      if (!(movieId in prev)) return prev;
+      const next = { ...prev };
+      delete next[movieId];
+      return next;
+    });
+    setWatchedEpisodes((prev) => prev.filter((k) => !k.startsWith(`${movieId}:`)));
+    removeWatchProgress([movieId, `series:${movieId}`]);
+  }, []);
+  const clearHistory = useCallback(() => {
+    setHistory([]);
+    setLastEpisodes({});
+    setWatchedEpisodes([]);
+    clearWatchProgress();
+  }, []);
+  const isInHistory = (id: string) => history.some((h) => h.movie.id === id);
+
+  // Settings > Account: the signed-in account keeps these lists on the server (see accountSync.ts).
+  useAccountSync({
+    ready: settingsLoaded && lastEpisodesLoaded.current,
+    state: { watchLater, history, watchedEpisodes, lastEpisodes },
+    apply: (next) => {
+      setWatchLater(next.watchLater);
+      setHistory(next.history);
+      setWatchedEpisodes(next.watchedEpisodes);
+      setLastEpisodes(next.lastEpisodes);
+    },
+  });
+
   const episodeKey = (movieId: string, seasonNumber: number, episodeNumber: number) => `${movieId}:${seasonNumber}:${episodeNumber}`;
   // Wrapped in useCallback (was a plain inline function) for the same reason closePerson/
   // closeMovieDetails already are (see their own comment) - this is a prop threaded through two
@@ -1004,6 +1040,7 @@ export default function App() {
                       onChangeOnlyAvailable={setOnlyAvailable}
                       familyFilter={familyFilter}
                       onChangeFamilyFilter={setFamilyFilter}
+                      onClearHistory={clearHistory}
                       onBack={() => setSection("home")}
                       // See SettingsScreen's own comment on why this - not just being mounted -
                       // is what its back-handler push has to be gated on: it stays mounted
@@ -1041,6 +1078,8 @@ export default function App() {
                   lang={lang}
                   isFavorite={isWatchLater(selectedMovie.id)}
                   onToggleFavorite={() => toggleWatchLater(selectedMovie)}
+                  inHistory={isInHistory(selectedMovie.id)}
+                  onRemoveFromHistory={() => removeFromHistory(selectedMovie.id)}
                   onPlay={playFromDetails}
                   onSelectPerson={setSelectedPerson}
                   onSelectMovie={setSelectedMovie}
