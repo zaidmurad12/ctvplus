@@ -43,6 +43,13 @@ const SIDE_FADE_AT = [0, 0.04, 0.08, 0.12, 0.16, 0.2, 0.24, 0.28, 0.32, 0.36, 0.
 const BOTTOM_FADE = [...SIDE_FADE].reverse();
 const BOTTOM_FADE_AT = [0, 0.4, 0.44, 0.48, 0.52, 0.56, 0.6, 0.64, 0.68, 0.72, 0.76, 0.8, 0.83, 0.86, 0.88, 1];
 
+// Transparent -> about 30% black over ~s(150) above the first row, then holding to the bottom edge.
+const ROW_SHADE = ["rgba(0,0,0,0)", "rgba(0,0,0,0.06)", "rgba(0,0,0,0.16)", "rgba(0,0,0,0.26)", "rgba(0,0,0,0.3)"];
+const ROW_SHADE_RAMP = s(150);
+const ROW_SHADE_H = HERO_HEIGHT - FIRST_ROW_TOP + ROW_SHADE_RAMP;
+const ramp = ROW_SHADE_RAMP / ROW_SHADE_H;
+const ROW_SHADE_AT = [0, ramp * 0.25, ramp * 0.5, ramp * 0.75, ramp];
+
 interface Props {
   movies: Movie[];
   lang: Lang;
@@ -185,6 +192,9 @@ function HomeHero({ movies, lang, active, onOpen, onPlay, savedIds, onToggleSave
         <LinearGradient colors={SIDE_FADE} locations={SIDE_FADE_AT} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
       </View>
       <LinearGradient colors={BOTTOM_FADE} locations={BOTTOM_FADE_AT} style={StyleSheet.absoluteFill} pointerEvents="none" />
+      {/* A very light extra shade just above the first row, fading in gently, so the cards stand a
+          little apart from the picture (v256, per request - kept deliberately faint). */}
+      <LinearGradient colors={ROW_SHADE} locations={ROW_SHADE_AT} style={styles.rowShade} pointerEvents="none" />
 
       {/* One column anchored to the bottom: details grow upwards, the button and dots stay put. */}
       <View style={styles.column}>
@@ -354,6 +364,7 @@ const styles = StyleSheet.create({
   buttonFocused: { backgroundColor: "#fff" },
   buttonText: { color: "#fff", fontSize: fs(17), fontFamily: font.bold, includeFontPadding: false },
   buttonTextFocused: { color: "#000" },
+  rowShade: { position: "absolute", left: 0, right: 0, bottom: 0, height: ROW_SHADE_H },
   // Centred, just above the first row.
   dots: { position: "absolute", left: 0, right: 0, bottom: HERO_HEIGHT - FIRST_ROW_TOP + s(16), flexDirection: "row", justifyContent: "center", alignItems: "center", gap: s(9) },
   dot: { width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: "rgba(255,255,255,0.35)" },

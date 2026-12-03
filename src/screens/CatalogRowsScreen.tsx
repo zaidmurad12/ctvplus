@@ -3,7 +3,7 @@ import { View, Text, ScrollView, StyleSheet, ActivityIndicator, findNodeHandle }
 import type { Movie } from "../api";
 import { fetchMoviesPage } from "../api";
 import OpenCardRow, { useOpenCell } from "../components/OpenCardRow";
-import { FilterBar } from "./BrowseScreen";
+import { FilterBar } from "../components/FilterBar";
 import { colors, font, spacing, SIDEBAR_LOGO, PAGE_TITLE_LEFT } from "../theme";
 import PageTitle from "../components/PageTitle";
 import { s, fs } from "../scale";

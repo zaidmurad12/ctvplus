@@ -8,7 +8,7 @@ import { pickBestServers } from "../streamSelect";
 import Focusable from "../components/Focusable";
 import FocusRing from "../components/FocusRing";
 import MovieCard from "../components/MovieCard";
-import { colors, font, focusShadow, focusShadowTight, radius, spacing } from "../theme";
+import { button, colors, font, focusShadowTight, radius, spacing } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, pickText, t, genreName, countryName, upcomingLabel } from "../i18n";
 import type { SelectedPerson } from "./PersonScreen";
@@ -1220,26 +1220,21 @@ function DetailButton({
       onFocusChange={onFocusChange}
       hasTVPreferredFocus={hasTVPreferredFocus}
       nextFocusDown={nextFocusDown}
-      scaleTo={1.05}
+      scaleTo={1}
+      focusRadius={radius.button}
+      clipFocusOverflow
     >
-      {(focused: boolean) => (
-        <View
-          style={[
-            styles.detailBtn,
-            iconOnly && styles.detailBtnIconOnly,
-            filled ? styles.detailBtnFilled : styles.detailBtnOutline,
-            focused && (filled ? styles.detailBtnFocusedFilled : styles.detailBtnFocusedOutline),
-            focused && focusShadow,
-          ]}
-        >
-          <Icon
-            size={s(16)}
-            color={filled ? "#000" : active ? colors.accentRed : "#fff"}
-            fill={iconFill ? (filled ? "#000" : colors.accentRed) : "none"}
-          />
-          {!iconOnly && <Text style={[styles.detailBtnText, filled && styles.detailBtnTextFilled]}>{label}</Text>}
-        </View>
-      )}
+      {(focused: boolean) => {
+        // The slider's look: soft fill at rest, white with black content on focus. `filled` (Watch
+        // now) no longer stays white at rest - the focused button is the only white one.
+        const tint = focused ? "#000" : active ? colors.accentRed : "#fff";
+        return (
+          <View style={[styles.detailBtn, iconOnly && styles.detailBtnIconOnly, focused && styles.detailBtnFocused]}>
+            <Icon size={s(17)} color={tint} fill={iconFill || (active && !filled) ? tint : "none"} />
+            {!iconOnly && <Text style={[styles.detailBtnText, focused && styles.detailBtnTextFocused]}>{label}</Text>}
+          </View>
+        );
+      }}
     </Focusable>
   );
 }
@@ -1352,20 +1347,17 @@ const styles = StyleSheet.create({
   detailBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: s(8),
+    justifyContent: "center",
+    gap: s(9),
+    height: s(48),
     paddingHorizontal: s(26),
-    paddingVertical: s(14),
-    borderRadius: radius.pill,
-    borderWidth: 2,
-    borderColor: "transparent",
+    borderRadius: radius.button,
+    backgroundColor: button.rest,
   },
-  detailBtnIconOnly: { paddingHorizontal: s(16) },
-  detailBtnFilled: { backgroundColor: "#fff" },
-  detailBtnOutline: { backgroundColor: "rgba(24,24,27,0.6)", borderColor: "rgba(255,255,255,0.2)" },
-  detailBtnFocusedFilled: { borderColor: "rgba(255,255,255,0.5)" },
-  detailBtnFocusedOutline: { borderColor: "#fff", backgroundColor: "rgba(255,255,255,0.12)" },
-  detailBtnText: { color: "#fff", fontSize: fs(13), fontFamily: font.extraBold },
-  detailBtnTextFilled: { color: "#000" },
+  detailBtnIconOnly: { width: s(48), paddingHorizontal: 0 },
+  detailBtnFocused: { backgroundColor: button.focused },
+  detailBtnText: { color: button.text, fontSize: fs(14), fontFamily: font.bold, includeFontPadding: false },
+  detailBtnTextFocused: { color: button.textFocused },
   scrollHint: { position: "absolute", bottom: s(14), left: 0, right: 0, alignItems: "center", gap: s(3) },
   scrollHintText: { color: "#fff", fontSize: fs(11), fontFamily: font.bold },
   body: { paddingHorizontal: s(32), paddingLeft: spacing.contentStart },

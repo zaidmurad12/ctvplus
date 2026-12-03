@@ -3,7 +3,7 @@ import { Animated, StyleSheet, Text, View } from "react-native";
 import { ChevronDown, ChevronUp } from "lucide-react-native";
 import type { Season } from "../api";
 import { Lang, pickText } from "../i18n";
-import { colors, font, radius } from "../theme";
+import { button, colors, font, radius } from "../theme";
 import { s, fs } from "../scale";
 
 // The season's own name when it has a real one ("Book One: Water"), otherwise "موسم 2" /
@@ -37,7 +37,9 @@ export default function SeasonButtonFace({
 
   const label = season ? seasonLabel(season, lang) : "";
   const labelParts = /^(.*\s)(\d+)$/.exec(label);
-  const arrowColor = active ? "#fff" : colors.textMuted;
+  const arrowColor = focused ? "#000" : active ? "#fff" : colors.textMuted;
+  const textStyle = focused ? [styles.text, styles.textFocused] : styles.text;
+  const numberStyle = focused ? [styles.number, styles.textFocused] : styles.number;
   // Beside the season number: Arabic "موسم 2" shows its number on the left, English "Season 2" on
   // the right.
   const arrows = (
@@ -53,20 +55,20 @@ export default function SeasonButtonFace({
         lang === "ar" ? (
           <>
             {arrows}
-            <Text style={styles.number}>{labelParts[2]}</Text>
-            <Text style={styles.text}>{labelParts[1].trim()}</Text>
+            <Text style={numberStyle}>{labelParts[2]}</Text>
+            <Text style={textStyle}>{labelParts[1].trim()}</Text>
           </>
         ) : (
           <>
-            <Text style={styles.text}>{labelParts[1].trim()}</Text>
-            <Text style={styles.number}>{labelParts[2]}</Text>
+            <Text style={textStyle}>{labelParts[1].trim()}</Text>
+            <Text style={numberStyle}>{labelParts[2]}</Text>
             {arrows}
           </>
         )
       ) : (
         <>
           {lang === "ar" && arrows}
-          <Text style={styles.text}>{label}</Text>
+          <Text style={textStyle}>{label}</Text>
           {lang !== "ar" && arrows}
         </>
       )}
@@ -81,13 +83,12 @@ const styles = StyleSheet.create({
     gap: s(12),
     marginEnd: s(4),
     paddingHorizontal: s(26),
-    paddingVertical: s(14),
-    borderRadius: radius.pill,
-    borderWidth: 2,
-    backgroundColor: "rgba(24,24,27,0.6)",
-    borderColor: "rgba(255,255,255,0.2)",
+    height: s(48),
+    borderRadius: radius.button,
+    backgroundColor: button.rest,
   },
-  buttonFocused: { borderColor: "#fff", backgroundColor: "rgba(255,255,255,0.12)" },
+  buttonFocused: { backgroundColor: button.focused },
+  textFocused: { color: button.textFocused },
   arrows: { alignItems: "center", marginVertical: -s(4) },
   text: { color: "#fff", fontSize: fs(13), fontFamily: font.extraBold },
   // Its line box trimmed to the digits themselves: the bigger number's default line height made

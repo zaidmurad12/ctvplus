@@ -6,7 +6,7 @@ import type { Movie } from "../api";
 import { posterUrl } from "../api";
 import Focusable from "./Focusable";
 import FocusRing from "./FocusRing";
-import { colors, font, focusShadowTight } from "../theme";
+import { colors, font } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, genreName, pickText, t } from "../i18n";
 
@@ -273,6 +273,7 @@ export const WideCard = React.memo(
     const meta = [movie.type === "series" ? t("series", lang) : t("movies", lang), movie.year, ...(movie.genres ?? []).slice(0, 1).map((g) => genreName(g, lang))]
       .filter(Boolean)
       .map(String);
+    const logo = movie.logoUrl || movie.titleLogo;
     return (
       <Focusable
         ref={ref}
@@ -302,9 +303,18 @@ export const WideCard = React.memo(
                   />
                 )}
                 <LinearGradient colors={WIDE_FADE} locations={WIDE_FADE_AT} style={wideStyles.fade} />
-                <Text numberOfLines={1} style={wideStyles.title}>
-                  {pickText(movie.titleAr, movie.titleEn, lang)}
-                </Text>
+                {/* The title's logo when it has one (v256), else its name. */}
+                {logo ? (
+                  showImage && (
+                    <View style={wideStyles.logoBox}>
+                      <LogoImage uri={posterUrl(logo, "w342")} height={Math.round(height * 0.22)} maxWidth={Math.round(width * 0.55)} />
+                    </View>
+                  )
+                ) : (
+                  <Text numberOfLines={1} style={wideStyles.title}>
+                    {pickText(movie.titleAr, movie.titleEn, lang)}
+                  </Text>
+                )}
               </View>
             </View>
             {/* One Text per fact: joined into one string, Arabic and Latin facts reorder (bidi). */}
@@ -332,6 +342,7 @@ const wideStyles = StyleSheet.create({
   clip: { flex: 1, borderRadius: s(14), overflow: "hidden" },
   image: { width: "100%", height: "100%" },
   fade: { position: "absolute", left: 0, right: 0, bottom: 0, height: "55%" },
+  logoBox: { position: "absolute", left: s(14), bottom: s(12) },
   title: {
     position: "absolute",
     left: s(14),

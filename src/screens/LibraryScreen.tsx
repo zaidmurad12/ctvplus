@@ -48,7 +48,6 @@ const CONTINUE_W = s(340);
 
 // The library: what you were watching (with how far you got), your favourites, and your history.
 export default function LibraryScreen({ lang, watchLater, history, lastEpisodes, active, onSelect }: Props) {
-  const scrollRef = useRef<any>(null);
   const railOffsets = useRef<number[]>([]);
   const lastScrolledTo = useRef<number | null>(null);
   const scrollToRail = (index: number) => {

@@ -6,7 +6,7 @@ import MovieCard from "../components/MovieCard";
 import OpenCardRow, { useOpenCell } from "../components/OpenCardRow";
 import { fillGrid } from "../gridLayout";
 import Focusable from "../components/Focusable";
-import { colors, font, spacing } from "../theme";
+import { button, colors, font, radius, spacing } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, t, formatDate } from "../i18n";
 import { pushBackHandler } from "../backStack";
@@ -378,15 +378,13 @@ const styles = StyleSheet.create({
     height: s(44),
     minWidth: s(100),
     paddingHorizontal: s(22),
-    borderRadius: s(22),
+    borderRadius: radius.button,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#141417",
-    borderWidth: 1,
-    borderColor: "#2b2b31",
+    backgroundColor: button.restSolid,
   },
-  filterPillActive: { backgroundColor: "#2a2a30", borderColor: "#45454d" },
-  filterPillFocused: { backgroundColor: "#fff", borderColor: "#fff" },
+  filterPillActive: { backgroundColor: button.selected },
+  filterPillFocused: { backgroundColor: button.focused },
   filterPillText: { color: colors.textMuted, fontSize: fs(14), fontFamily: font.semiBold, includeFontPadding: false },
   filterPillTextActive: { color: "#fff" },
   filterPillTextFocused: { color: "#000" },

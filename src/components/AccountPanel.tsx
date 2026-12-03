@@ -3,7 +3,7 @@ import { View, Text, ScrollView, StyleSheet, ActivityIndicator, NativeModules, N
 import { LogIn, LogOut, UserPlus, UserRound, KeyRound } from "lucide-react-native";
 import Focusable from "./Focusable";
 import VirtualKeyboard from "./VirtualKeyboard";
-import { colors, font } from "../theme";
+import { button, colors, font, radius } from "../theme";
 import { s, fs } from "../scale";
 import { Lang } from "../i18n";
 import { pushBackHandler } from "../backStack";
@@ -383,10 +383,10 @@ const styles = StyleSheet.create({
     marginBottom: s(14),
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: colors.surface,
+    backgroundColor: button.restSolid,
     borderWidth: 1,
-    borderColor: "#1f1f1f",
-    borderRadius: s(18),
+    borderColor: button.restSolid,
+    borderRadius: radius.button,
     paddingHorizontal: s(28),
     paddingVertical: s(18),
     gap: s(16),

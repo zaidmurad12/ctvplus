@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, findNodeHandle } from "react-native";
 import { LogOut, Undo2 } from "lucide-react-native";
 import Focusable from "./Focusable";
 import { pushBackHandler } from "../backStack";
-import { colors, font } from "../theme";
+import { button, colors, font, radius } from "../theme";
 import { s, fs } from "../scale";
 import type { Lang } from "../i18n";
 
@@ -109,14 +109,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: s(10),
-    paddingVertical: s(11),
+    height: s(48),
     paddingHorizontal: s(22),
-    borderRadius: s(12),
-    borderWidth: 2,
+    borderRadius: radius.button,
   },
-  btnIdle: { backgroundColor: colors.surfaceActive, borderColor: colors.surfaceActive },
-  btnExitFocused: { backgroundColor: "#fff", borderColor: "#fff" },
-  btnStayFocused: { backgroundColor: "#fff", borderColor: "#fff" },
+  btnIdle: { backgroundColor: button.restSolid },
+  btnExitFocused: { backgroundColor: button.focused },
+  btnStayFocused: { backgroundColor: button.focused },
   btnText: { color: "#fff", fontSize: fs(16), fontFamily: font.semiBold },
   btnTextDark: { color: "#000" },
 });

@@ -6,7 +6,7 @@ import { searchMovies } from "../api";
 import MovieCard, { CARD_TOTAL_WIDTH } from "../components/MovieCard";
 import VirtualKeyboard from "../components/VirtualKeyboard";
 import Focusable from "../components/Focusable";
-import { colors, font, radius, spacing, SIDEBAR_LOGO } from "../theme";
+import { SIDEBAR_LOGO, button, colors, font, radius, spacing } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, t } from "../i18n";
 import { useAvailableOnly } from "../availability";
@@ -288,7 +288,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: s(12),
     // No fill: just a dark-gray outline.
-    borderRadius: radius.pill,
+    borderRadius: radius.button,
     paddingHorizontal: s(14),
     paddingVertical: s(11),
     width: SEARCH_BAR_WIDTH,
@@ -309,16 +309,16 @@ const styles = StyleSheet.create({
   topRow: { flexDirection: "row", alignItems: "center" },
   // Same level as the search bar; the left margin lines the pills up with the results column below.
   filterRow: { flexDirection: "row", gap: s(10), marginLeft: GRID_GAP * 2 },
+  // The app-wide button look (Home's slider): soft fill, a lighter one when selected, white on focus.
   filterPill: {
-    paddingHorizontal: s(16),
-    paddingVertical: s(9),
-    borderRadius: radius.pill,
-    // No fill - a dark-gray outline like the search bar; the selected pill just gets a lighter outline.
-    borderWidth: 1,
-    borderColor: "#2a2a2a",
+    paddingHorizontal: s(18),
+    height: s(40),
+    justifyContent: "center",
+    borderRadius: radius.button,
+    backgroundColor: button.restSolid,
   },
-  filterPillActive: { borderColor: "#7a7a7a" },
-  filterPillFocused: { backgroundColor: "#fff", borderColor: "#fff" },
+  filterPillActive: { backgroundColor: button.selected },
+  filterPillFocused: { backgroundColor: button.focused },
   filterPillText: { color: colors.textSecondary, fontSize: fs(12), fontFamily: font.bold },
   filterPillTextActive: { color: "#fff" },
   filterPillTextFocused: { color: "#000" },

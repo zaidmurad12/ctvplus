@@ -11,7 +11,7 @@ import { posterUrl, youtubeVideoId, youtubeEmbedUrl } from "../api";
 import { qualityRank, qualityLabel, canDecode4K } from "../quality";
 import Focusable from "../components/Focusable";
 import LogoImage from "../components/LogoImage";
-import { font, colors, radius } from "../theme";
+import { button, colors, font, radius } from "../theme";
 import { s, fs } from "../scale";
 import {
   SubtitleSettings,
@@ -1882,7 +1882,7 @@ export default function VideoPlayerScreen({
         {/* See ytDiag's own comment above - only ever set while this failure came from the
             YouTube branch, so this stays empty/absent for every other kind of playback failure. */}
         {!!ytDiag && <Text style={styles.unavailableDesc}>{ytDiag}</Text>}
-        <Focusable onPress={handleExit} hasTVPreferredFocus scaleTo={1.05} focusRadius={radius.pill} clipFocusOverflow>
+        <Focusable onPress={handleExit} hasTVPreferredFocus scaleTo={1.05} focusRadius={radius.button} clipFocusOverflow>
           {(focused: boolean) => (
             <View style={[styles.unavailableBackBtn, focused && styles.segmentItemFocused]}>
               <Text style={[styles.unavailableBackBtnText, focused && styles.segmentTextFocused]}>
@@ -2409,7 +2409,7 @@ function SubtitlePanel({
                   onPress={() => onChangeSettings({ ...settings, language: o.key })}
                   style={styles.segmentItemTouch}
                   scaleTo={1.04}
-                  focusRadius={radius.pill}
+                  focusRadius={radius.button}
                   clipFocusOverflow
                 >
                   {(focused: boolean) => (
@@ -2830,10 +2830,11 @@ const styles = StyleSheet.create({
     gap: s(10),
     paddingHorizontal: s(22),
     paddingVertical: s(12),
-    borderRadius: s(30),
+    borderRadius: radius.button,
+    // Darker than button.rest: it sits over a playing video, where a light fill would be unreadable.
     backgroundColor: "rgba(20,20,24,0.78)",
     borderWidth: 1.5,
-    borderColor: "rgba(255,255,255,0.55)",
+    borderColor: "transparent",
   },
   skipIntroBtnFocused: { backgroundColor: "#fff", borderColor: "#fff" },
   skipIntroText: { color: "#fff", fontSize: fs(16), fontFamily: font.semiBold },
@@ -2856,11 +2857,10 @@ const styles = StyleSheet.create({
   unavailableBackBtn: {
     marginTop: s(10),
     paddingHorizontal: s(28),
-    paddingVertical: s(11),
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.2)",
-    backgroundColor: "rgba(255,255,255,0.08)",
+    height: s(48),
+    justifyContent: "center",
+    borderRadius: radius.button,
+    backgroundColor: button.rest,
   },
   unavailableBackBtnText: { color: "#fff", fontSize: fs(13), fontFamily: font.bold },
   // Transparent overlay: keep the decoder's last TextureView frame visible during rebuffering.
@@ -3074,7 +3074,7 @@ const styles = StyleSheet.create({
   segmented: {
     flexDirection: "row",
     backgroundColor: "rgba(255,255,255,0.05)",
-    borderRadius: radius.pill,
+    borderRadius: radius.button,
     padding: s(4),
     gap: s(3),
     marginTop: s(8),
@@ -3083,7 +3083,7 @@ const styles = StyleSheet.create({
   // own comment for why this View, not this one, is what needs it.
   segmentItemWrap: { flex: 1 },
   segmentItemTouch: { width: "100%" },
-  segmentItem: { height: s(32), borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
+  segmentItem: { height: s(32), borderRadius: radius.button, alignItems: "center", justifyContent: "center" },
   segmentItemActive: { backgroundColor: "rgba(255,255,255,0.22)" },
   segmentItemFocused: { backgroundColor: "#fff" },
   segmentText: { color: colors.textSecondary, fontSize: fs(11.5), fontFamily: font.regular },

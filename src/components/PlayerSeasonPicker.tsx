@@ -4,7 +4,7 @@ import { ChevronDown, ChevronUp } from "lucide-react-native";
 import type { Season } from "../api";
 import { seasonLabel } from "./SeasonButtonFace";
 import type { Lang } from "../i18n";
-import { colors, font } from "../theme";
+import { button, colors, font, radius } from "../theme";
 import { s, fs } from "../scale";
 
 // The season button in the player's episode row - no dropdown: the choice happens inside the button
@@ -75,12 +75,12 @@ const styles = StyleSheet.create({
     minWidth: s(150),
     justifyContent: "center",
     paddingHorizontal: s(20),
-    borderRadius: s(22),
-    backgroundColor: "rgba(20,20,20,0.85)",
-    borderWidth: 1.5,
-    borderColor: "rgba(255,255,255,0.22)",
+    borderRadius: radius.button,
+    backgroundColor: button.rest,
+    borderWidth: 2,
+    borderColor: "transparent",
   },
-  buttonFocused: { backgroundColor: "#fff", borderColor: "#fff" },
+  buttonFocused: { backgroundColor: button.focused, borderColor: button.focused },
   // Choosing: white outline, black fill - clearly "active" yet different from merely focused.
   buttonOpen: { backgroundColor: "#000", borderColor: "#fff", borderWidth: 2 },
   label: { color: "#fff", fontSize: fs(15), fontFamily: font.semiBold, includeFontPadding: false },

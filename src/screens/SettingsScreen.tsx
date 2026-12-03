@@ -4,7 +4,7 @@ import { Check, Settings as SettingsIcon, Captions, ChevronLeft, Download, Refre
 import AccountPanel from "../components/AccountPanel";
 import Focusable from "../components/Focusable";
 import { useFocusClamp } from "../useFocusClamp";
-import { colors, font, focusShadowTight, radius, spacing, SIDEBAR_LOGO, PAGE_TITLE_LEFT } from "../theme";
+import { PAGE_TITLE_LEFT, SIDEBAR_LOGO, button, colors, focusShadowTight, font, radius, spacing } from "../theme";
 import PageTitle from "../components/PageTitle";
 import { s, fs, UI_SCALE_OPTIONS } from "../scale";
 import { Lang, t } from "../i18n";
@@ -165,10 +165,6 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
   const subtitle = useHandleGroup(SUBTITLE_KEYS);
   const content = useHandleGroup(CONTENT_KEYS);
   const accountRows = useHandleGroup(ACCOUNT_KEYS);
-  // Same fix as SegmentedControl/StopsSlider above, just for the color swatch row specifically
-  // (a plain row of same-sized buttons at this call site, not its own reusable component) -
-  // every swatch gets an explicit handle to its neighbor instead of only the first one.
-  const swatchClamp = useFocusClamp(SUBTITLE_COLORS.length);
   // RIGHT from the nav rail always lands on the open tab's first row (was left to Android's
   // nearest-neighbor guess, which picked whichever row happened to sit level with the nav item).
   const firstRowHandle =
@@ -922,7 +918,7 @@ const SegmentedControl = React.forwardRef(function SegmentedControl<T extends st
           nextFocusLeft={i === 0 ? nextFocusLeft : optionHandleOf(i - 1)}
           nextFocusRight={i === options.length - 1 ? optionHandleOf(i) : optionHandleOf(i + 1)}
           scaleTo={1.04}
-          focusRadius={radius.pill}
+          focusRadius={radius.button}
           clipFocusOverflow
         >
           {(focused: boolean) => (
@@ -1100,30 +1096,6 @@ const ToggleSwitch = React.forwardRef<
   );
 });
 
-const ColorSwatch = React.forwardRef<
-  View,
-  { color: string; active: boolean; onPress: () => void; nextFocusUp?: number; nextFocusDown?: number; nextFocusLeft?: number; nextFocusRight?: number }
->(function ColorSwatch({ color, active, onPress, nextFocusUp, nextFocusDown, nextFocusLeft, nextFocusRight }, ref) {
-  return (
-    <Focusable
-      ref={ref}
-      onPress={onPress}
-      nextFocusUp={nextFocusUp}
-      nextFocusDown={nextFocusDown}
-      nextFocusLeft={nextFocusLeft}
-      nextFocusRight={nextFocusRight}
-      scaleTo={1.1}
-      focusRadius={s(14)}
-    >
-      {(focused: boolean) => (
-        <View style={[styles.swatch, { backgroundColor: color }, focused && focusShadowTight, focused && styles.swatchFocused]}>
-          {active && <Check size={s(13)} color="#000" strokeWidth={3.5} />}
-        </View>
-      )}
-    </Focusable>
-  );
-});
-
 // A real movie still (bottom fade band cropped off, 960x450) behind the subtitle preview instead
 // of a plain black box - shows how the chosen style reads over an actual picture. Bundled, so it
 // shows offline too.
@@ -1262,7 +1234,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#0b0b0b",
     borderWidth: 1,
     borderColor: "#262626",
-    borderRadius: radius.pill,
+    borderRadius: radius.button,
     padding: s(4),
     gap: s(4),
   },
@@ -1270,9 +1242,9 @@ const styles = StyleSheet.create({
   // label in *that* font, and different font files disagree enough on line-height/metrics at
   // the same point size that padding-only sizing produced visibly uneven pill heights across
   // the row. alignItems/justifyContent center the (now-clipped-if-needed) label inside it.
-  segmentItem: { height: s(36), minWidth: s(84), paddingHorizontal: s(20), borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
-  segmentItemActive: { backgroundColor: colors.surfaceActive },
-  segmentItemFocused: { backgroundColor: "#fff" },
+  segmentItem: { height: s(36), minWidth: s(84), paddingHorizontal: s(20), borderRadius: radius.button, alignItems: "center", justifyContent: "center" },
+  segmentItemActive: { backgroundColor: button.selected },
+  segmentItemFocused: { backgroundColor: button.focused },
   segmentText: { color: colors.textMuted, fontSize: fs(13), fontFamily: font.semiBold },
   segmentTextActive: { color: "#fff" },
   segmentTextFocused: { color: "#000" },
@@ -1341,10 +1313,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    backgroundColor: colors.surface,
+    backgroundColor: button.restSolid,
     borderWidth: 1,
-    borderColor: "#1f1f1f",
-    borderRadius: s(18),
+    borderColor: button.restSolid,
+    borderRadius: radius.button,
     paddingHorizontal: s(28),
     paddingVertical: s(20),
     gap: s(16),

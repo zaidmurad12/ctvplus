@@ -49,6 +49,21 @@ export const spacing = {
 // as a full stadium/pill shape regardless of that button's own padding.
 export const radius = {
   pill: 999,
+  // v256: every button in the app uses the Home slider's (Apple TV style) shape.
+  button: s(12),
+};
+
+// v256: the one button look for the whole app (taken from Home's slider): a soft fill at rest,
+// solid white with black text/icon on focus, no outline. `rest` is see-through (over pictures);
+// `restSolid` is the same tone as a fixed color for plain black pages (an alpha blend renders
+// differently from TV to TV - see `surface` above). `selected` marks a chosen-but-unfocused option.
+export const button = {
+  rest: "rgba(255,255,255,0.18)",
+  restSolid: "#2e2e2e",
+  selected: "#4a4a4f",
+  focused: "#ffffff",
+  text: "#ffffff",
+  textFocused: "#000000",
 };
 
 // Retired. This was a shadowColor/shadowOpacity/shadowRadius "glow" meant to ring a focused
