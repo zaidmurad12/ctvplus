@@ -3,9 +3,9 @@ import { View, Text, ScrollView, StyleSheet, ActivityIndicator, Animated, Easing
 import type { Category, Movie } from "../api";
 import { HOME_ROW_MAX_ITEMS } from "../api";
 import Focusable from "../components/Focusable";
-import MovieCard, { ExpandedPanel } from "../components/MovieCard";
+import MovieCard, { ExpandedPanel, WideCard } from "../components/MovieCard";
 import FocusRing from "../components/FocusRing";
-import HomeHero from "../components/HomeHero";
+import HomeHero, { HERO_HEIGHT, FIRST_ROW_TOP } from "../components/HomeHero";
 import { colors, font, spacing, SIDEBAR_LOGO } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, pickText } from "../i18n";
@@ -63,6 +63,12 @@ const RAIL_STEP = RAIL_POSTER_W + 2 * RAIL_CARD_MARGIN;
 const RAIL_PANEL_W = Math.round((RAIL_POSTER_H * 16) / 9);
 const RAIL_PAD_TOP = s(16);
 const RAIL_EXPAND_DELAY_MS = 420;
+// The first row (v255, Apple TV style): wide 16:9 cards drawn over the slider's faded bottom.
+const WIDE_W = s(330);
+const WIDE_H = Math.round((WIDE_W * 9) / 16);
+const WIDE_STEP = WIDE_W + 2 * RAIL_CARD_MARGIN;
+// Title + strip padding + card + its two text lines under it.
+const WIDE_ROW_HEIGHT = s(304);
 // Where a row's title lands when focus moves into it: just under the logo line, with the bottom of
 // the row above still showing - the slider has scrolled away by then.
 const ROW_TOP_INSET = s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height + s(34);
@@ -74,6 +80,11 @@ interface Props {
   categories: Category[];
   lang: Lang;
   onSelectMovie: (movie: Movie) => void;
+  // The slider's Play button (films): opens the title's page and starts playback there.
+  onPlayMovie: (movie: Movie) => void;
+  // The slider's "+" button (Watch Later).
+  savedIds: Set<string>;
+  onToggleSave: (movie: Movie) => void;
   // The "View more" card at the end of a row: opens that row's full list.
   onOpenCategory: (category: Category) => void;
   // False whenever Home is mounted but not what the viewer is looking at (another section, a details
@@ -106,7 +117,7 @@ export interface HomeScreenHandle {
 // satisfying "the transition between rows should be a smooth slide" without a bespoke animation of
 // its own to get wrong.
 const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen(
-  { heroMovies, categories, lang, onSelectMovie, onOpenCategory, active, detached = false },
+  { heroMovies, categories, lang, onSelectMovie, onPlayMovie, savedIds, onToggleSave, onOpenCategory, active, detached = false },
   ref
 ) {
   const homeHandle = useSidebarHomeHandle();
@@ -326,6 +337,9 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
             lang={lang}
             active={active && !detached}
             onOpen={onSelectMovie}
+            onPlay={onPlayMovie}
+            savedIds={savedIds}
+            onToggleSave={onToggleSave}
             buttonRef={setHeroButton}
             nextFocusLeft={homeHandle ?? undefined}
             nextFocusDown={firstCardHandle}
@@ -358,6 +372,8 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
             upHandle={index === 0 ? heroButtonHandle : undefined}
             preferFirst={index === 0 && !hasHero}
             isCurrent={index === railRow}
+            // The first row sits on the slider's picture as wide cards (see FIRST_ROW_TOP).
+            wide={index === 0 && hasHero}
             windowed
             detached={detached || (reattachRadius != null && Math.abs(index - currentRowIndex) > reattachRadius)}
           />
@@ -393,9 +409,11 @@ const CategoryRow = React.memo(function CategoryRow({
   isCurrent,
   detached,
   windowed,
+  wide = false,
   openIndex,
   onCardOpenFocus,
 }: {
+  wide?: boolean;
   openIndex: number | null;
   onCardOpenFocus: (row: number, index: number, focused: boolean) => void;
   title: string;
@@ -514,19 +532,20 @@ const CategoryRow = React.memo(function CategoryRow({
 
   const handleCardFocusChange = useCallback(
     (index: number, focused: boolean) => {
-      onCardOpenFocus(rowIndex, index, focused);
+      // Wide cards are already landscape - they never open into a panel.
+      if (!wide) onCardOpenFocus(rowIndex, index, focused);
       if (!focused) return;
       // One smooth, animated scroll that keeps the focused card at the row's start - in place of
       // Android's own instant jump to the focused child (scrollsChildToFocus is off below), the
       // same fix the vertical list already has; the jump-then-settle was what made moving along a
       // row feel choppy.
-      hScrollRef.current?.scrollTo({ x: Math.max(0, index * RAIL_STEP), animated: true });
+      hScrollRef.current?.scrollTo({ x: Math.max(0, index * (wide ? WIDE_STEP : RAIL_STEP)), animated: true });
       onRowFocusChange(rowIndex, items[index]);
       if (index >= builtCardsRef.current - ROW_WINDOW_AHEAD) {
         setBuiltCards((n) => Math.min(items.length, n + ROW_WINDOW_STEP));
       }
     },
-    [onRowFocusChange, onCardOpenFocus, rowIndex, items]
+    [onRowFocusChange, onCardOpenFocus, rowIndex, items, wide]
   );
 
   const cardFocusHandlers = useMemo(
@@ -546,11 +565,10 @@ const CategoryRow = React.memo(function CategoryRow({
   );
 
   return (
-    <View style={styles.rowBlock} onLayout={(e) => onRowLayout(rowIndex, e)}>
+    <View style={wide ? styles.wideRowBlock : styles.rowBlock} onLayout={(e) => onRowLayout(rowIndex, e)}>
       {/* Back to stacked (was side by side: title beside the strip) - per explicit follow-up
           request. */}
       <View style={styles.railTitleRow}>
-        <View style={styles.railTitleBar} />
         <Text style={styles.railTitle}>{title}</Text>
       </View>
       <View
@@ -568,6 +586,24 @@ const CategoryRow = React.memo(function CategoryRow({
           style={detached && stripHeight.current > 0 ? styles.detachedStrip : undefined}
         >
           {items.slice(0, builtCards).map((movie, i) => (
+            wide ? (
+              <WideCard
+                key={movie.id}
+                ref={cardRefs[i]}
+                movie={movie}
+                lang={lang}
+                width={WIDE_W}
+                height={WIDE_H}
+                showImage={revealImages && i < visibleImages}
+                onSelect={onSelect}
+                hasTVPreferredFocus={!!preferFirst && i === 0}
+                nextFocusUp={upHandle}
+                onFocusChange={cardFocusHandlers[i]}
+                nextFocusLeft={i === 0 ? homeHandle ?? undefined : clamp.handleOf(i - 1)}
+                nextFocusRight={i === items.length - 1 && !hasMore ? clamp.clampRight() : i < builtCards - 1 || (hasMore && i === items.length - 1) ? clamp.handleOf(i + 1) : undefined}
+                trapRight={i === builtCards - 1 && !(hasMore && builtCards >= items.length)}
+              />
+            ) : (
             <Animated.View key={movie.id} style={{ transform: [{ translateX: shifts.current[i] }] }}>
             <MovieCard
               ref={cardRefs[i]}
@@ -588,20 +624,21 @@ const CategoryRow = React.memo(function CategoryRow({
               trapRight={i === builtCards - 1 && !(hasMore && builtCards >= items.length)}
             />
             </Animated.View>
+            )
           ))}
           {hasMore && builtCards >= items.length && (
             <Animated.View style={{ transform: [{ translateX: shifts.current[items.length] }] }}>
             <Focusable
               ref={clamp.setRef(items.length)}
               onPress={handleOpenMore}
-              onFocusChange={(f) => f && hScrollRef.current?.scrollTo({ x: items.length * RAIL_STEP, animated: true })}
+              onFocusChange={(f) => f && hScrollRef.current?.scrollTo({ x: items.length * (wide ? WIDE_STEP : RAIL_STEP), animated: true })}
               nextFocusRight={clamp.clampRight()}
-              style={styles.morePoster}
+              style={wide ? styles.moreWide : styles.morePoster}
               scaleTo={1}
               focusRadius={s(8)}
             >
               {(focused: boolean) => (
-                <View style={[styles.recentFrame, styles.moreFrame]}>
+                <View style={[styles.recentFrame, styles.moreFrame, wide && styles.moreFrameWide]}>
                   <FocusRing visible={focused} radius={s(8)} />
                   <Text style={[styles.morePlus, focused && styles.moreTextFocused]}>+</Text>
                   <Text style={[styles.moreText, focused && styles.moreTextFocused]}>{lang === "ar" ? "عرض المزيد" : "View more"}</Text>
@@ -640,14 +677,16 @@ const styles = StyleSheet.create({
   rowsScroll: { flex: 1 },
   // Back to a plain column (was a row: title beside the strip) - per explicit follow-up request.
   rowBlock: { height: ROW_HEIGHT },
+  // Pulled up from the bottom of the (full-screen) slider onto its picture - drawn after the
+  // slider, so it paints on top of it without any zIndex.
+  wideRowBlock: { height: WIDE_ROW_HEIGHT, marginTop: FIRST_ROW_TOP - HERO_HEIGHT },
   railTitleRow: { flexDirection: "row", alignItems: "center", gap: s(8), marginLeft: spacing.contentStart, marginBottom: s(6) },
   // Starts exactly where the sidebar's own column ends - anything a horizontal scroll would
   // have carried further left than this is now outside the ScrollView's box entirely, not
   // just behind extra padding, so it can't paint through the sidebar's transparent gaps.
   detachedStrip: { display: "none" },
   railClip: { marginLeft: spacing.sidebarWidth, overflow: "hidden" },
-  railTitleBar: { width: s(4), height: s(17), borderRadius: 3, backgroundColor: "#fff" },
-  railTitle: { color: "#fff", fontSize: fs(17), fontFamily: font.semiBold, letterSpacing: 0.2 },
+  railTitle: { color: "#fff", fontSize: fs(20), fontFamily: font.bold, letterSpacing: 0.2 },
   // paddingLeft here is contentStart *minus* the sidebarWidth railClip's own marginLeft above
   // already accounts for - without it the first card sits flush against this box's own x=0 with
   // no buffer of its own. paddingTop/Bottom trimmed down (was 20/20) as part of shrinking
@@ -662,6 +701,8 @@ const styles = StyleSheet.create({
   },
   // "View more" at the end of a poster row: poster-sized.
   morePoster: { width: RAIL_POSTER_W, marginHorizontal: RAIL_CARD_MARGIN },
+  moreWide: { width: WIDE_W, marginHorizontal: RAIL_CARD_MARGIN },
+  moreFrameWide: { aspectRatio: 16 / 9, borderRadius: s(14) },
   // No overflow:hidden on the frame itself, same reasoning as MovieCard's own posterFrame -
   // combined with borderRadius and the focus-scale transform, that previously rendered with
   // one edge of the border missing on some devices. The image's own rounded clip is a separate

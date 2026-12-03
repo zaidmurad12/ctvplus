@@ -262,4 +262,92 @@ export const ExpandedPanel = React.memo(function ExpandedPanel({
   );
 });
 
+// Home's first row (v255, Apple TV style): a wide 16:9 card - the title's landscape picture with
+// its name over a dark fade, and its kind and year underneath. Focus: the same white ring as every
+// other card (no scale - see MovieCard).
+export const WideCard = React.memo(
+  React.forwardRef<View, Omit<Props, "width" | "ringHidden"> & { width: number; height: number }>(function WideCard(
+    { movie, lang = "ar", onSelect, onFocusChange, nextFocusLeft, nextFocusRight, nextFocusUp, showImage = true, hasTVPreferredFocus, width, height, trapRight },
+    ref
+  ) {
+    const meta = [movie.type === "series" ? t("series", lang) : t("movies", lang), movie.year, ...(movie.genres ?? []).slice(0, 1).map((g) => genreName(g, lang))]
+      .filter(Boolean)
+      .map(String);
+    return (
+      <Focusable
+        ref={ref}
+        onPress={() => onSelect(movie)}
+        onFocusChange={onFocusChange}
+        nextFocusLeft={nextFocusLeft}
+        nextFocusRight={nextFocusRight}
+        nextFocusUp={nextFocusUp}
+        hasTVPreferredFocus={hasTVPreferredFocus}
+        trapRight={trapRight}
+        style={{ width, marginHorizontal: s(8) }}
+        scaleTo={1}
+        focusRadius={s(14)}
+      >
+        {(focused: boolean) => (
+          <>
+            <View style={[wideStyles.frame, { height }]}>
+              <FocusRing visible={focused} radius={s(14)} />
+              <View style={wideStyles.clip}>
+                {showImage && (
+                  <Image
+                    source={{ uri: posterUrl(movie.backdrop || movie.poster, "w780") }}
+                    style={wideStyles.image}
+                    resizeMode="cover"
+                    resizeMethod="resize"
+                    fadeDuration={0}
+                  />
+                )}
+                <LinearGradient colors={WIDE_FADE} locations={WIDE_FADE_AT} style={wideStyles.fade} />
+                <Text numberOfLines={1} style={wideStyles.title}>
+                  {pickText(movie.titleAr, movie.titleEn, lang)}
+                </Text>
+              </View>
+            </View>
+            {/* One Text per fact: joined into one string, Arabic and Latin facts reorder (bidi). */}
+            <View style={wideStyles.metaRow}>
+              {meta.map((fact, i) => (
+                <React.Fragment key={i}>
+                  {i > 0 && <View style={wideStyles.metaDot} />}
+                  <Text numberOfLines={1} style={[wideStyles.meta, focused && wideStyles.metaFocused]}>
+                    {fact}
+                  </Text>
+                </React.Fragment>
+              ))}
+            </View>
+          </>
+        )}
+      </Focusable>
+    );
+  })
+);
+
+const WIDE_FADE = ["rgba(0,0,0,0)", "rgba(0,0,0,0.35)", "rgba(0,0,0,0.85)"];
+const WIDE_FADE_AT = [0, 0.4, 1];
+const wideStyles = StyleSheet.create({
+  frame: { width: "100%", borderRadius: s(14), backgroundColor: colors.cardBg },
+  clip: { flex: 1, borderRadius: s(14), overflow: "hidden" },
+  image: { width: "100%", height: "100%" },
+  fade: { position: "absolute", left: 0, right: 0, bottom: 0, height: "55%" },
+  title: {
+    position: "absolute",
+    left: s(14),
+    right: s(14),
+    bottom: s(10),
+    color: "#fff",
+    fontSize: fs(19),
+    fontFamily: font.black,
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
+  },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: s(7), marginTop: s(9), overflow: "hidden" },
+  metaDot: { width: s(3), height: s(3), borderRadius: s(2), backgroundColor: "rgba(255,255,255,0.45)" },
+  meta: { color: "rgba(255,255,255,0.55)", fontSize: fs(13), fontFamily: font.semiBold },
+  metaFocused: { color: "#fff" },
+});
+
 export default React.memo(MovieCard);

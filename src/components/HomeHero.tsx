@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, Image, StyleSheet, Animated, Dimensions, Easing, NativeModules, NativeEventEmitter } from "react-native";
 import { sidebarFocus } from "../focusRefs";
 import LinearGradient from "react-native-linear-gradient";
-import { Info } from "lucide-react-native";
+import { Info, Play, Plus, Check } from "lucide-react-native";
 import type { Movie } from "../api";
 import { posterUrl } from "../api";
 import Focusable from "./Focusable";
@@ -18,15 +18,20 @@ import { Lang, genreName, pickText, t } from "../i18n";
 // behind the rows).
 //
 // Sized from the screen itself (not s()), so it fills the same share of any TV.
+//
+// v255 (Apple TV style): the picture fills the whole screen, and Home pulls its first row UP onto
+// the picture's faded bottom (a negative margin on that row - see HomeScreen), so the row sits
+// right under the buttons instead of starting below a tall slider.
 const WINDOW = Dimensions.get("window");
-// 75% of the screen (was 80%) - the first row sits closer under it.
-export const HERO_HEIGHT = Math.round(WINDOW.height * 0.75);
-const PICTURE_W = Math.round(WINDOW.width * 0.84);
+export const HERO_HEIGHT = WINDOW.height;
+// Where the first row's title starts, from the top of the screen.
+export const FIRST_ROW_TOP = Math.round(WINDOW.height * 0.655);
+const PICTURE_W = WINDOW.width;
 const PICTURE_H = Math.max(HERO_HEIGHT, Math.round((PICTURE_W * 9) / 16));
 const ROTATE_MS = 8000;
 const MAX_SLIDES = 8;
 const DOT = s(8);
-const DOT_ACTIVE_W = s(40);
+const DOT_ACTIVE_W = s(34);
 
 // Flat-ended "smootherstep" fades - a few straight segments read as visible steps on a TV panel.
 const SIDE_FADE = [
@@ -36,7 +41,7 @@ const SIDE_FADE = [
 ];
 const SIDE_FADE_AT = [0, 0.04, 0.08, 0.12, 0.16, 0.2, 0.24, 0.28, 0.32, 0.36, 0.4, 0.44, 0.48, 0.52, 0.56, 1];
 const BOTTOM_FADE = [...SIDE_FADE].reverse();
-const BOTTOM_FADE_AT = [0, 0.55, 0.58, 0.61, 0.64, 0.67, 0.7, 0.73, 0.76, 0.79, 0.82, 0.85, 0.88, 0.91, 0.95, 1];
+const BOTTOM_FADE_AT = [0, 0.4, 0.44, 0.48, 0.52, 0.56, 0.6, 0.64, 0.68, 0.72, 0.76, 0.8, 0.83, 0.86, 0.88, 1];
 
 interface Props {
   movies: Movie[];
@@ -44,7 +49,12 @@ interface Props {
   // Home is what's on screen (another section or page isn't covering it).
   active: boolean;
   onOpen: (movie: Movie) => void;
-  // The button: Home's first focus target, and where UP from the first row lands.
+  // "Play" (films): opens the title's page and starts it there (see App's autoPlayId).
+  onPlay: (movie: Movie) => void;
+  // The "+" button: Watch Later.
+  savedIds: Set<string>;
+  onToggleSave: (movie: Movie) => void;
+  // The first button (Play): Home's first focus target, and where UP from the first row lands.
   buttonRef: (node: View | null) => void;
   nextFocusLeft?: number;
   nextFocusDown?: number;
@@ -55,14 +65,28 @@ interface Props {
   shown: boolean;
 }
 
-function HomeHero({ movies, lang, active, onOpen, buttonRef, nextFocusLeft, nextFocusDown, hasTVPreferredFocus, onFocusChange, shown }: Props) {
+type HeroButton = "play" | "details" | "save";
+
+function HomeHero({ movies, lang, active, onOpen, onPlay, savedIds, onToggleSave, buttonRef, nextFocusLeft, nextFocusDown, hasTVPreferredFocus, onFocusChange, shown }: Props) {
   const visible = useRef(new Animated.Value(shown ? 1 : 0)).current;
   useEffect(() => {
     Animated.timing(visible, { toValue: shown ? 1 : 0, duration: shown ? 320 : 220, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
   }, [shown, visible]);
   const slides = movies.slice(0, MAX_SLIDES);
   const [index, setIndex] = useState(0);
-  const [focused, setFocused] = useState(false);
+  // Which of the three buttons has focus (null: none) - the slider rotates while any of them does.
+  const [focusedButton, setFocusedButton] = useState<HeroButton | null>(null);
+  const focused = focusedButton != null;
+  const onButtonFocus = useCallback(
+    (button: HeroButton, f: boolean) => {
+      setFocusedButton((cur) => (f ? button : cur === button ? null : cur));
+      onFocusChange(f);
+    },
+    [onFocusChange]
+  );
+  const focusPlay = useCallback((f: boolean) => onButtonFocus("play", f), [onButtonFocus]);
+  const focusDetails = useCallback((f: boolean) => onButtonFocus("details", f), [onButtonFocus]);
+  const focusSave = useCallback((f: boolean) => onButtonFocus("save", f), [onButtonFocus]);
   const movie = slides[Math.min(index, slides.length - 1)];
   const rotating = active && focused && slides.length > 1;
 
@@ -106,7 +130,7 @@ function HomeHero({ movies, lang, active, onOpen, buttonRef, nextFocusLeft, next
   // KeyEventBridge.leftEscapeActive); the nextFocusLeft link alone was ignored on the TV.
   useEffect(() => {
     const { KeyEventBridge } = NativeModules;
-    if (!focused || !active || !KeyEventBridge?.setLeftEscapeActive) return;
+    if (focusedButton !== "play" || !active || !KeyEventBridge?.setLeftEscapeActive) return;
     KeyEventBridge.setLeftEscapeActive(true);
     const sub = new NativeEventEmitter(KeyEventBridge).addListener("onNavKey", (e: { direction?: string; action?: string }) => {
       if (e.direction !== "left" || e.action !== "down") return;
@@ -117,7 +141,7 @@ function HomeHero({ movies, lang, active, onOpen, buttonRef, nextFocusLeft, next
       sub.remove();
       KeyEventBridge.setLeftEscapeActive(false);
     };
-  }, [focused, active]);
+  }, [focusedButton, active]);
 
   // Auto-advance, with the active dot filling up as the time runs.
   const progress = useRef(new Animated.Value(0)).current;
@@ -143,6 +167,8 @@ function HomeHero({ movies, lang, active, onOpen, buttonRef, nextFocusLeft, next
   ].filter(Boolean) as Array<string | number>;
   const story = pickText(movie.storyAr, movie.storyEn, lang);
   const logo = movie.logoUrl || movie.titleLogo;
+  const isSeries = movie.type === "series";
+  const saved = savedIds.has(movie.id);
 
   return (
     <Animated.View style={[styles.root, { opacity: visible }]}>
@@ -191,7 +217,7 @@ function HomeHero({ movies, lang, active, onOpen, buttonRef, nextFocusLeft, next
           )}
         </View>
         {!!story && (
-          <Text style={styles.story} numberOfLines={3}>
+          <Text style={styles.story} numberOfLines={2}>
             {story}
           </Text>
         )}
@@ -201,24 +227,58 @@ function HomeHero({ movies, lang, active, onOpen, buttonRef, nextFocusLeft, next
       <View style={styles.actions}>
         <Focusable
           ref={buttonRef}
-          onPress={() => onOpen(movie)}
-          onFocusChange={(f) => {
-            setFocused(f);
-            onFocusChange(f);
-          }}
+          onPress={() => (isSeries ? onOpen(movie) : onPlay(movie))}
+          onFocusChange={focusPlay}
           hasTVPreferredFocus={hasTVPreferredFocus}
           nextFocusLeft={nextFocusLeft}
           nextFocusDown={nextFocusDown}
-          // RIGHT and UP have nowhere to go from here - they stay on the button.
-          trapRight
           scaleTo={1}
-          focusRadius={s(26)}
+          focusRadius={s(12)}
           clipFocusOverflow
         >
           {(isFocused: boolean) => (
             <View style={[styles.button, isFocused && styles.buttonFocused]}>
-              <Info size={s(19)} color={isFocused ? "#000" : "#fff"} strokeWidth={2.3} />
-              <Text style={[styles.buttonText, isFocused && styles.buttonTextFocused]}>{lang === "ar" ? "عرض التفاصيل" : "View details"}</Text>
+              <Play size={s(18)} color={isFocused ? "#000" : "#fff"} fill={isFocused ? "#000" : "#fff"} strokeWidth={2} />
+              <Text style={[styles.buttonText, isFocused && styles.buttonTextFocused]}>
+                {isSeries ? (lang === "ar" ? "الحلقات" : "Episodes") : lang === "ar" ? "تشغيل" : "Play"}
+              </Text>
+            </View>
+          )}
+        </Focusable>
+        {!isSeries && (
+          <Focusable
+            onPress={() => onOpen(movie)}
+            onFocusChange={focusDetails}
+            nextFocusDown={nextFocusDown}
+            scaleTo={1}
+            focusRadius={s(12)}
+            clipFocusOverflow
+          >
+            {(isFocused: boolean) => (
+              <View style={[styles.button, isFocused && styles.buttonFocused]}>
+                <Info size={s(18)} color={isFocused ? "#000" : "#fff"} strokeWidth={2.3} />
+                <Text style={[styles.buttonText, isFocused && styles.buttonTextFocused]}>{lang === "ar" ? "التفاصيل" : "Details"}</Text>
+              </View>
+            )}
+          </Focusable>
+        )}
+        <Focusable
+          onPress={() => onToggleSave(movie)}
+          onFocusChange={focusSave}
+          nextFocusDown={nextFocusDown}
+          // RIGHT and UP have nowhere to go from here - they stay on the button.
+          trapRight
+          scaleTo={1}
+          focusRadius={s(12)}
+          clipFocusOverflow
+        >
+          {(isFocused: boolean) => (
+            <View style={[styles.button, styles.iconButton, isFocused && styles.buttonFocused]}>
+              {saved ? (
+                <Check size={s(22)} color={isFocused ? "#000" : "#fff"} strokeWidth={2.4} />
+              ) : (
+                <Plus size={s(22)} color={isFocused ? "#000" : "#fff"} strokeWidth={2.4} />
+              )}
             </View>
           )}
         </Focusable>
@@ -252,48 +312,51 @@ function HomeHero({ movies, lang, active, onOpen, buttonRef, nextFocusLeft, next
 export default React.memo(HomeHero);
 
 const CONTENT_LEFT = spacing.contentStart + s(6);
+// The column ends a little above the first row, leaving room for the dots between them.
+const COLUMN_BOTTOM = HERO_HEIGHT - FIRST_ROW_TOP + s(46);
 
 const styles = StyleSheet.create({
   root: { height: HERO_HEIGHT, overflow: "hidden", backgroundColor: colors.bg },
   pictureBox: { position: "absolute", top: 0, right: 0, width: PICTURE_W, height: PICTURE_H },
   picture: { position: "absolute", top: 0, left: 0, width: PICTURE_W, height: PICTURE_H },
-  column: { position: "absolute", left: CONTENT_LEFT, bottom: Math.round(HERO_HEIGHT * 0.1), width: Math.round(WINDOW.width * 0.42), gap: s(28) },
-  content: { gap: s(14) },
+  column: { position: "absolute", left: CONTENT_LEFT, bottom: COLUMN_BOTTOM, width: Math.round(WINDOW.width * 0.42), gap: s(22) },
+  content: { gap: s(12) },
   title: {
     color: "#fff",
-    fontSize: fs(54),
-    lineHeight: fs(62),
+    fontSize: fs(58),
+    lineHeight: fs(66),
     fontFamily: font.black,
     textTransform: "uppercase",
     textShadowColor: "rgba(0,0,0,0.6)",
     textShadowOffset: { width: 0, height: 3 },
     textShadowRadius: 10,
   },
-  metaRow: { flexDirection: "row", alignItems: "center", gap: s(10), marginTop: s(6) },
-  metaText: { color: colors.textSecondary, fontSize: fs(15), fontFamily: font.bold },
-  metaDot: { width: s(4), height: s(4), borderRadius: s(2), backgroundColor: "rgba(255,255,255,0.45)" },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: s(10), marginTop: s(4) },
+  metaText: { color: "rgba(255,255,255,0.85)", fontSize: fs(16), fontFamily: font.semiBold },
+  metaDot: { width: s(4), height: s(4), borderRadius: s(2), backgroundColor: "rgba(255,255,255,0.5)" },
   imdb: { backgroundColor: colors.imdbYellow, borderRadius: 4, paddingHorizontal: s(6), paddingVertical: 1 },
   imdbText: { color: "#000", fontSize: fs(11), fontFamily: font.black },
-  rating: { color: "#fff", fontSize: fs(15), fontFamily: font.black },
-  story: { color: "rgba(255,255,255,0.78)", fontSize: fs(15), lineHeight: fs(25), fontFamily: font.regular },
-  actions: { gap: s(24) },
+  rating: { color: "#fff", fontSize: fs(16), fontFamily: font.black },
+  story: { color: "rgba(255,255,255,0.8)", fontSize: fs(16), lineHeight: fs(27), fontFamily: font.regular },
+  actions: { flexDirection: "row", alignItems: "center", gap: s(14) },
+  // Apple TV-style buttons: a soft glass fill at rest, solid white with black text on focus.
   button: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     gap: s(10),
-    alignSelf: "flex-start",
-    paddingHorizontal: s(24),
-    paddingVertical: s(10),
-    borderRadius: s(26),
-    backgroundColor: "rgba(255,255,255,0.14)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.28)",
+    height: s(52),
+    paddingHorizontal: s(28),
+    borderRadius: s(12),
+    backgroundColor: "rgba(255,255,255,0.18)",
   },
-  buttonFocused: { backgroundColor: "#fff", borderColor: "#fff" },
-  buttonText: { color: "#fff", fontSize: fs(15.5), fontFamily: font.bold, includeFontPadding: false },
+  iconButton: { width: s(52), paddingHorizontal: 0 },
+  buttonFocused: { backgroundColor: "#fff" },
+  buttonText: { color: "#fff", fontSize: fs(17), fontFamily: font.bold, includeFontPadding: false },
   buttonTextFocused: { color: "#000" },
-  dots: { position: "absolute", right: s(48), bottom: Math.round(HERO_HEIGHT * 0.1) + s(14), flexDirection: "row", alignItems: "center", gap: s(8) },
-  dot: { width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: "rgba(255,255,255,0.32)" },
-  dotActive: { width: DOT_ACTIVE_W, height: s(6), borderRadius: s(3), backgroundColor: "rgba(255,255,255,0.28)", overflow: "hidden" },
-  dotFill: { width: DOT_ACTIVE_W, height: "100%", borderRadius: s(3), backgroundColor: "#fff" },
+  // Centred, just above the first row.
+  dots: { position: "absolute", left: 0, right: 0, bottom: HERO_HEIGHT - FIRST_ROW_TOP + s(16), flexDirection: "row", justifyContent: "center", alignItems: "center", gap: s(9) },
+  dot: { width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: "rgba(255,255,255,0.35)" },
+  dotActive: { width: DOT_ACTIVE_W, height: DOT, borderRadius: DOT / 2, backgroundColor: "rgba(255,255,255,0.3)", overflow: "hidden" },
+  dotFill: { width: DOT_ACTIVE_W, height: "100%", borderRadius: DOT / 2, backgroundColor: "#fff" },
 });

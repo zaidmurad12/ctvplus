@@ -306,7 +306,15 @@ export default function App() {
     }, 0);
     return () => clearTimeout(timer);
   }, [uncoverRequest, deferSections]);
+  // The film the slider's Play button opened: its details page starts playback by itself once it
+  // has loaded (see MovieDetailsScreen's autoPlay). Cleared when that page closes.
+  const [autoPlayId, setAutoPlayId] = useState<string | null>(null);
+  const playFromHome = useCallback((movie: Movie) => {
+    setAutoPlayId(movie.id);
+    setSelectedMovie(movie);
+  }, []);
   const closeMovieDetails = useCallback(() => {
+    setAutoPlayId(null);
     const back = personReturnStack.current.pop();
     if (back) {
       setSelectedMovie(back.movie);
@@ -652,6 +660,8 @@ export default function App() {
   }, [screen, selectedPerson, selectedMovie, selectedCategory, closeMovieDetails]);
 
   const isWatchLater = (id: string) => watchLater.some((f) => f.id === id);
+  // Home's slider "+" button shows whether its title is already saved.
+  const watchLaterIds = useMemo(() => new Set(watchLater.map((f) => f.id)), [watchLater]);
   // useCallback with an empty dependency array - safe (and stable forever) because this only ever
   // reads its own `movie` argument plus setWatchLater's functional-update form, never anything
   // reactive from the closure itself. Same "clean up the unstable-prop-through-memo pattern"
@@ -981,6 +991,9 @@ export default function App() {
                       categories={homeCategories}
                       lang={lang}
                       onSelectMovie={setSelectedMovie}
+                      onPlayMovie={playFromHome}
+                      savedIds={watchLaterIds}
+                      onToggleSave={toggleWatchLater}
                       onOpenCategory={setSelectedCategory}
                       active={section === "home" && !selectedPerson && !selectedMovie && !selectedCategory}
                       detached={sectionsCovered}
@@ -1082,6 +1095,7 @@ export default function App() {
                   inHistory={isInHistory(selectedMovie.id)}
                   onRemoveFromHistory={() => removeFromHistory(selectedMovie.id)}
                   onPlay={playFromDetails}
+                  autoPlay={autoPlayId === selectedMovie.id}
                   onSelectPerson={setSelectedPerson}
                   onSelectMovie={setSelectedMovie}
                   onBack={closeMovieDetails}

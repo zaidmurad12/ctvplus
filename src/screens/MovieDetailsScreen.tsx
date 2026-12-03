@@ -33,6 +33,8 @@ interface Props {
   inHistory: boolean;
   onRemoveFromHistory: () => void;
   onPlay: (source: { servers: StreamServer[]; movie: Movie; season?: Season; episode?: Episode }) => void;
+  // Opened from Home's slider Play button: start the film as soon as its details have loaded.
+  autoPlay?: boolean;
   onSelectPerson: (person: SelectedPerson) => void;
   onSelectMovie: (movie: Movie) => void;
   onBack: () => void;
@@ -45,7 +47,7 @@ interface Props {
   playerActive: boolean;
 }
 
-export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, lang, onToggleFavorite, inHistory, onRemoveFromHistory, onPlay, onSelectPerson, onSelectMovie, onBack, isEpisodeWatched, lastEpisode, playerActive: covered }: Props) {
+export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, lang, onToggleFavorite, inHistory, onRemoveFromHistory, onPlay, autoPlay = false, onSelectPerson, onSelectMovie, onBack, isEpisodeWatched, lastEpisode, playerActive: covered }: Props) {
   // Home/Browse/Search only ever hand this screen the new backend's *summary* shape (no
   // titleAr/genres/cast/director yet - only its dedicated detail endpoint has those, see
   // fetchMovieDetail in api.ts). Shadowing the prop with local state of the same name means
@@ -58,6 +60,8 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
   // crew being "slow to appear" (or missing) rather than "still loading," especially on a slow
   // connection. This drives a real loading placeholder in that gap instead of nothing.
   const [detailLoading, setDetailLoading] = useState(true);
+  // True once the full detail has arrived (detailLoading also waits on the quality lookups).
+  const [detailReady, setDetailReady] = useState(false);
   // Whether the Watch button should render at all for a movie (see its own render-site comment
   // for why series never gates on this) - starts from whatever the summary already knew
   // (instant, no flash for the common case), then gets a real answer once the detail fetch below
@@ -66,6 +70,7 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
   useEffect(() => {
     setMovie(initialMovie);
     setDetailLoading(true);
+    setDetailReady(false);
     setHasPlaybackSource(initialMovie.type === "series" || !!initialMovie.hasPlayableStream);
     let cancelled = false;
     const detailPromise = initialMovie.type === "series"
@@ -75,6 +80,7 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
       .then(async (full) => {
         if (cancelled) return;
         setMovie((prev) => ({ ...prev, ...full }));
+        setDetailReady(true);
         if (full.type === "series") return;
         if (full.hasPlayableStream) {
           setHasPlaybackSource(true);
@@ -408,6 +414,17 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
       setResolvingMovie(false);
     }
   };
+
+  // Home's slider Play button: once this film's details (and a playable source) are known, start
+  // it exactly once. Nothing found: the page simply stays open, as a normal visit would.
+  const autoPlayDone = useRef(false);
+  useEffect(() => {
+    if (!autoPlay || autoPlayDone.current || covered) return;
+    if (movie.type === "series" || !detailReady || !hasPlaybackSource) return;
+    autoPlayDone.current = true;
+    playMovie();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- playMovie reads the current render's movie
+  }, [autoPlay, covered, movie.type, detailReady, hasPlaybackSource]);
 
   // Episode stream links are resolved lazily on tap rather than preloaded for every episode of
   // every season up front (see fetchShowDetail's comment in api.ts) - hasPlayableStream (known
