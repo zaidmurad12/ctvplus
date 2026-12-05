@@ -680,13 +680,15 @@ export default function VideoPlayerScreen({
   // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately keyed on this one field
   }, [subtitleTrack?.url]);
 
-  // Shown when the picture first starts, then again on every pause and every resume. While paused
-  // it sits at the top (the pause info fills the bottom).
+  // v268: shown near the top once playback starts and again after every resume - but only once the
+  // player's bars have faded, so it never sits on top of them. `agePending` = a showing is owed.
   const ageStartedRef = useRef(false);
+  const ageFirstRef = useRef(true);
+  const [agePending, setAgePending] = useState(false);
   useEffect(() => {
     if (!movie.ageRating || loading || ageStartedRef.current) return;
     ageStartedRef.current = true;
-    setAgeShow((a) => ({ token: a.token + 1, visible: true, ms: AGE_RATING_DISPLAY_MS, atTop: false }));
+    setAgePending(true);
   }, [movie.ageRating, loading]);
 
   // Fades the bars a few seconds after the last real input (a focus change, a press, a seek
@@ -811,10 +813,23 @@ export default function VideoPlayerScreen({
     if (prevPausedRef.current === isPausedNow) return;
     prevPausedRef.current = isPausedNow;
     if (!movie.ageRating || !ageStartedRef.current) return;
-    // v261: not while paused (it slides away on pause) - it comes back once playback resumes.
-    if (isPausedNow) setAgeShow((a) => ({ ...a, visible: false }));
-    else setAgeShow((a) => ({ token: a.token + 1, visible: true, ms: AGE_RATING_REPEAT_MS, atTop: false }));
+    // Not while paused (it slides away on pause) - it comes back after the resume, once the bars fade.
+    if (isPausedNow) {
+      setAgePending(false);
+      setAgeShow((a) => ({ ...a, visible: false }));
+    } else setAgePending(true);
   }, [isPausedNow, movie.ageRating]);
+  useEffect(() => {
+    if (!agePending || controlsVisible || isPausedNow || loading) return;
+    setAgePending(false);
+    const ms = ageFirstRef.current ? AGE_RATING_DISPLAY_MS : AGE_RATING_REPEAT_MS;
+    ageFirstRef.current = false;
+    setAgeShow((a) => ({ token: a.token + 1, visible: true, ms, atTop: true }));
+  }, [agePending, controlsVisible, isPausedNow, loading]);
+  // The bars coming back (any key) take its place at the top.
+  useEffect(() => {
+    if (controlsVisible) setAgeShow((a) => (a.visible ? { ...a, visible: false } : a));
+  }, [controlsVisible]);
   useEffect(() => {
     if (!ageShow.token) return;
     const timer = setTimeout(() => setAgeShow((a) => ({ ...a, visible: false })), ageShow.ms);
@@ -2543,7 +2558,7 @@ const styles = StyleSheet.create({
   // v257: higher on the screen (was s(180), level with the top of the control bar) - clear of the
   // bar and the subtitles.
   ageRatingWrap: { position: "absolute", right: 0, bottom: s(215), alignItems: "flex-end" },
-  ageRatingWrapTop: { bottom: undefined, top: s(130) },
+  ageRatingWrapTop: { bottom: undefined, top: s(64) },
   ageRatingBanner: {
     flexDirection: "row",
     alignItems: "center",

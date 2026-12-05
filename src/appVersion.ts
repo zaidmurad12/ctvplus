@@ -3,5 +3,5 @@
 // own apps/backend/src/app-update/appVersion.ts (a different repo) currently offers. Forgetting to
 // bump this here means the update check either never notices a real new release, or nags about a
 // release that's actually this same build.
-export const CURRENT_VERSION_CODE = 268;
-export const CURRENT_VERSION_NAME = "1.45.1-wheel-top";
+export const CURRENT_VERSION_CODE = 269;
+export const CURRENT_VERSION_NAME = "1.45.2-age-top";
