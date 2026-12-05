@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, Image, ScrollView, StyleSheet, findNodeHandle } from "react-native";
+import { View, Text, Image, ScrollView, StyleSheet, findNodeHandle, NativeModules } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
-import { Plus, History, Play } from "lucide-react-native";
+import { Plus, History, Play, Pencil, Check, X } from "lucide-react-native";
 import type { Movie } from "../api";
 import { posterUrl } from "../api";
 import OpenCardRow, { useOpenCell } from "../components/OpenCardRow";
@@ -9,7 +9,7 @@ import Focusable from "../components/Focusable";
 import FocusRing from "../components/FocusRing";
 import LogoImage from "../components/LogoImage";
 import { CARD_WIDTH_FILL } from "../gridLayout";
-import { colors, font, spacing, SIDEBAR_LOGO } from "../theme";
+import { button, colors, font, radius, spacing, SIDEBAR_LOGO } from "../theme";
 import PageTitle from "../components/PageTitle";
 import { s, fs } from "../scale";
 import { Lang, pickText, t } from "../i18n";
@@ -25,6 +25,9 @@ interface Props {
   // True while the Library is the visible section - progress is re-read each time it opens.
   active: boolean;
   onSelect: (movie: Movie) => void;
+  // v259: titles are removed from here (an "Edit" mode), not from the title's own page.
+  onRemoveFromHistory: (movieId: string) => void;
+  onRemoveFromList: (movie: Movie) => void;
 }
 
 interface ProgressEntry {
@@ -46,7 +49,13 @@ interface ContinueItem {
 const CONTINUE_W = s(340);
 
 // The library: what you were watching (with how far you got), your favourites, and your history.
-export default function LibraryScreen({ lang, watchLater, history, lastEpisodes, active, onSelect }: Props) {
+export default function LibraryScreen({ lang, watchLater, history, lastEpisodes, active, onSelect, onRemoveFromHistory, onRemoveFromList }: Props) {
+  // Edit mode: pressing a card removes it instead of opening it. Turned off on leaving the page
+  // and once there is nothing left to remove.
+  const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    if (!active) setEditing(false);
+  }, [active]);
   const railOffsets = useRef<number[]>([]);
   const lastScrolledTo = useRef<number | null>(null);
   const scrollToRail = (index: number) => {
@@ -115,6 +124,45 @@ export default function LibraryScreen({ lang, watchLater, history, lastEpisodes,
   // On entering - and again once "continue watching" has loaded (it reads saved progress first, so
   // it can appear a moment after the page) - focus goes to its first card.
   const hasContinue = continueItems.length > 0;
+  useEffect(() => {
+    if (!hasContinue && watchLater.length === 0) setEditing(false);
+  }, [hasContinue, watchLater.length]);
+  const [editHandle, setEditHandle] = useState<number | undefined>(undefined);
+  const setEditNode = useCallback((node: View | null) => {
+    setEditHandle(node ? findNodeHandle(node) ?? undefined : undefined);
+  }, []);
+  // The removed card was the focused view - put focus back on the Edit button (native requestFocus:
+  // JS focus() is unreliable on this TV) so the remote is never left with nothing focused.
+  const editHandleRef = useRef<number | undefined>(undefined);
+  editHandleRef.current = editHandle;
+  const refocusEdit = () => {
+    setTimeout(() => {
+      const tag = editHandleRef.current;
+      if (tag != null) NativeModules.KeyEventBridge?.focusView?.(tag);
+    }, 80);
+  };
+  const removeFromList = useCallback(
+    (movie: Movie) => {
+      onRemoveFromList(movie);
+      refocusEdit();
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [onRemoveFromList]
+  );
+  const removeContinue = useCallback(
+    (movie: Movie) => {
+      refocusEdit();
+      setProgress((prev) => {
+        const next = { ...prev };
+        delete next[movie.id];
+        delete next[`series:${movie.id}`];
+        return next;
+      });
+      onRemoveFromHistory(movie.id);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [onRemoveFromHistory]
+  );
   // RIGHT from the sidebar lands on the same first card (see registerLibraryEntry).
   useEffect(() => {
     registerLibraryEntry(hasContinue ? firstContinueRef.current : firstFavouriteRef.current);
@@ -133,9 +181,40 @@ export default function LibraryScreen({ lang, watchLater, history, lastEpisodes,
     // A fixed page (no vertical scrolling) - the title stays beside the sidebar logo; only the two
     // rails scroll, sideways.
     <View style={[styles.root, styles.content]}>
-      <View style={styles.pageTitleRow}>
+      <View style={[styles.pageTitleRow, styles.pageTitleRowEdit]}>
         <PageTitle title={t("library", lang)} />
+        {(hasContinue || watchLater.length > 0) && (
+          <Focusable
+            ref={setEditNode}
+            onPress={() => setEditing((e) => !e)}
+            nextFocusDown={hasContinue ? continueHandle : favouriteHandle}
+            nextFocusLeft={homeHandle}
+            trapRight
+            scaleTo={1}
+            focusRadius={radius.button}
+            clipFocusOverflow
+            style={styles.editTouch}
+          >
+            {(focused: boolean) => (
+              <View style={[styles.editBtn, editing && styles.editBtnOn, focused && styles.editBtnFocused]}>
+                {editing ? (
+                  <Check size={s(16)} color={focused ? "#000" : "#fff"} strokeWidth={2.6} />
+                ) : (
+                  <Pencil size={s(15)} color={focused ? "#000" : "#fff"} strokeWidth={2.4} />
+                )}
+                <Text style={[styles.editText, focused && styles.editTextFocused]}>
+                  {editing ? (ar ? "تم" : "Done") : ar ? "تعديل" : "Edit"}
+                </Text>
+              </View>
+            )}
+          </Focusable>
+        )}
       </View>
+      {editing && (
+        <Text style={styles.editHint}>
+          {ar ? "اضغط على أي عمل لإزالته من المكتبة" : "Press any title to remove it from your library"}
+        </Text>
+      )}
 
       {continueItems.length > 0 && (
         <View style={styles.railBlock} onLayout={(e) => (railOffsets.current[0] = e.nativeEvent.layout.y)}>
@@ -143,7 +222,7 @@ export default function LibraryScreen({ lang, watchLater, history, lastEpisodes,
           <View style={styles.railClip}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.railContent}>
               {continueItems.map((item) => (
-                <ContinueCard key={item.movie.id} item={item} lang={lang} onSelect={onSelect} onFocus={() => scrollToRail(0)} last={item === continueItems[continueItems.length - 1]} leftHandle={item === continueItems[0] ? homeHandle : undefined} setRef={item === continueItems[0] ? setFirstContinue : undefined} downHandle={favouriteHandle} />
+                <ContinueCard key={item.movie.id} item={item} lang={lang} onSelect={editing ? removeContinue : onSelect} editing={editing} upHandle={editHandle} onFocus={() => scrollToRail(0)} last={item === continueItems[continueItems.length - 1]} leftHandle={item === continueItems[0] ? homeHandle : undefined} setRef={item === continueItems[0] ? setFirstContinue : undefined} downHandle={favouriteHandle} />
               ))}
             </ScrollView>
           </View>
@@ -157,14 +236,14 @@ export default function LibraryScreen({ lang, watchLater, history, lastEpisodes,
         emptyLabel={t("emptyWatchLater", lang)}
         emptyHint={ar ? "اضغط زر الإضافة في صفحة أي عمل ليظهر هنا." : "Press the save button on any title's page to add it here."}
         lang={lang}
-        onSelect={onSelect}
+        onSelect={editing ? removeFromList : onSelect}
         onLayout={(y) => (railOffsets.current[1] = y)}
         onFocusChange={() => scrollToRail(1)}
         openCol={openCell && openCell.row === 1 ? openCell.col : null}
         onCardFocus={onCardFocus}
         homeHandle={homeHandle}
         cardRef={setFirstFavourite}
-        upHandle={hasContinue ? continueHandle : undefined}
+        upHandle={hasContinue ? continueHandle : editHandle}
       />
     </View>
   );
@@ -189,7 +268,11 @@ const ContinueCard = React.memo(function ContinueCard({
   leftHandle,
   setRef,
   downHandle,
+  editing,
+  upHandle,
 }: {
+  editing?: boolean;
+  upHandle?: number;
   downHandle?: number;
   setRef?: (node: View | null) => void;
   leftHandle?: number;
@@ -210,7 +293,7 @@ const ContinueCard = React.memo(function ContinueCard({
         ? ar ? `متبقي ${remainingMin} د` : `${remainingMin} min left`
         : null;
   return (
-    <Focusable ref={setRef} nextFocusDown={downHandle} onPress={() => onSelect(movie)} onFocusChange={(f) => f && onFocus()} trapRight={last} nextFocusLeft={leftHandle} style={styles.continueCard} scaleTo={1} focusRadius={s(12)}>
+    <Focusable ref={setRef} nextFocusDown={downHandle} nextFocusUp={upHandle} onPress={() => onSelect(movie)} onFocusChange={(f) => f && onFocus()} trapRight={last} nextFocusLeft={leftHandle} style={styles.continueCard} scaleTo={1} focusRadius={s(12)}>
       {(focused: boolean) => (
         <View>
           <View style={styles.continueFrame}>
@@ -223,11 +306,15 @@ const ContinueCard = React.memo(function ContinueCard({
                 style={StyleSheet.absoluteFill}
                 pointerEvents="none"
               />
-              {focused && (
+              {editing ? (
+                <View style={[styles.continuePlay, styles.removeBadge, focused && styles.removeBadgeFocused]} pointerEvents="none">
+                  <X size={s(18)} color="#fff" strokeWidth={3} />
+                </View>
+              ) : focused ? (
                 <View style={styles.continuePlay} pointerEvents="none">
                   <Play size={s(18)} color="#000" fill="#000" />
                 </View>
-              )}
+              ) : null}
               <View style={styles.continueInfo} pointerEvents="none">
                 {movie.logoUrl || movie.titleLogo ? (
                   <LogoImage uri={posterUrl(movie.logoUrl || movie.titleLogo, "w342")} height={s(34)} maxWidth={s(200)} />
@@ -335,7 +422,16 @@ const styles = StyleSheet.create({
     marginBottom: s(16),
     justifyContent: "center",
   },
-  pageTitle: { color: "#fff", fontSize: fs(19), fontFamily: font.semiBold, includeFontPadding: false },
+  pageTitleRowEdit: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingRight: s(40) },
+  editTouch: {},
+  editBtn: { flexDirection: "row", alignItems: "center", gap: s(8), height: s(40), paddingHorizontal: s(18), borderRadius: radius.button, backgroundColor: button.rest },
+  editBtnOn: { backgroundColor: "#e50914" },
+  editBtnFocused: { backgroundColor: button.focused },
+  editText: { color: "#fff", fontSize: fs(14), fontFamily: font.semiBold, includeFontPadding: false },
+  editTextFocused: { color: "#000" },
+  editHint: { color: colors.textMuted, fontSize: fs(13), fontFamily: font.regular, marginLeft: spacing.contentStart, marginTop: -s(8), marginBottom: s(8) },
+  removeBadge: { backgroundColor: "rgba(229,9,20,0.85)" },
+  removeBadgeFocused: { backgroundColor: "#e50914", transform: [{ scale: 1.1 }] },
   railBlock: { marginBottom: s(22) },
   railTitleRow: { flexDirection: "row", alignItems: "center", gap: s(10), marginLeft: spacing.contentStart, marginBottom: s(2) },
   railTitleBar: { width: s(4), height: s(17), borderRadius: 3, backgroundColor: "#fff" },

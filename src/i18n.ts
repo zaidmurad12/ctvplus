@@ -297,6 +297,24 @@ export function ageRatingDescription(raw: string, lang: Lang): string {
   return entry ? entry[lang] : raw;
 }
 
+// A second, advisory line for the in-player age-rating banner, by severity tier.
+const ADVISORY = {
+  all: { ar: "مناسب للمشاهدة مع العائلة", en: "Suitable for family viewing" },
+  guidance: { ar: "يُنصح بمتابعة الآباء أثناء المشاهدة", en: "Parental guidance is recommended" },
+  teen: { ar: "يرجى حذر الآباء • قد يحتوي على مشاهد لا تناسب الأطفال", en: "Parental discretion advised • may contain scenes unsuitable for children" },
+  adult: { ar: "يرجى حذر الآباء • يحتوي على مشاهد عنف أو ألفاظ لا تناسب الصغار", en: "Parental discretion advised • contains violence or language unsuitable for minors" },
+  unknown: { ar: "يرجى حذر الآباء", en: "Parental discretion advised" },
+};
+const ADVISORY_TIER: Record<string, keyof typeof ADVISORY> = {
+  "G": "all", "TV-Y": "all", "TV-G": "all",
+  "PG": "guidance", "TV-PG": "guidance",
+  "PG-13": "teen", "TV-14": "teen",
+  "R": "adult", "NC-17": "adult", "18+": "adult", "TV-MA": "adult",
+};
+export function ageRatingAdvisory(raw: string, lang: Lang): string {
+  return ADVISORY[ADVISORY_TIER[raw.trim().toUpperCase()] ?? "unknown"][lang];
+}
+
 // A color per severity tier (not per exact code - "TV-14" and "PG-13" mean roughly the same
 // thing to a viewer) for the in-player age-rating banner's accent stripe.
 const AGE_RATING_COLORS: Record<string, string> = {

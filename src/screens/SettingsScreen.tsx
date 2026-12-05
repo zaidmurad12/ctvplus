@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { View, Text, Image, ScrollView, StyleSheet, findNodeHandle, NativeEventEmitter, NativeModules, Linking, ActivityIndicator } from "react-native";
 import { Check, Settings as SettingsIcon, Captions, ChevronLeft, Download, RefreshCw, Clapperboard, UserRound, Trash2 } from "lucide-react-native";
 import AccountPanel from "../components/AccountPanel";
+import Toggle from "../components/Toggle";
 import Focusable from "../components/Focusable";
 import { SIDEBAR_LOGO, button, colors, font, radius, spacing } from "../theme";
 import PageTitle from "../components/PageTitle";
@@ -1085,9 +1086,7 @@ const ToggleSwitch = React.forwardRef<
     >
       {(focused: boolean) => (
         <View style={[styles.toggleFocusRing, focused && styles.toggleFocusRingFocused]}>
-          <View style={[styles.toggleTrack, value && styles.toggleTrackActive]}>
-            <View style={[styles.toggleKnob, value && styles.toggleKnobActive]} />
-          </View>
+          <Toggle value={value} />
         </View>
       )}
     </Focusable>
@@ -1123,7 +1122,6 @@ const styles = StyleSheet.create({
     marginBottom: s(12),
     justifyContent: "center",
   },
-  pageTitle: { color: "#fff", fontSize: fs(19), fontFamily: font.semiBold, includeFontPadding: false },
   navItem: {
     flexDirection: "row",
     alignItems: "center",
@@ -1161,7 +1159,6 @@ const styles = StyleSheet.create({
   panel: { flex: 1, marginRight: s(40) },
   content: { paddingTop: s(40), paddingBottom: s(56), paddingHorizontal: s(8), maxWidth: s(860) },
   previewBox: { marginBottom: s(20) },
-  previewLabel: { color: colors.textMuted, fontSize: fs(12.5), lineHeight: fs(20), fontFamily: font.regular, marginBottom: s(10) },
   // Taller (was s(84)) now that it shows a real still, with the line near the bottom the way the
   // player places subtitles.
   // A small strip again (the full-height picture was too big), showing only the image's bottom
@@ -1278,34 +1275,6 @@ const styles = StyleSheet.create({
   // regardless of whether the toggle is on or off.
   toggleFocusRing: { borderRadius: s(19), borderWidth: 2, borderColor: "transparent", padding: s(3) },
   toggleFocusRingFocused: { borderColor: "#fff" },
-  toggleTrack: {
-    width: s(52),
-    height: s(30),
-    borderRadius: s(15),
-    backgroundColor: "#333",
-    padding: s(3),
-    justifyContent: "center",
-  },
-  toggleTrackActive: { backgroundColor: "#fff" },
-  toggleKnob: {
-    width: s(24),
-    height: s(24),
-    borderRadius: s(12),
-    backgroundColor: "#bdbdbd",
-    alignSelf: "flex-start",
-  },
-  toggleKnobActive: { backgroundColor: "#000", alignSelf: "flex-end" },
-  swatchRow: { flexDirection: "row", gap: s(12) },
-  swatch: {
-    width: s(32),
-    height: s(32),
-    borderRadius: s(16),
-    borderWidth: 2,
-    borderColor: "#3a3a3a",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  swatchFocused: { borderColor: "#fff", transform: [{ scale: 1.1 }] },
   versionCard: {
     marginBottom: s(18),
     flexDirection: "row",

@@ -701,7 +701,6 @@ export default function App() {
     setWatchedEpisodes([]);
     clearWatchProgress();
   }, []);
-  const isInHistory = (id: string) => history.some((h) => h.movie.id === id);
 
   // Settings > Account: the signed-in account keeps these lists on the server (see accountSync.ts).
   useAccountSync({
@@ -1031,7 +1030,7 @@ export default function App() {
                     Library/Settings don't share. */}
                 <View style={[StyleSheet.absoluteFill, section !== "library" && styles.sectionHidden]}>
                   <Suspense fallback={<ScreenLoader />}>
-                    <LibraryScreen lang={lang} watchLater={watchLater} history={historyItems} lastEpisodes={lastEpisodes} active={section === "library"} onSelect={setSelectedMovie} />
+                    <LibraryScreen lang={lang} watchLater={watchLater} history={historyItems} lastEpisodes={lastEpisodes} active={section === "library"} onSelect={setSelectedMovie} onRemoveFromHistory={removeFromHistory} onRemoveFromList={toggleWatchLater} />
                   </Suspense>
                 </View>
                 {section === "search" && (
@@ -1092,8 +1091,6 @@ export default function App() {
                   lang={lang}
                   isFavorite={isWatchLater(selectedMovie.id)}
                   onToggleFavorite={() => toggleWatchLater(selectedMovie)}
-                  inHistory={isInHistory(selectedMovie.id)}
-                  onRemoveFromHistory={() => removeFromHistory(selectedMovie.id)}
                   onPlay={playFromDetails}
                   autoPlay={autoPlayId === selectedMovie.id}
                   onSelectPerson={setSelectedPerson}

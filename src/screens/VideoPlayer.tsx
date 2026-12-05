@@ -6,7 +6,7 @@ import Video, { BufferingStrategyType, OnLoadData, OnProgressData, VideoRef, Vie
 import { Play, Pause, ShieldAlert, SlidersHorizontal, ChevronDown, SkipForward } from "lucide-react-native";
 import EpisodeRow, { type EpisodeRowZone } from "../components/EpisodeRow";
 import PlayerPauseInfo from "../components/PlayerPauseInfo";
-import PlayerMenu from "../components/PlayerMenu";
+import PlayerMenu, { type PlayerMenuHandle } from "../components/PlayerMenu";
 import type { Movie, Season, Episode, StreamServer, SkipRange } from "../api";
 import { posterUrl, youtubeVideoId, youtubeEmbedUrl } from "../api";
 import { qualityRank, qualityLabel, canDecode4K } from "../quality";
@@ -28,7 +28,7 @@ import { pushBackHandler } from "../backStack";
 import { saveJson, storageKeys } from "../storage";
 import { loadWatchProgressMap, notifyWatchProgressChanged, WATCH_PROGRESS_MAX, type WatchProgressEntry } from "../watchProgress";
 import { recordPlaybackMemory, trimImageMemory } from "../crashReporter";
-import { Lang, ageRatingDescription, ageRatingColor } from "../i18n";
+import { Lang, ageRatingDescription, ageRatingAdvisory, ageRatingColor } from "../i18n";
 
 interface Props {
   servers: StreamServer[];
@@ -486,18 +486,18 @@ export default function VideoPlayerScreen({
   }, [syncStorageKey]);
 
   const menuOpenRef = useRef(false);
+  const menuRef = useRef<PlayerMenuHandle>(null);
   useEffect(() => {
     menuOpenRef.current = menuOpen;
   }, [menuOpen]);
 
-  // Suspends both native key-capture flags (see MainActivity.kt/KeyEventBridgeModule) while the
-  // panel is up, handing left/right/OK straight back to Android's normal focus/press engine -
-  // exactly what the panel's own plain Focusable buttons need to navigate and select normally.
-  // Re-enabling them on close is what makes hold-to-seek, D-pad nav, and the play/pause OK-
-  // routing work again once the panel is gone. The actual native flag updates happen in the
-  // reactive effect above (keyed on subtitlePanelOpen) - these two just flip the state that
-  // drives it.
-  const openMenu = () => setMenuOpen(true);
+  // v259: the menu keeps the native key capture on and reads the keys itself (see PlayerMenu).
+  const openMenu = () => {
+    // Set now, not after the next commit: the key listeners below must hand keys to the menu
+    // from the very next press.
+    menuOpenRef.current = true;
+    setMenuOpen(true);
+  };
   // Every previous version of this function fought to land *real* Android focus back on the
   // subtitles button on close - however it closed (the panel's own down-exit chain, the back
   // button, its X), whatever was last focused *inside* the panel was about to be ripped out of
@@ -509,6 +509,7 @@ export default function VideoPlayerScreen({
   // activeControl here is the *entire* fix, independent of wherever real Android focus actually
   // ends up once the panel's own views are gone.
   const closeMenu = () => {
+    menuOpenRef.current = false;
     setMenuOpen(false);
     setActiveControl("menu");
   };
@@ -592,7 +593,7 @@ export default function VideoPlayerScreen({
   useEffect(() => {
     return pushBackHandler(() => {
       if (menuOpenRef.current) {
-        closeMenu();
+        if (!menuRef.current?.handleBack()) closeMenu();
         return true;
       }
       if (episodeRowOpenRef.current) {
@@ -1268,6 +1269,8 @@ export default function VideoPlayerScreen({
     const emitter = new NativeEventEmitter(KeyEventBridge);
     const navSub = emitter.addListener("onNavKey", (event: any) => {
       const { direction, action } = event as { direction: "up" | "down" | "left" | "right"; action: "down" | "up" };
+      // The settings menu reads the same keys itself while it is open (see PlayerMenu).
+      if (menuOpenRef.current) return;
       if (!controlsVisibleRef.current) {
         if (action === "down") wake();
         return;
@@ -1341,6 +1344,7 @@ export default function VideoPlayerScreen({
     const okSub = emitter.addListener("onOkKey", (event: any) => {
       const { action } = event as { action: "down" | "up" };
       if (action !== "down") return;
+      if (menuOpenRef.current) return;
       if (!controlsVisibleRef.current) {
         // While the intro runs, OK skips it straight away (its button stays on screen even with
         // the controls hidden).
@@ -1385,7 +1389,7 @@ export default function VideoPlayerScreen({
       // below), so there's no risk of this branch re-firing and re-opening it from underneath the
       // panel's own input.
       if (activeControlRef.current === "menu") {
-        setMenuOpen(true);
+        openMenu();
         return;
       }
       if (activeControlRef.current === "nextEpisode") {
@@ -1447,9 +1451,9 @@ export default function VideoPlayerScreen({
     // Either panel owns real Android focus for as long as it's open (see each one's own comment)
     // - both flags stay off while either is up, not just the one whose state this effect used to
     // read alone.
-    const anyPanelOpen = menuOpen;
-    KeyEventBridge?.setOkCaptureActive(!anyPanelOpen);
-    KeyEventBridge?.setDpadNavActive(!anyPanelOpen);
+    // v259: on the whole time - the settings menu is driven by these same captured keys now.
+    KeyEventBridge?.setOkCaptureActive(true);
+    KeyEventBridge?.setDpadNavActive(true);
     // This effect had no cleanup at all before - fine for every *internal* transition (the two
     // calls above already push the exact right value on every subtitlePanelOpen change), but
     // exiting the player entirely is *also* an unmount of this same effect, and with nothing here
@@ -1631,43 +1635,45 @@ export default function VideoPlayerScreen({
           style={[{ position: "absolute", top: s(32), left: 0, right: 0, height: s(168) }, barsHidden && styles.hidden]}
           pointerEvents="none"
         />
-        <Animated.View style={[styles.topBar, { opacity: barsOpacity }]} pointerEvents="box-none">
-          <View style={styles.headerRow}>
-            <View style={[styles.headerLeft, styles.topSettingsRow]}>
-              <CtrlButton
-                ref={setSubtitlesBtnRef}
-                Icon={SlidersHorizontal}
-                forceFocused={activeControl === "menu"}
-                focusable={!menuOpen}
-                onFocus={() => {
-                  setActiveControl("menu");
-                  wake();
-                }}
-                onPress={() => controlsVisible ? openMenu() : wake()}
-              />
-              {!!nextEpisode && (
+        <View style={[StyleSheet.absoluteFill, (menuOpen) && styles.hidden]} pointerEvents="box-none">
+          <Animated.View style={[styles.topBar, { opacity: barsOpacity }]} pointerEvents="box-none">
+            <View style={styles.headerRow}>
+              <View style={[styles.headerLeft, styles.topSettingsRow]}>
                 <CtrlButton
-                  Icon={SkipForward}
-                  iconFill
-                  busy={!!pendingEpisodeId}
-                  forceFocused={activeControl === "nextEpisode"}
+                  ref={setSubtitlesBtnRef}
+                  Icon={SlidersHorizontal}
+                  forceFocused={activeControl === "menu"}
+                 
                   onFocus={() => {
-                    setActiveControl("nextEpisode");
+                    setActiveControl("menu");
                     wake();
                   }}
-                  onPress={() => (controlsVisible ? goToNextEpisode() : wake())}
+                  onPress={() => controlsVisible ? openMenu() : wake()}
                 />
-              )}
+                {!!nextEpisode && (
+                  <CtrlButton
+                    Icon={SkipForward}
+                    iconFill
+                    busy={!!pendingEpisodeId}
+                    forceFocused={activeControl === "nextEpisode"}
+                    onFocus={() => {
+                      setActiveControl("nextEpisode");
+                      wake();
+                    }}
+                    onPress={() => (controlsVisible ? goToNextEpisode() : wake())}
+                  />
+                )}
+              </View>
+              <View style={styles.headerRight}>
+                {movie.logoUrl || movie.titleLogo ? (
+                  <LogoImage uri={posterUrl(movie.logoUrl || movie.titleLogo, "w780")} height={s(50)} maxWidth={s(280)} style={styles.playerLogo} />
+                ) : (
+                  <Text style={styles.title} numberOfLines={1}>{title}</Text>
+                )}
+              </View>
             </View>
-            <View style={styles.headerRight}>
-              {movie.logoUrl || movie.titleLogo ? (
-                <LogoImage uri={posterUrl(movie.logoUrl || movie.titleLogo, "w780")} height={s(50)} maxWidth={s(280)} style={styles.playerLogo} />
-              ) : (
-                <Text style={styles.title} numberOfLines={1}>{title}</Text>
-              )}
-            </View>
-          </View>
-        </Animated.View>
+          </Animated.View>
+        </View>
         {/* A plain text credit, not a redrawn copy of YouTube's actual logo mark - per explicit
             request, this app's own header/gradients now sit over the region where YouTube's own
             branding would otherwise show, so this is what keeps that branding requirement
@@ -1735,38 +1741,40 @@ export default function VideoPlayerScreen({
             this branch's own state (ytPaused/ytCurrentTime/ytCommand) as just another target to
             drive, branched on youtubeIdRef - see their own comments. Seek bar now sits above the
             play/pause button (was below) - per explicit request. */}
-        <Animated.View
-          style={[styles.bottomBar, { opacity: barsOpacity }, menuOpen && styles.hidden]}
-          onLayout={(e) => setBottomBarHeight(e.nativeEvent.layout.height)}
-          pointerEvents="box-none"
-        >
-          <SeekBar currentTime={holdSeekPreview ?? ytCurrentTime} duration={ytDuration} isSeeking={holdSeekPreview != null} />
-          <View style={styles.controlsRow}>
-            <CtrlButton
-              ref={setPlayPauseRef}
-              Icon={ytPaused ? Play : Pause}
-              iconFill
-              big
-              hasTVPreferredFocus
-              focusable={!menuOpen}
-              forceFocused={activeControl === "playPause"}
-              onFocus={() => {
-                setActiveControl("playPause");
-                wake();
-              }}
-              onPress={() => {
-                if (!controlsVisible) {
+        <View style={[StyleSheet.absoluteFill, (menuOpen) && styles.hidden]} pointerEvents="box-none">
+          <Animated.View
+            style={[styles.bottomBar, { opacity: barsOpacity }]}
+            onLayout={(e) => setBottomBarHeight(e.nativeEvent.layout.height)}
+            pointerEvents="box-none"
+          >
+            <SeekBar currentTime={holdSeekPreview ?? ytCurrentTime} duration={ytDuration} isSeeking={holdSeekPreview != null} />
+            <View style={styles.controlsRow}>
+              <CtrlButton
+                ref={setPlayPauseRef}
+                Icon={ytPaused ? Play : Pause}
+                iconFill
+                big
+                hasTVPreferredFocus
+               
+                forceFocused={activeControl === "playPause"}
+                onFocus={() => {
+                  setActiveControl("playPause");
                   wake();
-                  return;
-                }
-                const next = !ytPausedRef.current;
-                setYtPaused(next);
-                ytCommand(next ? "player.pauseVideo()" : "player.playVideo()");
-                wake();
-              }}
-            />
-          </View>
-        </Animated.View>
+                }}
+                onPress={() => {
+                  if (!controlsVisible) {
+                    wake();
+                    return;
+                  }
+                  const next = !ytPausedRef.current;
+                  setYtPaused(next);
+                  ytCommand(next ? "player.pauseVideo()" : "player.playVideo()");
+                  wake();
+                }}
+              />
+            </View>
+          </Animated.View>
+        </View>
 
         {/* Same floating subtitles button (and same panel) the native branch's own bottom bar
             uses - see its own comment on why this sits outside controlsRow entirely. Opening it
@@ -1776,6 +1784,7 @@ export default function VideoPlayerScreen({
             subtitleOffsetMs/subtitleSpeed. */}
         {menuOpen && (
           <PlayerMenu
+            ref={menuRef}
             lang={lang}
             settings={subtitleSettings}
             onChangeSettings={onChangeSubtitleSettings}
@@ -2038,45 +2047,47 @@ export default function VideoPlayerScreen({
           bottom bar (seek bar + controls) - each with its own soft gradient scrim fading into
           the video instead of one flat semi-transparent rectangle covering the whole lower
           half of the screen. */}
-      <Animated.View style={[styles.topBar, { opacity: barsOpacity }, menuOpen && styles.hidden]} pointerEvents="box-none">
-        <LinearGradient colors={["rgba(0,0,0,0.7)", "transparent"]} style={StyleSheet.absoluteFill} pointerEvents="none" />
-        <View style={styles.headerRow}>
-          <View style={[styles.headerLeft, styles.topSettingsRow]}>
-            <CtrlButton
-              ref={setSubtitlesBtnRef}
-              Icon={SlidersHorizontal}
-              forceFocused={activeControl === "menu"}
-              focusable={!menuOpen}
-              onFocus={() => {
-                setActiveControl("menu");
-                wake();
-              }}
-              onPress={() => controlsVisible ? openMenu() : wake()}
-            />
-            {!!nextEpisode && (
+      <View style={[StyleSheet.absoluteFill, (menuOpen) && styles.hidden]} pointerEvents="box-none">
+        <Animated.View style={[styles.topBar, { opacity: barsOpacity }]} pointerEvents="box-none">
+          <LinearGradient colors={["rgba(0,0,0,0.7)", "transparent"]} style={StyleSheet.absoluteFill} pointerEvents="none" />
+          <View style={styles.headerRow}>
+            <View style={[styles.headerLeft, styles.topSettingsRow]}>
               <CtrlButton
-                Icon={SkipForward}
-                iconFill
-                busy={!!pendingEpisodeId}
-                focusable={!menuOpen}
-                forceFocused={activeControl === "nextEpisode"}
+                ref={setSubtitlesBtnRef}
+                Icon={SlidersHorizontal}
+                forceFocused={activeControl === "menu"}
+               
                 onFocus={() => {
-                  setActiveControl("nextEpisode");
+                  setActiveControl("menu");
                   wake();
                 }}
-                onPress={() => (controlsVisible ? goToNextEpisode() : wake())}
+                onPress={() => controlsVisible ? openMenu() : wake()}
               />
-            )}
+              {!!nextEpisode && (
+                <CtrlButton
+                  Icon={SkipForward}
+                  iconFill
+                  busy={!!pendingEpisodeId}
+                 
+                  forceFocused={activeControl === "nextEpisode"}
+                  onFocus={() => {
+                    setActiveControl("nextEpisode");
+                    wake();
+                  }}
+                  onPress={() => (controlsVisible ? goToNextEpisode() : wake())}
+                />
+              )}
+            </View>
+            <View style={styles.headerRight}>
+              {movie.logoUrl || movie.titleLogo ? (
+                <LogoImage uri={posterUrl(movie.logoUrl || movie.titleLogo, "w780")} height={s(50)} maxWidth={s(280)} style={styles.playerLogo} />
+              ) : (
+                <Text style={styles.title} numberOfLines={1}>{title}</Text>
+              )}
+            </View>
           </View>
-          <View style={styles.headerRight}>
-            {movie.logoUrl || movie.titleLogo ? (
-              <LogoImage uri={posterUrl(movie.logoUrl || movie.titleLogo, "w780")} height={s(50)} maxWidth={s(280)} style={styles.playerLogo} />
-            ) : (
-              <Text style={styles.title} numberOfLines={1}>{title}</Text>
-            )}
-          </View>
-        </View>
-      </Animated.View>
+        </Animated.View>
+      </View>
 
       {/* Only exists while the episode row is actually open - the normal control bar has its own
           plain gradient below instead (see bottomBar's own LinearGradient), since this taller
@@ -2112,58 +2123,56 @@ export default function VideoPlayerScreen({
 
       <PlayerPauseInfo visible={showPauseInfo} movie={movie} season={season} episode={episode} lang={lang} bottomOffset={bottomBarHeight} />
 
-      <Animated.View
-        style={[
-          styles.bottomBar,
-          { opacity: barsOpacity },
-          // Hides outright while the episode row is open instead of rising to coexist above it -
-          // the row takes over this same bottom-of-screen space instead of squeezing in beside
-          // it, matching the reported want for a plainer swap over a "make room" animation.
-          (episodeRowSeasonNumber !== null || menuOpen) && styles.hidden,
-        ]}
-        pointerEvents="box-none"
-        onLayout={(e) => setBottomBarHeight(e.nativeEvent.layout.height)}
-      >
-        {/* Normal-playback backdrop, independent of the episode row's own (taller) scrim above -
-            always present behind the seek bar/controls regardless of whether the row has ever
-            been opened this session. */}
-        <LinearGradient colors={["transparent", "rgba(0,0,0,0.75)"]} style={StyleSheet.absoluteFill} pointerEvents="none" />
-        <SeekBar currentTime={holdSeekPreview ?? currentTime} duration={duration} isSeeking={holdSeekPreview != null} />
+      <View style={[StyleSheet.absoluteFill, (episodeRowSeasonNumber !== null || menuOpen) && styles.hidden]} pointerEvents="box-none">
+        <Animated.View
+          style={[
+            styles.bottomBar,
+            { opacity: barsOpacity },
+          ]}
+          pointerEvents="box-none"
+          onLayout={(e) => setBottomBarHeight(e.nativeEvent.layout.height)}
+        >
+          {/* Normal-playback backdrop, independent of the episode row's own (taller) scrim above -
+              always present behind the seek bar/controls regardless of whether the row has ever
+              been opened this session. */}
+          <LinearGradient colors={["transparent", "rgba(0,0,0,0.75)"]} style={StyleSheet.absoluteFill} pointerEvents="none" />
+          <SeekBar currentTime={holdSeekPreview ?? currentTime} duration={duration} isSeeking={holdSeekPreview != null} />
 
-        <View style={styles.controlsRow}>
-          <CtrlButton
-            ref={setPlayPauseRef}
-            Icon={paused ? Play : Pause}
-            iconFill
-            big
-            hasTVPreferredFocus
-            focusable={!menuOpen}
-            forceFocused={activeControl === "playPause"}
-            onFocus={() => {
-              setActiveControl("playPause");
-              wake();
-            }}
-            onPress={() => {
-              // First OK press while hidden only reveals the bar (focus is already resting
-              // here) - it doesn't also toggle playback on that same press. `controlsVisible`
-              // here reflects its value from before this press (this closure was created at
-              // last render, i.e. pre-press), which is exactly the check needed.
-              if (!controlsVisible) {
+          <View style={styles.controlsRow}>
+            <CtrlButton
+              ref={setPlayPauseRef}
+              Icon={paused ? Play : Pause}
+              iconFill
+              big
+              hasTVPreferredFocus
+             
+              forceFocused={activeControl === "playPause"}
+              onFocus={() => {
+                setActiveControl("playPause");
                 wake();
-                return;
-              }
-              if (restartIfEnded()) return;
-              setPaused((p) => !p);
-              wake();
-            }}
-          />
-        </View>
-        {/* Blinking hint that episodes are one DOWN-press away - the only affordance for this now
-            that there's no persistent button (see EpisodeRow's own comment). Hidden the moment
-            the row has actually been opened once, since its own visible cards take over as the
-            cue from then on. */}
-        {hasEpisodesList && episodeRowSeasonNumber === null && <EpisodeHint />}
-      </Animated.View>
+              }}
+              onPress={() => {
+                // First OK press while hidden only reveals the bar (focus is already resting
+                // here) - it doesn't also toggle playback on that same press. `controlsVisible`
+                // here reflects its value from before this press (this closure was created at
+                // last render, i.e. pre-press), which is exactly the check needed.
+                if (!controlsVisible) {
+                  wake();
+                  return;
+                }
+                if (restartIfEnded()) return;
+                setPaused((p) => !p);
+                wake();
+              }}
+            />
+          </View>
+          {/* Blinking hint that episodes are one DOWN-press away - the only affordance for this now
+              that there's no persistent button (see EpisodeRow's own comment). Hidden the moment
+              the row has actually been opened once, since its own visible cards take over as the
+              cue from then on. */}
+          {hasEpisodesList && episodeRowSeasonNumber === null && <EpisodeHint />}
+        </Animated.View>
+      </View>
 
       {/* Floating at the screen's own right edge, independent of the play/pause cluster
           entirely - not a member of controlsRow, not centered alongside anything. Still fades
@@ -2172,7 +2181,7 @@ export default function VideoPlayerScreen({
           state machine above) - real Android focus is no longer what connects it to the rest of
           the chain.
           Stays focusable even while the panel is open (the only one of the three player controls
-          that does - see focusable={!menuOpen} on the other two): the panel's own last
+          that does - see on the other two): the panel's own last
           row still points its real nextFocusDown here specifically, since landing real focus
           back on this exact button, from any path *inside the panel*, is still the signal that
           closes it - see onFocus below. That's the one place in this screen real Android focus
@@ -2211,6 +2220,7 @@ export default function VideoPlayerScreen({
 
       {menuOpen && (
         <PlayerMenu
+          ref={menuRef}
           lang={lang}
           settings={subtitleSettings}
           onChangeSettings={onChangeSubtitleSettings}
@@ -2347,15 +2357,30 @@ function AgeRatingBanner({ visible, rating, lang }: { visible: boolean; rating: 
     return () => anim.stop();
   }, [visible, mounted, progress]);
   if (!mounted) return null;
-  const slide = progress.interpolate({ inputRange: [0, 1], outputRange: [s(80), 0] });
+  const slide = progress.interpolate({ inputRange: [0, 1], outputRange: [s(120), 0] });
+  const ar = lang === "ar";
+  const color = ageRatingColor(rating);
+  const align = { textAlign: ar ? ("right" as const) : ("left" as const) };
+  // v259: a long strip running in from the screen's right edge (flush, rounded only on the inner
+  // side), always wide even for a short code, with the rating's meaning and a parental advisory.
   return (
     <View style={styles.ageRatingWrap} pointerEvents="none">
       <Animated.View style={[styles.ageRatingBanner, { opacity: progress, transform: [{ translateX: slide }] }]}>
-        <View style={[styles.ageRatingStripe, { backgroundColor: ageRatingColor(rating) }]} />
+        <LinearGradient
+          colors={["rgba(10,10,12,0)", "rgba(10,10,12,0.82)", "rgba(10,10,12,0.92)"]}
+          locations={[0, 0.35, 1]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={StyleSheet.absoluteFill}
+        />
         <View style={styles.ageRatingTextCol}>
-          <Text style={styles.ageRatingCode}>{rating}</Text>
-          <Text style={styles.ageRatingDesc}>{ageRatingDescription(rating, lang)}</Text>
+          <Text style={[styles.ageRatingDesc, align]} numberOfLines={1}>{ageRatingDescription(rating, lang) === rating ? (ar ? "التصنيف العمري" : "Age rating") : ageRatingDescription(rating, lang)}</Text>
+          <Text style={[styles.ageRatingNote, align]} numberOfLines={2}>{ageRatingAdvisory(rating, lang)}</Text>
         </View>
+        <View style={[styles.ageRatingBadge, { borderColor: color }]}>
+          <Text style={styles.ageRatingCode}>{rating}</Text>
+        </View>
+        <View style={[styles.ageRatingStripe, { backgroundColor: color }]} />
       </Animated.View>
     </View>
   );
@@ -2490,23 +2515,23 @@ const styles = StyleSheet.create({
   // bottom bar's own height (padding + seek row + big control button) with room to spare.
   // v257: higher on the screen (was s(180), level with the top of the control bar) - clear of the
   // bar and the subtitles.
-  ageRatingWrap: { position: "absolute", left: 0, right: 0, bottom: s(270), alignItems: "flex-end", paddingRight: s(40) },
+  ageRatingWrap: { position: "absolute", right: 0, bottom: s(270), alignItems: "flex-end" },
   ageRatingBanner: {
     flexDirection: "row",
-    alignItems: "stretch",
-    gap: s(14),
-    backgroundColor: "rgba(12,12,14,0.78)",
-    borderRadius: s(12),
-    paddingVertical: s(12),
-    paddingLeft: s(14),
-    paddingRight: s(22),
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: s(18),
+    minWidth: s(620),
+    paddingVertical: s(14),
+    paddingLeft: s(120),
+    overflow: "hidden",
   },
-  ageRatingStripe: { width: s(4), borderRadius: s(2) },
-  ageRatingTextCol: { justifyContent: "center" },
-  ageRatingCode: { color: "#fff", fontSize: fs(18), fontFamily: font.bold, lineHeight: fs(26) },
-  ageRatingDesc: { color: "rgba(255,255,255,0.75)", fontSize: fs(13), fontFamily: font.regular, marginTop: s(1) },
+  ageRatingTextCol: { flexShrink: 1, gap: s(3), maxWidth: s(440) },
+  ageRatingBadge: { minWidth: s(64), height: s(52), paddingHorizontal: s(10), borderWidth: 2, borderRadius: s(10), alignItems: "center", justifyContent: "center" },
+  ageRatingCode: { color: "#fff", fontSize: fs(19), fontFamily: font.bold, includeFontPadding: false },
+  ageRatingStripe: { width: s(6), alignSelf: "stretch" },
+  ageRatingDesc: { color: "#fff", fontSize: fs(16), fontFamily: font.semiBold, includeFontPadding: false },
+  ageRatingNote: { color: "rgba(255,255,255,0.72)", fontSize: fs(13), fontFamily: font.regular, lineHeight: fs(20), includeFontPadding: false },
   // Raised up near the very top of the screen (was bunched together with the controls at the
   // bottom) with its own soft top-down gradient instead of sharing one flat rectangle with
   // everything else.
@@ -2539,19 +2564,6 @@ const styles = StyleSheet.create({
   playerLogo: { marginBottom: s(4) },
   // Stands in for a missing title logo (s(50) tall) - enlarged from fs(18), then 26, then 30, per request.
   title: { color: "#fff", fontSize: fs(32), fontFamily: font.extraBold, includeFontPadding: false },
-  // More items land in this one line now (age rating, year, country, language, genres,
-  // quality, rating) - wraps rather than overflowing the screen edge or squeezing the title
-  // on a narrower device, and stays right-aligned on every wrapped line to match headerRight.
-  factsRow: { flexDirection: "row", flexWrap: "wrap", gap: s(10), alignItems: "center", justifyContent: "flex-end" },
-  ageBadge: { borderWidth: 1.5, borderColor: "rgba(255,255,255,0.5)", borderRadius: 4, paddingHorizontal: s(6), paddingVertical: s(1) },
-  ageBadgeText: { color: "#fff", fontSize: fs(11), fontFamily: font.black },
-  factText: { color: "#d4d4d8", fontSize: fs(12), fontFamily: font.bold },
-  imdbRow: { flexDirection: "row", gap: s(5), alignItems: "center" },
-  // Same badge used across the app, just recolored (white instead of the IMDb-brand yellow)
-  // to sit better against this screen's own black/white control palette.
-  imdbBadgeWhite: { backgroundColor: "#fff", borderRadius: 3, paddingHorizontal: s(5), paddingVertical: s(1) },
-  imdbBadgeWhiteText: { color: "#000", fontSize: fs(9), fontFamily: font.black },
-  factRating: { color: "#fff", fontSize: fs(13), fontFamily: font.black },
   seekRow: { flexDirection: "row", alignItems: "center", gap: s(12) },
   // Bigger per request, and wide enough for "1:45:30" now that the total shows seconds too.
   timeText: { color: "#fff", fontSize: fs(16), fontFamily: font.bold, width: s(84), textAlign: "center", includeFontPadding: false },
@@ -2593,15 +2605,6 @@ const styles = StyleSheet.create({
   seekBubbleText: { color: "#000", fontSize: fs(15), fontFamily: font.black },
   controlsRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", marginTop: s(4) },
   episodeHint: { alignItems: "center", marginTop: s(2) },
-  // Pinned to the screen's own right edge (not centered alongside play/pause, not floating mid-
-  // screen) but at the same height as it - bottomBar's own bottom padding (s(32)) plus half of
-  // play/pause's big circle (s(34)) is how far up from the screen's bottom edge that circle's
-  // center sits; this button's own (smaller, non-big) half-height (s(26)) is subtracted back off
-  // so its center lands on that same line instead of its top edge.
-  subtitlesBtnFloat: { position: "absolute", left: s(32), top: s(32) },
-  // One button-width-plus-gap to the left of the subtitles button (which sits at s(24)) - same
-  // row, same floating/independent treatment.
-  qualityBtnFloat: { position: "absolute", left: s(32), top: s(32) },
   // v257: the app's button look (Home's slider) - a rounded glass square, solid white on focus.
   ctrlBtn: {
     width: s(52),
@@ -2613,158 +2616,5 @@ const styles = StyleSheet.create({
   },
   ctrlBtnBig: { width: s(68), height: s(68), borderRadius: s(18) },
   ctrlBtnFocused: { backgroundColor: button.focused },
-  // Anchored to open *upward* from the floating subtitles button (same height as play/pause, see
-  // subtitlesBtnFloat) rather than centered/full-screen - a real modal would need its own
-  // dismiss-on-outside-press handling and would fight the underlying player's own bars for
-  // attention; a docked panel reads as "adjusting a setting while watching," which is the point.
-  // `bottom` here clears the button's own full height (see subtitlesBtnFloat's own math) plus a
-  // small gap, so the panel's content (bottom-aligned via flex-end) grows up and away from it
-  // instead of overlapping it.
-  subtitlePanelWrap: { position: "absolute", left: s(96), top: s(92), justifyContent: "flex-start" },
-  // Same anchoring as subtitlePanelWrap, just lined up over qualityBtnFloat instead - opens
-  // upward from the quality button the same way the subtitle panel does from its own button.
-  qualityPanelWrap: { position: "absolute", left: s(32), top: s(92), justifyContent: "flex-start" },
-  // Same fill/border/radius recipe as SettingsScreen's own `card`, but noticeably more see-
-  // through - a page-level card can afford to be a near-opaque surface; a panel sitting on top
-  // of the video itself reads better staying visibly a layer *over* the picture, not a solid
-  // block hiding it. Sized closer to a real settings surface now (was a much smaller compact
-  // version) to actually fit the fuller set of controls below with room to breathe.
-  // Narrower and less padded than before (was 340/18, then 300/14) - per-row collapsing (see
-  // openSettingRow/openSyncRow above) already did most of the work of shrinking this panel; this
-  // trims the remaining chrome around it further to match, per explicit follow-up request.
-  panelLangRow: { gap: s(8) },
-  subtitlePanelTitle: { color: "#fff", fontSize: fs(15), fontFamily: font.semiBold, marginBottom: s(6), paddingHorizontal: s(4) },
-  subtitlePanel: {
-    width: s(270),
-    backgroundColor: "rgba(15,15,17,0.82)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-    borderRadius: s(14),
-    padding: s(12),
-  },
-  // Narrower than the subtitle panel it otherwise shares chrome with (was that same s(270)) - a
-  // quality list is only a few short labels. No header/close button either: Back already closes it.
-  qualityPanelCard: { width: s(150) },
-  panelSection: { paddingVertical: s(8) },
-  panelRowLabel: { color: "#fff", fontSize: fs(12), fontFamily: font.regular },
-  panelRowDesc: { color: colors.textMuted, fontSize: fs(10), fontFamily: font.regular, marginTop: s(3), maxWidth: s(200) },
-  panelValueText: { color: colors.textMuted, fontSize: fs(11), fontFamily: font.regular },
-  // Rows that pair a label with one compact control on the trailing edge - same "label left,
-  // control right" shape as SettingsRow.
-  panelRowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  panelToggleRow: { paddingVertical: s(10) },
-  panelToggleTextCol: { flex: 1, paddingRight: s(14) },
-  // The panel's two collapsible section headers (settings/sync) - a slightly raised surface (not
-  // just plain text) so a collapsed section still reads as a real, pressable row on its own,
-  // not just a stray label floating in the panel.
-  panelSectionHeader: {
-    width: "100%",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: s(9),
-    paddingVertical: s(7),
-    borderRadius: s(8),
-    backgroundColor: "rgba(255,255,255,0.06)",
-    marginVertical: s(3),
-  },
-  panelSectionHeaderFocused: { backgroundColor: "#fff" },
-  panelSectionHeaderText: { color: "#fff", fontSize: fs(12), fontFamily: font.semiBold },
-  // A thin, plainly-gray line (not a low-alpha white tint) - reads as a deliberate divider at a
-  // glance instead of nearly disappearing against this panel's own dark fill.
-  panelRowDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "#4b4b52" },
-  // Same recipe as SettingsScreen's `segmented`/`segmentItem` - a pill-track wrapper with each
-  // option sized by flex instead of its own padding, so 3-4 options always split this panel's
-  // fixed width evenly instead of wrapping or overflowing at different label lengths.
-  segmented: {
-    flexDirection: "row",
-    backgroundColor: "rgba(255,255,255,0.05)",
-    borderRadius: radius.button,
-    padding: s(4),
-    gap: s(3),
-    marginTop: s(8),
-  },
-  // flex:1 lives on segmentItemWrap (a plain View, sized by the row) - see the map() call site's
-  // own comment for why this View, not this one, is what needs it.
-  segmentItemWrap: { flex: 1 },
-  segmentItemTouch: { width: "100%" },
-  segmentItem: { height: s(32), borderRadius: radius.button, alignItems: "center", justifyContent: "center" },
-  segmentItemActive: { backgroundColor: "rgba(255,255,255,0.22)" },
   segmentItemFocused: { backgroundColor: "#fff" },
-  segmentText: { color: colors.textSecondary, fontSize: fs(11.5), fontFamily: font.regular },
-  segmentTextActive: { color: "#fff" },
-  segmentTextFocused: { color: "#000" },
-  panelSwatchRow: { flexDirection: "row", gap: s(10), marginTop: s(8) },
-  panelSwatch: {
-    width: s(24),
-    height: s(24),
-    borderRadius: s(12),
-    borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.25)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  panelSwatchFocused: { borderColor: "#fff", transform: [{ scale: 1.15 }] },
-  // A ring *around* the track (not a border on the track itself) - the track's own fill turns
-  // solid white when active (see toggleTrackActive), and a white focus border painted directly
-  // on that same white fill was invisible in exactly that state. Drawn on this panel's own dark
-  // background instead, the ring stays visible regardless of whether the toggle is on or off.
-  toggleFocusRing: { borderRadius: s(16), borderWidth: 2, borderColor: "transparent", padding: s(3) },
-  toggleFocusRingFocused: { borderColor: "#fff" },
-  // Same real sliding-knob switch as SettingsScreen's own toggleTrack/toggleKnob.
-  toggleTrack: {
-    width: s(40),
-    height: s(23),
-    borderRadius: s(12),
-    backgroundColor: "rgba(255,255,255,0.15)",
-    padding: s(3),
-    justifyContent: "center",
-  },
-  toggleTrackActive: { backgroundColor: "#fff" },
-  toggleKnob: { width: s(17), height: s(17), borderRadius: s(8.5), backgroundColor: "#fff", alignSelf: "flex-start" },
-  toggleKnobActive: { backgroundColor: "#000", alignSelf: "flex-end" },
-  // The font-size slider - a track + a thumb positioned by percent, same visual language as the
-  // seek bar/StopsSlider elsewhere in the app.
-  sizeSliderTrack: { height: s(20), justifyContent: "center", marginTop: s(8) },
-  sizeSliderTrackBg: { position: "absolute", left: 0, right: 0, height: s(4), borderRadius: 2, backgroundColor: "rgba(255,255,255,0.15)" },
-  sizeSliderTrackFill: { position: "absolute", left: 0, height: s(4), borderRadius: 2, backgroundColor: "#fff" },
-  sizeSliderThumb: {
-    position: "absolute",
-    top: "50%",
-    marginTop: -s(7),
-    marginLeft: -s(7),
-    width: s(14),
-    height: s(14),
-    borderRadius: s(7),
-    backgroundColor: "#fff",
-  },
-  // A read-only version of the same track/thumb shape for the delay row (see StepSlider's own
-  // comment on why this one isn't itself interactive), plus a center tick marking "0".
-  // Centered as one compact group, not stretched to the panel's own edges - the two buttons
-  // and the value between them read as a single control this way instead of a wide,
-  // oddly-spaced row.
-  panelStepperRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: s(10) },
-  panelStepperRowSpaced: { marginTop: s(8) },
-  // A plain fixed-width touch target (see the map() call site's own comment on why fixed instead
-  // of flex - a Focusable's `style` never reaches the Pressable actually occupying this row).
-  delayStepTouch: { width: s(96) },
-  // Bigger and more clearly a button (real border, taller) than this row's other siblings -
-  // reported as hard to reach/press, and a small low-contrast target is exactly what makes a
-  // D-pad row feel unreliable even when the focus chain itself is fine.
-  delayStepBtn: {
-    width: "100%",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: s(6),
-    height: s(38),
-    borderRadius: s(10),
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
-    backgroundColor: "rgba(255,255,255,0.08)",
-  },
-  delayStepLabel: { color: colors.textSecondary, fontSize: fs(12.5), fontFamily: font.regular },
-  delayValueBox: { flexDirection: "row", alignItems: "baseline", gap: s(2), minWidth: s(56), justifyContent: "center" },
-  panelDelayText: { color: "#fff", fontSize: fs(17), fontFamily: font.semiBold },
-  delayValueUnit: { color: colors.textMuted, fontSize: fs(12), fontFamily: font.regular },
-});
+  segmentTextFocused: { color: "#000" },});
