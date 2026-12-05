@@ -2456,10 +2456,14 @@ const CtrlButton = React.forwardRef<View, {
       {(trackedFocused: boolean) => {
         const focused = trackedFocused || !!forceFocused;
         return (
-          // No focusShadow - ctrlBtnFocused already turns this solid white, and a white glow
+          // No focusShadow - the white layer (ctrlLayerLit) already fills it, and a white glow
           // behind an already-white fill is redundant at best (rendered as a visible hatch
           // artifact on at least one real device).
-          <View style={[styles.ctrlBtn, big && styles.ctrlBtnBig, focused && styles.ctrlBtnFocused]}>
+          // v266: two always-present rounded layers whose opacity flips - changing the button's own
+          // backgroundColor on focus drew it with square corners on the TV.
+          <View style={[styles.ctrlBtn, big && styles.ctrlBtnBig]}>
+            <View style={[styles.ctrlLayer, big && styles.ctrlLayerBig, styles.ctrlLayerRest, { opacity: focused ? 0 : 1 }]} />
+            <View style={[styles.ctrlLayer, big && styles.ctrlLayerBig, styles.ctrlLayerLit, { opacity: focused ? 1 : 0 }]} />
             {busy ? (
               <ActivityIndicator color={focused ? "#000" : "#fff"} />
             ) : (
@@ -2631,15 +2635,11 @@ const styles = StyleSheet.create({
   controlsRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", marginTop: s(4) },
   episodeHint: { alignItems: "center", marginTop: s(2) },
   // v257: the app's button look (Home's slider) - a rounded glass square, solid white on focus.
-  ctrlBtn: {
-    width: s(52),
-    height: s(52),
-    borderRadius: radius.button,
-    backgroundColor: button.rest,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  ctrlBtnBig: { width: s(68), height: s(68), borderRadius: s(18) },
-  ctrlBtnFocused: { backgroundColor: button.focused },
+  ctrlBtn: { width: s(52), height: s(52), alignItems: "center", justifyContent: "center" },
+  ctrlBtnBig: { width: s(68), height: s(68) },
+  ctrlLayer: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, borderRadius: radius.button },
+  ctrlLayerBig: { borderRadius: s(18) },
+  ctrlLayerRest: { backgroundColor: button.rest },
+  ctrlLayerLit: { backgroundColor: button.focused },
   segmentItemFocused: { backgroundColor: "#fff" },
   segmentTextFocused: { color: "#000" },});
