@@ -1,18 +1,17 @@
 import React, { useEffect, useRef } from "react";
 import { Animated, Easing, StyleSheet, Text, View } from "react-native";
-import { Check, ChevronUp, Layers } from "lucide-react-native";
+import { ChevronDown, ChevronUp } from "lucide-react-native";
 import type { Season } from "../api";
 import { seasonLabel } from "./SeasonButtonFace";
 import type { Lang } from "../i18n";
 import { button, colors, font, radius } from "../theme";
 import { s, fs } from "../scale";
 
-// The season button in the player's episode row. Closed: "[layers] Season 2 · 10 episodes ⌃" - a
-// glass pill that turns white when the D-pad reaches it. OK opens (v261) a list of every season
-// rising above the button; up/down move through it, OK switches, Back cancels. Driven entirely by
+// The season button in the player's episode row (v263): no icon and no list - the season changes
+// inside the button itself. Closed: "Season 2 · 10 episodes" with small up/down arrows inside it;
+// it turns white when the D-pad reaches it. OK makes it active (outlined): up/down flip the season
+// shown in the button (with a 2 / 5 counter), OK switches to it, Back cancels. Driven entirely by
 // VideoPlayer's JS state (nothing here is focusable).
-const MAX_VISIBLE = 7;
-
 export default function PlayerSeasonPicker({
   season,
   seasons,
@@ -31,102 +30,64 @@ export default function PlayerSeasonPicker({
   const ar = lang === "ar";
   const single = seasons.length < 2;
   const index = Math.max(0, Math.min(pickIndex, seasons.length - 1));
-  const count = season.episodes.length;
+  const shown = open && !single ? seasons[index] ?? season : season;
+  const count = shown.episodes.length;
   const lit = focused && !open;
+  const canUp = open ? index > 0 : true;
+  const canDown = open ? index < seasons.length - 1 : true;
+  const tint = lit ? "#000" : "#fff";
 
-  const appear = useRef(new Animated.Value(0)).current;
+  // The label slides a little in the direction of the change while choosing.
+  const slide = useRef(new Animated.Value(0)).current;
+  const prevIndex = useRef(index);
   useEffect(() => {
-    if (!open) {
-      appear.setValue(0);
-      return;
-    }
-    Animated.timing(appear, { toValue: 1, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-  }, [open, appear]);
-
-  // A window of the list around the highlighted season when there are many.
-  const start = Math.max(0, Math.min(index - Math.floor(MAX_VISIBLE / 2), seasons.length - MAX_VISIBLE));
-  const visible = seasons.slice(start, start + MAX_VISIBLE);
+    if (prevIndex.current === index) return;
+    const dir = index > prevIndex.current ? 1 : -1;
+    prevIndex.current = index;
+    slide.setValue(dir * s(8));
+    Animated.timing(slide, { toValue: 0, duration: 160, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+  }, [index, slide]);
 
   return (
-    <View style={styles.wrap}>
-      {open && !single && (
-        <Animated.View
-          style={[
-            styles.list,
-            { opacity: appear, transform: [{ translateY: appear.interpolate({ inputRange: [0, 1], outputRange: [s(10), 0] }) }] },
-          ]}
-        >
-          {start > 0 && <Text style={styles.more}>⋯</Text>}
-          {visible.map((sn, i) => {
-            const hi = start + i === index;
-            const playing = sn.number === season.number;
-            return (
-              <View key={sn.id ?? sn.number} style={[styles.item, hi && styles.itemLit, ar && styles.rowRtl]}>
-                <Text style={[styles.itemText, hi && styles.itemTextLit]}>{seasonLabel(sn, lang)}</Text>
-                <View style={[styles.itemEnd, ar && styles.rowRtl]}>
-                  <Text style={[styles.itemCount, hi && styles.itemCountLit]}>
-                    {ar ? `${sn.episodes.length} حلقة` : `${sn.episodes.length} ep`}
-                  </Text>
-                  <View style={styles.checkSlot}>{playing && <Check size={s(15)} color={hi ? "#000" : "#fff"} strokeWidth={3} />}</View>
-                </View>
-              </View>
-            );
-          })}
-          {start + MAX_VISIBLE < seasons.length && <Text style={styles.more}>⋯</Text>}
-        </Animated.View>
+    <View style={[styles.button, lit && styles.buttonLit, open && styles.buttonOpen, ar && styles.rowRtl]}>
+      {!single && (
+        <View style={styles.arrows}>
+          <ChevronUp size={s(13)} color={tint} strokeWidth={2.8} style={!canUp ? styles.off : undefined} />
+          <ChevronDown size={s(13)} color={tint} strokeWidth={2.8} style={!canDown ? styles.off : undefined} />
+        </View>
       )}
-      <View style={[styles.button, lit && styles.buttonLit, open && styles.buttonOpen, ar && styles.rowRtl]}>
-        <Layers size={s(17)} color={lit ? "#000" : "#fff"} strokeWidth={2.2} />
-        <Text style={[styles.label, lit && styles.labelLit]}>{seasonLabel(season, lang)}</Text>
-        {count > 0 && (
-          <Text style={[styles.count, lit && styles.countLit]}>{ar ? `${count} حلقة` : `${count} episodes`}</Text>
-        )}
-        {!single && (
-          <ChevronUp size={s(16)} color={lit ? "#000" : colors.textSecondary} strokeWidth={2.4} style={!open ? styles.chevronClosed : undefined} />
-        )}
-      </View>
+      <Animated.View style={[styles.labelRow, ar && styles.rowRtl, { transform: [{ translateY: slide }] }]}>
+        <Text style={[styles.label, lit && styles.labelLit]}>{seasonLabel(shown, lang)}</Text>
+        {count > 0 && <Text style={[styles.count, lit && styles.countLit]}>{ar ? `${count} حلقة` : `${count} episodes`}</Text>}
+      </Animated.View>
+      {open && !single && <Text style={styles.counter}>{`${index + 1} / ${seasons.length}`}</Text>}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { alignSelf: "flex-start" },
   rowRtl: { flexDirection: "row-reverse" },
-  // Rises above the button, outside its layout - opening never moves the cards.
-  list: {
-    position: "absolute",
-    left: 0,
-    bottom: s(54),
-    minWidth: s(260),
-    padding: s(6),
-    borderRadius: s(16),
-    backgroundColor: "rgba(22,22,24,0.97)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.09)",
-  },
-  item: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: s(18), height: s(42), paddingHorizontal: s(14), borderRadius: s(10) },
-  itemLit: { backgroundColor: "#fff" },
-  itemText: { color: "#fff", fontSize: fs(14.5), fontFamily: font.semiBold, includeFontPadding: false },
-  itemTextLit: { color: "#000" },
-  itemEnd: { flexDirection: "row", alignItems: "center", gap: s(8) },
-  itemCount: { color: colors.textMuted, fontSize: fs(12.5), fontFamily: font.regular, includeFontPadding: false },
-  itemCountLit: { color: "rgba(0,0,0,0.55)" },
-  checkSlot: { width: s(16), alignItems: "center" },
-  more: { color: colors.textMuted, textAlign: "center", fontSize: fs(14), lineHeight: fs(16) },
   button: {
+    alignSelf: "flex-start",
     flexDirection: "row",
     alignItems: "center",
-    gap: s(10),
+    gap: s(12),
     height: s(44),
-    paddingHorizontal: s(18),
+    paddingHorizontal: s(14),
     borderRadius: radius.button,
     backgroundColor: button.rest,
+    borderWidth: 2,
+    borderColor: "transparent",
   },
-  buttonLit: { backgroundColor: button.focused },
-  buttonOpen: { backgroundColor: "rgba(255,255,255,0.28)" },
+  buttonLit: { backgroundColor: button.focused, borderColor: button.focused },
+  // Choosing: outlined, so it reads as "active" and differs from merely focused.
+  buttonOpen: { backgroundColor: "rgba(0,0,0,0.6)", borderColor: "#fff" },
+  arrows: { alignItems: "center", justifyContent: "center", marginVertical: -s(2) },
+  off: { opacity: 0.25 },
+  labelRow: { flexDirection: "row", alignItems: "center", gap: s(10) },
   label: { color: "#fff", fontSize: fs(15), fontFamily: font.semiBold, includeFontPadding: false },
   labelLit: { color: "#000" },
   count: { color: colors.textSecondary, fontSize: fs(13), fontFamily: font.regular, includeFontPadding: false },
   countLit: { color: "rgba(0,0,0,0.55)" },
-  chevronClosed: { transform: [{ rotate: "0deg" }] },
+  counter: { color: colors.textMuted, fontSize: fs(12), fontFamily: font.semiBold, includeFontPadding: false },
 });
