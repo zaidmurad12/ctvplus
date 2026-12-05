@@ -1,7 +1,7 @@
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { Animated, Easing, NativeEventEmitter, NativeModules, StyleSheet, Text, View } from "react-native";
 import { Check, ChevronLeft, ChevronRight, MonitorPlay, Scissors, Subtitles } from "lucide-react-native";
-import { colors, font } from "../theme";
+import { button, colors, font, radius } from "../theme";
 import { s, fs } from "../scale";
 import type { Lang } from "../i18n";
 import { SUBTITLE_SIZES, type SubtitleSettings } from "../subtitleSettings";
@@ -97,9 +97,8 @@ const PlayerMenu = React.forwardRef<PlayerMenuHandle, Props>(function PlayerMenu
   // Everything the key listener needs, read live (it subscribes once).
   const live = useRef({ sections, tab, inOptions, row: safeRow, rows, settings, sizeIndex, language });
   live.current = { sections, tab, inOptions, row: safeRow, rows, settings, sizeIndex, language };
-  // The icons sit on the left in English and on the right in Arabic: the arrow that goes from the
-  // icons into the options follows that.
-  const intoOptions: "left" | "right" = ar ? "left" : "right";
+  // The icons are always on the left (under the settings button): RIGHT goes into the options.
+  const intoOptions: "left" | "right" = "right";
   const actions = useRef({ onChangeSettings, onSelectQuality, onToggleFamily, onActivity, startRow, intoOptions });
   actions.current = { onChangeSettings, onSelectQuality, onToggleFamily, onActivity, startRow, intoOptions };
 
@@ -185,55 +184,48 @@ const PlayerMenu = React.forwardRef<PlayerMenuHandle, Props>(function PlayerMenu
     Animated.timing(swap, { toValue: 1, duration: 160, useNativeDriver: true }).start();
   }, [tab, swap]);
 
+  // Text runs from the reading side: label on the right in Arabic, value / switch at the far end.
   const rowDir = ar ? styles.rowRtl : null;
+  const textAlign = ar ? styles.textRight : null;
   const renderRow = (r: Row, i: number) => {
     const lit = inOptions && i === safeRow;
-    // Where the cursor rests while the icons are active - a faint mark, not the white fill.
+    // Where the cursor rests while the icons are active - a faint fill, not the white one.
     const resting = !inOptions && i === safeRow;
-    let content: React.ReactNode;
+    let label: string;
+    let sub: string | null = null;
+    let end: React.ReactNode;
     if (r.kind === "quality") {
-      const selected = r.option.serverIndex === currentQualityIndex;
-      const hint = qualityHint(r.option.label, ar);
-      content = (
-        <>
-          <View style={[styles.inline, rowDir]}>
-            <Text style={[styles.rowText, styles.qualityText, lit && styles.textLit]}>{r.option.label}</Text>
-            {!!hint && <Text style={[styles.hint, lit && styles.hintLit]}>{hint}</Text>}
-          </View>
-          <View style={styles.checkSlot}>{selected && <Check size={s(16)} color={lit ? "#000" : "#fff"} strokeWidth={3} />}</View>
-        </>
-      );
+      label = r.option.label;
+      sub = qualityHint(r.option.label, ar) || null;
+      end = r.option.serverIndex === currentQualityIndex ? <Check size={s(17)} color={lit ? "#000" : "#fff"} strokeWidth={3} /> : null;
     } else if (r.kind === "toggle") {
-      const label =
-        r.key === "subOn" ? (ar ? "عرض الترجمة" : "Subtitles") : r.key === "subShade" ? (ar ? "التظليل" : "Background") : ar ? "تخطي المشاهد" : "Skip scenes";
+      label = r.key === "subOn" ? (ar ? "عرض الترجمة" : "Show subtitles") : r.key === "subShade" ? (ar ? "تظليل الخلفية" : "Background shade") : ar ? "تخطي المشاهد غير المناسبة" : "Skip unsuitable scenes";
       const value = r.key === "subOn" ? settings.enabled : r.key === "subShade" ? settings.background : familyOn;
-      content = (
-        <>
-          <Text style={[styles.rowText, lit && styles.textLit]}>{label}</Text>
-          <Toggle value={value} focused={lit} />
-        </>
-      );
+      end = <Toggle value={value} focused={lit} />;
     } else {
       const isLang = r.key === "subLang";
-      const label = isLang ? (ar ? "اللغة" : "Language") : ar ? "الحجم" : "Size";
+      label = isLang ? (ar ? "لغة الترجمة" : "Language") : ar ? "حجم الخط" : "Text size";
       const value = isLang ? (language === "ar" ? "العربية" : "English") : `${SUBTITLE_SIZES[sizeIndex].percent}%`;
       const canDec = isLang || sizeIndex > 0;
       const canInc = isLang || sizeIndex < SUBTITLE_SIZES.length - 1;
       const tint = lit ? "#000" : "#fff";
-      content = (
-        <>
-          <Text style={[styles.rowText, lit && styles.textLit]}>{label}</Text>
-          <View style={styles.inline}>
-            <ChevronLeft size={s(14)} color={tint} strokeWidth={2.6} style={!canDec ? styles.off : undefined} />
-            <Text style={[styles.stepValue, lit && styles.textLit]}>{value}</Text>
-            <ChevronRight size={s(14)} color={tint} strokeWidth={2.6} style={!canInc ? styles.off : undefined} />
-          </View>
-        </>
+      end = (
+        <View style={[styles.stepper, lit && styles.stepperLit]}>
+          <ChevronLeft size={s(14)} color={tint} strokeWidth={2.6} style={!canDec ? styles.off : undefined} />
+          <Text style={[styles.stepValue, lit && styles.textLit]}>{value}</Text>
+          <ChevronRight size={s(14)} color={tint} strokeWidth={2.6} style={!canInc ? styles.off : undefined} />
+        </View>
       );
     }
     return (
       <View key={i} style={[styles.row, rowDir, lit && styles.rowLit, resting && styles.rowResting]}>
-        {content}
+        <View style={[styles.labelCol, ar && styles.alignEnd]}>
+          <Text numberOfLines={1} style={[styles.rowText, r.kind === "quality" && styles.qualityText, textAlign, lit && styles.textLit]}>
+            {label}
+          </Text>
+          {!!sub && <Text style={[styles.sub, textAlign, lit && styles.subLit]}>{sub}</Text>}
+        </View>
+        <View style={styles.endSlot}>{end}</View>
       </View>
     );
   };
@@ -245,7 +237,7 @@ const PlayerMenu = React.forwardRef<PlayerMenuHandle, Props>(function PlayerMenu
         const lit = current && !inOptions;
         return (
           <View key={sec.key} style={[styles.iconBtn, current && styles.iconBtnCurrent, lit && styles.iconBtnLit]}>
-            <sec.Icon size={s(19)} color={lit ? "#000" : current ? "#fff" : "rgba(255,255,255,0.6)"} strokeWidth={2.2} />
+            <sec.Icon size={s(20)} color={lit ? "#000" : current ? "#fff" : "rgba(255,255,255,0.55)"} strokeWidth={2.2} />
           </View>
         );
       })}
@@ -257,7 +249,6 @@ const PlayerMenu = React.forwardRef<PlayerMenuHandle, Props>(function PlayerMenu
       <Animated.View
         style={[
           styles.card,
-          ar ? styles.rowRtl : null,
           {
             opacity: appear,
             transform: [{ translateY: appear.interpolate({ inputRange: [0, 1], outputRange: [-s(12), 0] }) }],
@@ -267,7 +258,10 @@ const PlayerMenu = React.forwardRef<PlayerMenuHandle, Props>(function PlayerMenu
         {iconColumn}
         <View style={styles.sep} />
         <Animated.View style={[styles.options, { opacity: swap }]}>
-          <Text style={[styles.title, ar && styles.titleRtl]}>{section.title}</Text>
+          <View style={[styles.titleRow, rowDir]}>
+            <Text style={styles.title}>{section.title}</Text>
+            {!inOptions && <Text style={styles.titleHint}>{ar ? "يمين للدخول" : "Right to enter"}</Text>}
+          </View>
           {rows.map(renderRow)}
         </Animated.View>
       </Animated.View>
@@ -277,38 +271,56 @@ const PlayerMenu = React.forwardRef<PlayerMenuHandle, Props>(function PlayerMenu
 
 export default PlayerMenu;
 
+// Under the top bar's settings button (bar padding s(32), button s(52)), which stays on screen.
+const MENU_TOP = s(32) + s(52) + s(10);
+
 const styles = StyleSheet.create({
-  // Where the top bar's settings button sits (topBar padding s(32)).
   card: {
     position: "absolute",
     left: s(32),
-    top: s(32),
+    top: MENU_TOP,
     flexDirection: "row",
     backgroundColor: "rgba(20,20,22,0.96)",
-    borderRadius: s(18),
+    borderRadius: s(16),
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.08)",
     padding: s(8),
   },
   rowRtl: { flexDirection: "row-reverse" },
+  alignEnd: { alignItems: "flex-end" },
+  textRight: { textAlign: "right" },
+  // Same look as the app's buttons: glass when chosen, white with a black icon when highlighted.
   icons: { gap: s(6) },
-  iconBtn: { width: s(44), height: s(44), borderRadius: s(12), alignItems: "center", justifyContent: "center" },
-  iconBtnCurrent: { backgroundColor: "rgba(255,255,255,0.12)" },
-  iconBtnLit: { backgroundColor: "#fff" },
-  sep: { width: StyleSheet.hairlineWidth, backgroundColor: "rgba(255,255,255,0.12)", marginHorizontal: s(8), marginVertical: s(4) },
-  options: { width: s(236) },
-  title: { color: colors.textMuted, fontSize: fs(12), fontFamily: font.semiBold, letterSpacing: 0.3, paddingHorizontal: s(10), paddingTop: s(4), paddingBottom: s(6), includeFontPadding: false },
-  titleRtl: { textAlign: "right" },
-  row: { height: s(40), borderRadius: s(10), paddingHorizontal: s(10), flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: s(2) },
-  rowLit: { backgroundColor: "#fff" },
+  iconBtn: { width: s(46), height: s(46), borderRadius: radius.button, alignItems: "center", justifyContent: "center" },
+  iconBtnCurrent: { backgroundColor: button.rest },
+  iconBtnLit: { backgroundColor: button.focused },
+  sep: { width: StyleSheet.hairlineWidth, backgroundColor: "rgba(255,255,255,0.12)", marginHorizontal: s(8), marginVertical: s(2) },
+  options: { width: s(280) },
+  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: s(12), height: s(34) },
+  title: { color: "#fff", fontSize: fs(14), fontFamily: font.bold, includeFontPadding: false },
+  titleHint: { color: colors.textMuted, fontSize: fs(11), fontFamily: font.regular, includeFontPadding: false },
+  row: {
+    minHeight: s(44),
+    paddingVertical: s(6),
+    borderRadius: radius.button,
+    paddingHorizontal: s(12),
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: s(12),
+    marginTop: s(3),
+  },
+  rowLit: { backgroundColor: button.focused },
   rowResting: { backgroundColor: "rgba(255,255,255,0.07)" },
-  inline: { flexDirection: "row", alignItems: "center", gap: s(8) },
-  rowText: { color: "rgba(255,255,255,0.92)", fontSize: fs(13.5), fontFamily: font.regular, includeFontPadding: false },
+  labelCol: { flex: 1, justifyContent: "center" },
+  rowText: { color: "rgba(255,255,255,0.92)", fontSize: fs(14), fontFamily: font.regular, includeFontPadding: false },
+  qualityText: { fontFamily: font.semiBold, fontSize: fs(15) },
   textLit: { color: "#000" },
-  qualityText: { fontFamily: font.semiBold, fontSize: fs(14.5) },
-  hint: { color: colors.textMuted, fontSize: fs(11), fontFamily: font.regular, includeFontPadding: false },
-  hintLit: { color: "rgba(0,0,0,0.55)" },
-  checkSlot: { width: s(18), alignItems: "center" },
-  stepValue: { color: "#fff", fontSize: fs(13), fontFamily: font.semiBold, minWidth: s(54), textAlign: "center", includeFontPadding: false },
+  sub: { color: colors.textMuted, fontSize: fs(11), fontFamily: font.regular, marginTop: s(2), includeFontPadding: false },
+  subLit: { color: "rgba(0,0,0,0.55)" },
+  endSlot: { minWidth: s(20), alignItems: "center", justifyContent: "center" },
+  stepper: { flexDirection: "row", alignItems: "center", gap: s(4), height: s(28), paddingHorizontal: s(6), borderRadius: s(8), backgroundColor: "rgba(255,255,255,0.1)" },
+  stepperLit: { backgroundColor: "rgba(0,0,0,0.08)" },
+  stepValue: { color: "#fff", fontSize: fs(13), fontFamily: font.semiBold, minWidth: s(58), textAlign: "center", includeFontPadding: false },
   off: { opacity: 0.3 },
 });

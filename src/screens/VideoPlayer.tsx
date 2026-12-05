@@ -714,7 +714,8 @@ export default function VideoPlayerScreen({
       // instant real content finally showed - reported as "make the bar show while loading, to
       // hide YouTube's marks." And while explicitly paused (ytPausedRef, YouTube-sourced only) -
       // per explicit request, pausing shouldn't eventually hide the only way back to resuming.
-      if (pausedRef.current || endedRef.current || pendingEpisodeSelectRef.current || ytBufferingRef.current || loadingRef.current || (youtubeIdRef.current && ytPausedRef.current)) {
+      // The settings menu drops from the top bar's button, so the bar stays while it is open.
+      if (menuOpenRef.current || pausedRef.current || endedRef.current || pendingEpisodeSelectRef.current || ytBufferingRef.current || loadingRef.current || (youtubeIdRef.current && ytPausedRef.current)) {
         armHideTimer();
         return;
       }
@@ -1657,7 +1658,7 @@ export default function VideoPlayerScreen({
           style={[{ position: "absolute", top: s(32), left: 0, right: 0, height: s(168) }, barsHidden && styles.hidden]}
           pointerEvents="none"
         />
-        <View style={[StyleSheet.absoluteFill, (menuOpen) && styles.hidden]} pointerEvents="box-none">
+        <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
           <Animated.View style={[styles.topBar, { opacity: barsOpacity }]} pointerEvents="box-none">
             <View style={styles.headerRow}>
               <View style={[styles.headerLeft, styles.topSettingsRow]}>
@@ -2069,7 +2070,7 @@ export default function VideoPlayerScreen({
           bottom bar (seek bar + controls) - each with its own soft gradient scrim fading into
           the video instead of one flat semi-transparent rectangle covering the whole lower
           half of the screen. */}
-      <View style={[StyleSheet.absoluteFill, (menuOpen) && styles.hidden]} pointerEvents="box-none">
+      <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
         <Animated.View style={[styles.topBar, { opacity: barsOpacity }]} pointerEvents="box-none">
           <LinearGradient colors={["rgba(0,0,0,0.7)", "transparent"]} style={StyleSheet.absoluteFill} pointerEvents="none" />
           <View style={styles.headerRow}>
