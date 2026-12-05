@@ -197,11 +197,11 @@ const PlayerMenu = React.forwardRef<PlayerMenuHandle, Props>(function PlayerMenu
     if (r.kind === "quality") {
       label = r.option.label;
       sub = qualityHint(r.option.label, ar) || null;
-      end = r.option.serverIndex === currentQualityIndex ? <Check size={s(17)} color={lit ? "#000" : "#fff"} strokeWidth={3} /> : null;
+      end = r.option.serverIndex === currentQualityIndex ? <Check size={s(14)} color={lit ? "#000" : "#fff"} strokeWidth={3} /> : null;
     } else if (r.kind === "toggle") {
       label = r.key === "subOn" ? (ar ? "عرض الترجمة" : "Show subtitles") : r.key === "subShade" ? (ar ? "تظليل الخلفية" : "Background shade") : ar ? "تخطي المشاهد غير المناسبة" : "Skip unsuitable scenes";
       const value = r.key === "subOn" ? settings.enabled : r.key === "subShade" ? settings.background : familyOn;
-      end = <Toggle value={value} focused={lit} />;
+      end = <Toggle value={value} focused={lit} small />;
     } else {
       const isLang = r.key === "subLang";
       label = isLang ? (ar ? "لغة الترجمة" : "Language") : ar ? "حجم الخط" : "Text size";
@@ -211,9 +211,9 @@ const PlayerMenu = React.forwardRef<PlayerMenuHandle, Props>(function PlayerMenu
       const tint = lit ? "#000" : "#fff";
       end = (
         <View style={[styles.stepper, lit && styles.stepperLit]}>
-          <ChevronLeft size={s(14)} color={tint} strokeWidth={2.6} style={!canDec ? styles.off : undefined} />
+          <ChevronLeft size={s(12)} color={tint} strokeWidth={2.6} style={!canDec ? styles.off : undefined} />
           <Text style={[styles.stepValue, lit && styles.textLit]}>{value}</Text>
-          <ChevronRight size={s(14)} color={tint} strokeWidth={2.6} style={!canInc ? styles.off : undefined} />
+          <ChevronRight size={s(12)} color={tint} strokeWidth={2.6} style={!canInc ? styles.off : undefined} />
         </View>
       );
     }
@@ -237,7 +237,7 @@ const PlayerMenu = React.forwardRef<PlayerMenuHandle, Props>(function PlayerMenu
         const lit = current && !inOptions;
         return (
           <View key={sec.key} style={[styles.iconBtn, current && styles.iconBtnCurrent, lit && styles.iconBtnLit]}>
-            <sec.Icon size={s(20)} color={lit ? "#000" : current ? "#fff" : "rgba(255,255,255,0.55)"} strokeWidth={2.2} />
+            <sec.Icon size={s(17)} color={lit ? "#000" : current ? "#fff" : "rgba(255,255,255,0.55)"} strokeWidth={2.2} />
           </View>
         );
       })}
@@ -272,7 +272,10 @@ const PlayerMenu = React.forwardRef<PlayerMenuHandle, Props>(function PlayerMenu
 export default PlayerMenu;
 
 // Under the top bar's settings button (bar padding s(32), button s(52)), which stays on screen.
-const MENU_TOP = s(32) + s(52) + s(10);
+const MENU_TOP = s(32) + s(52) + s(8);
+// A background colour from the very first frame (fully transparent, but not "none"): on Android a
+// view that only gets its background later can draw it with square corners (v262's highlight did).
+const CLEAR = "rgba(255,255,255,0)";
 
 const styles = StyleSheet.create({
   card: {
@@ -281,46 +284,47 @@ const styles = StyleSheet.create({
     top: MENU_TOP,
     flexDirection: "row",
     backgroundColor: "rgba(20,20,22,0.96)",
-    borderRadius: s(16),
+    borderRadius: s(14),
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.08)",
-    padding: s(8),
+    padding: s(6),
   },
   rowRtl: { flexDirection: "row-reverse" },
   alignEnd: { alignItems: "flex-end" },
   textRight: { textAlign: "right" },
   // Same look as the app's buttons: glass when chosen, white with a black icon when highlighted.
-  icons: { gap: s(6) },
-  iconBtn: { width: s(46), height: s(46), borderRadius: radius.button, alignItems: "center", justifyContent: "center" },
+  icons: { gap: s(4) },
+  iconBtn: { width: s(38), height: s(38), borderRadius: s(10), alignItems: "center", justifyContent: "center", backgroundColor: CLEAR },
   iconBtnCurrent: { backgroundColor: button.rest },
   iconBtnLit: { backgroundColor: button.focused },
-  sep: { width: StyleSheet.hairlineWidth, backgroundColor: "rgba(255,255,255,0.12)", marginHorizontal: s(8), marginVertical: s(2) },
-  options: { width: s(280) },
-  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: s(12), height: s(34) },
-  title: { color: "#fff", fontSize: fs(14), fontFamily: font.bold, includeFontPadding: false },
-  titleHint: { color: colors.textMuted, fontSize: fs(11), fontFamily: font.regular, includeFontPadding: false },
+  sep: { width: StyleSheet.hairlineWidth, backgroundColor: "rgba(255,255,255,0.12)", marginHorizontal: s(6), marginVertical: s(2) },
+  options: { width: s(214) },
+  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: s(9), height: s(26) },
+  title: { color: "#fff", fontSize: fs(12), fontFamily: font.bold, includeFontPadding: false },
+  titleHint: { color: colors.textMuted, fontSize: fs(10), fontFamily: font.regular, includeFontPadding: false },
   row: {
-    minHeight: s(44),
-    paddingVertical: s(6),
-    borderRadius: radius.button,
-    paddingHorizontal: s(12),
+    minHeight: s(34),
+    paddingVertical: s(4),
+    borderRadius: s(9),
+    paddingHorizontal: s(9),
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: s(12),
-    marginTop: s(3),
+    gap: s(8),
+    marginTop: s(2),
+    backgroundColor: CLEAR,
   },
   rowLit: { backgroundColor: button.focused },
   rowResting: { backgroundColor: "rgba(255,255,255,0.07)" },
   labelCol: { flex: 1, justifyContent: "center" },
-  rowText: { color: "rgba(255,255,255,0.92)", fontSize: fs(14), fontFamily: font.regular, includeFontPadding: false },
-  qualityText: { fontFamily: font.semiBold, fontSize: fs(15) },
+  rowText: { color: "rgba(255,255,255,0.92)", fontSize: fs(12.5), fontFamily: font.regular, includeFontPadding: false },
+  qualityText: { fontFamily: font.semiBold, fontSize: fs(13) },
   textLit: { color: "#000" },
-  sub: { color: colors.textMuted, fontSize: fs(11), fontFamily: font.regular, marginTop: s(2), includeFontPadding: false },
+  sub: { color: colors.textMuted, fontSize: fs(10), fontFamily: font.regular, marginTop: s(1), includeFontPadding: false },
   subLit: { color: "rgba(0,0,0,0.55)" },
-  endSlot: { minWidth: s(20), alignItems: "center", justifyContent: "center" },
-  stepper: { flexDirection: "row", alignItems: "center", gap: s(4), height: s(28), paddingHorizontal: s(6), borderRadius: s(8), backgroundColor: "rgba(255,255,255,0.1)" },
+  endSlot: { minWidth: s(16), alignItems: "center", justifyContent: "center" },
+  stepper: { flexDirection: "row", alignItems: "center", gap: s(2), height: s(24), paddingHorizontal: s(4), borderRadius: s(7), backgroundColor: "rgba(255,255,255,0.1)" },
   stepperLit: { backgroundColor: "rgba(0,0,0,0.08)" },
-  stepValue: { color: "#fff", fontSize: fs(13), fontFamily: font.semiBold, minWidth: s(58), textAlign: "center", includeFontPadding: false },
+  stepValue: { color: "#fff", fontSize: fs(11.5), fontFamily: font.semiBold, minWidth: s(48), textAlign: "center", includeFontPadding: false },
   off: { opacity: 0.3 },
 });
