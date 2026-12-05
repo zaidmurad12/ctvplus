@@ -182,12 +182,14 @@ const PlayerMenu = React.forwardRef<PlayerMenuHandle, Props>(function PlayerMenu
 
   const current = describe(rows[safeCursor]);
 
-  // A neighbour of the current setting, smaller and fainter the further it is.
+  // A neighbour of the current setting, smaller and fainter the further it is. The wheel starts at
+  // the top: nothing is drawn above the first setting, and only the one setting just passed stays
+  // above the card (small) - the ones before it are gone, so the card stays near the button.
   const renderSide = (offset: number) => {
     const key = rows[safeCursor + offset];
-    const far = Math.abs(offset) === 2;
+    const far = offset !== 1;
     const box = far ? styles.sideFar : styles.sideNear;
-    if (!key) return <View key={offset} style={box} />;
+    if (!key) return null;
     const d = describe(key);
     return (
       <View key={offset} style={[styles.side, box]}>
@@ -207,7 +209,6 @@ const PlayerMenu = React.forwardRef<PlayerMenuHandle, Props>(function PlayerMenu
           <View style={[styles.railMark, { top: `${(safeCursor / rows.length) * 100}%`, height: `${100 / rows.length}%` }]} />
         </View>
         <View style={styles.wheel}>
-          {renderSide(-2)}
           {renderSide(-1)}
           <View style={styles.card}>
             <View style={styles.cardTop}>
