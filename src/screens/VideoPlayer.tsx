@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { View, Text, ActivityIndicator, StyleSheet, NativeEventEmitter, NativeModules, findNodeHandle, Animated, Easing } from "react-native";
+import { View, Text, ActivityIndicator, StyleSheet, NativeEventEmitter, NativeModules, Animated, Easing } from "react-native";
 import { WebView } from "react-native-webview";
 import LinearGradient from "react-native-linear-gradient";
 import Video, { BufferingStrategyType, OnLoadData, OnProgressData, VideoRef, ViewType } from "react-native-video";
@@ -55,17 +55,6 @@ interface Props {
   isEpisodeWatched?: (seasonNumber: number, episodeNumber: number) => boolean;
 }
 
-// Persisted per movie/episode id - see subtitleOffsetMs/subtitleSpeed's own comment for why a
-// title's sync fix is two numbers, not one. serverOffsetMsAtSave/serverSpeedAtSave record what
-// the backend's own default was *at the moment this local value was saved* - see the load effect
-// below for why that's what lets a later admin correction (apps/admin's PreviewModal sync tool)
-// actually reach a device that already has an older local save for this exact title.
-interface SubtitleSyncEntry {
-  offsetMs: number;
-  speed: number;
-  serverOffsetMsAtSave?: number;
-  serverSpeedAtSave?: number;
-}
 
 const AGE_RATING_DISPLAY_MS = 10000;
 // See onError's own comment - how many times a link that already proved it works gets retried
@@ -352,7 +341,6 @@ export default function VideoPlayerScreen({
   const playerRef = useRef<VideoRef>(null);
   const playPauseRef = useRef<View>(null);
   const subtitlesBtnRef = useRef<View>(null);
-  const qualityBtnRef = useRef<View>(null);
   // Which control looks focused - driven explicitly rather than trusting Focusable's own
   // onFocus/onBlur tracking for this. Real D-pad UP/DOWN traversal between play/pause and the
   // seek bar does fire onFocus reliably, but an *imperative* ref.focus() call (used for the
@@ -371,37 +359,13 @@ export default function VideoPlayerScreen({
   useEffect(() => {
     activeControlRef.current = activeControl;
   }, [activeControl]);
-  // nextFocusUp/Down need real Android view-tag numbers (via findNodeHandle), which don't exist
-  // until after the first mount - this callback-ref pair forces one extra render once both
-  // play/pause and the seek bar have actually mounted, so the handles below resolve to real
-  // values instead of undefined forever (same one-shot pattern useFocusClamp uses elsewhere).
-  // Both callbacks keep a stable identity (useRef, never redeclared) and only bump once each
-  // (bumpedRef guards) - an inline arrow here would get a new identity every render, which React
-  // treats as "the ref changed" and re-invokes with the same node on every single render, and an
-  // unguarded bump on every truthy call would turn that into an infinite render loop.
-  const [focusHandleBump, bumpFocusHandles] = useState(0);
-  const bumpedRef = useRef({ playPause: false, subtitlesBtn: false, qualityBtn: false });
+  // Stable callback refs (never redeclared, so React doesn't re-attach them every render).
   const setPlayPauseRef = useRef((node: View | null) => {
     playPauseRef.current = node;
-    if (node && !bumpedRef.current.playPause) {
-      bumpedRef.current.playPause = true;
-      bumpFocusHandles((b) => b + 1);
-    }
   }).current;
   const setSubtitlesBtnRef = useRef((node: View | null) => {
     subtitlesBtnRef.current = node;
-    if (node && !bumpedRef.current.subtitlesBtn) {
-      bumpedRef.current.subtitlesBtn = true;
-      bumpFocusHandles((b) => b + 1);
-    }
   }).current;
-  // Resolved once per bump (i.e. essentially once, right after each ref first mounts) instead of
-  // via a bare findNodeHandle() inline in JSX on every render - this component re-renders roughly
-  // once a second from onProgress alone, and there's no reason for a target that never actually
-  // moves to be recomputed that often. Reported intermittently as a control "getting lost" (a
-  // D-pad press landing on nothing) - not confirmed as the cause, but a stale/flickering handle
-  // recomputed on a fast render cadence is exactly the shape of bug that would only show up
-  // "sometimes," and a value resolved once and then left alone removes that whole risk.
   const [paused, setPaused] = useState(false);
   // Exiting tears down the native video surface (stopping playback) and, per App.tsx's own
   // comment on why, remounts Home/Sidebar from scratch rather than just unhiding them - both real
@@ -1676,7 +1640,6 @@ export default function VideoPlayerScreen({
                 forceFocused={activeControl === "menu"}
                 focusable={!menuOpen}
                 onFocus={() => {
-                  if (menuOpenRef.current) { closeMenu(); return; }
                   setActiveControl("menu");
                   wake();
                 }}
@@ -2075,7 +2038,7 @@ export default function VideoPlayerScreen({
           bottom bar (seek bar + controls) - each with its own soft gradient scrim fading into
           the video instead of one flat semi-transparent rectangle covering the whole lower
           half of the screen. */}
-      <Animated.View style={[styles.topBar, { opacity: barsOpacity }]} pointerEvents="box-none">
+      <Animated.View style={[styles.topBar, { opacity: barsOpacity }, menuOpen && styles.hidden]} pointerEvents="box-none">
         <LinearGradient colors={["rgba(0,0,0,0.7)", "transparent"]} style={StyleSheet.absoluteFill} pointerEvents="none" />
         <View style={styles.headerRow}>
           <View style={[styles.headerLeft, styles.topSettingsRow]}>
@@ -2085,7 +2048,6 @@ export default function VideoPlayerScreen({
               forceFocused={activeControl === "menu"}
               focusable={!menuOpen}
               onFocus={() => {
-                if (menuOpenRef.current) { closeMenu(); return; }
                 setActiveControl("menu");
                 wake();
               }}
@@ -2123,27 +2085,28 @@ export default function VideoPlayerScreen({
           the fade to transparent has room to finish *above* the season indicator instead of
           still visibly fading right behind it. */}
       {episodeRowSeasonNumber !== null && (
-        <Animated.View
-          style={[
-            styles.bottomScrim,
-            // Fades out with the episode cards when the controls hide - no dark band left behind.
-            { opacity: barsOpacity },
-            {
-              height: episodeRowAnim.interpolate({
-                inputRange: [0, 1],
-                outputRange: [bottomBarHeight, episodeRowHeight + EPISODE_SCRIM_EXTRA_TOP],
-              }),
-            },
-          ]}
-          pointerEvents="none"
-        >
-          <LinearGradient
-            // A long, gradual fade (was solid 0.85 by 22% of the height) so the top edge blends
-            // into the video instead of reading as a cut-off dark block.
-            colors={["transparent", "rgba(5,5,7,0.35)", "rgba(5,5,7,0.75)", "rgba(5,5,7,0.92)"]}
-            locations={[0, 0.3, 0.6, 1]}
-            style={StyleSheet.absoluteFill}
-          />
+        // Two views on purpose: the fade (barsOpacity) runs on the native driver and the height
+        // (episodeRowAnim) on JS - one Animated.View can't carry both (v257 crashed opening episodes).
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: barsOpacity }]} pointerEvents="none">
+          <Animated.View
+            style={[
+              styles.bottomScrim,
+              {
+                height: episodeRowAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [bottomBarHeight, episodeRowHeight + EPISODE_SCRIM_EXTRA_TOP],
+                }),
+              },
+            ]}
+          >
+            <LinearGradient
+              // A long, gradual fade (was solid 0.85 by 22% of the height) so the top edge blends
+              // into the video instead of reading as a cut-off dark block.
+              colors={["transparent", "rgba(5,5,7,0.35)", "rgba(5,5,7,0.75)", "rgba(5,5,7,0.92)"]}
+              locations={[0, 0.3, 0.6, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+          </Animated.View>
         </Animated.View>
       )}
 
@@ -2156,7 +2119,7 @@ export default function VideoPlayerScreen({
           // Hides outright while the episode row is open instead of rising to coexist above it -
           // the row takes over this same bottom-of-screen space instead of squeezing in beside
           // it, matching the reported want for a plainer swap over a "make room" animation.
-          episodeRowSeasonNumber !== null && styles.hidden,
+          (episodeRowSeasonNumber !== null || menuOpen) && styles.hidden,
         ]}
         pointerEvents="box-none"
         onLayout={(e) => setBottomBarHeight(e.nativeEvent.layout.height)}

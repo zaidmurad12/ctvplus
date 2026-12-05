@@ -8,7 +8,7 @@ import { pickBestServers } from "../streamSelect";
 import Focusable from "../components/Focusable";
 import FocusRing from "../components/FocusRing";
 import MovieCard from "../components/MovieCard";
-import { button, colors, font, focusShadowTight, radius, spacing } from "../theme";
+import { button, colors, font, radius, spacing } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, pickText, t, genreName, countryName, upcomingLabel } from "../i18n";
 import type { SelectedPerson } from "./PersonScreen";

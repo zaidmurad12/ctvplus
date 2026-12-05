@@ -75,7 +75,6 @@ const SYMBOL_FLAT = SYMBOL_ROWS.flat();
 // are rounded (the top corners of the digit grid at 1 and 0, the bottom corners of the control grid);
 // the letter grid stays square.
 const BLOCK_GAP = s(10);
-const OUTER_RADIUS = s(12);
 // Each key is its own rounded tile inside a cell the same size the grid cells used to be - the
 // small gutter comes out of the cell, so the keyboard keeps exactly its old footprint.
 const KEY_GUTTER = s(2.5);

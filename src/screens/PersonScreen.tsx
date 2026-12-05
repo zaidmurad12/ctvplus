@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { View, Text, Image, ScrollView, StyleSheet, findNodeHandle } from "react-native";
 import type { Movie } from "../api";
 import { posterUrl, fetchByPerson } from "../api";
-import MovieCard from "../components/MovieCard";
 import OpenCardRow, { useOpenCell } from "../components/OpenCardRow";
 import { fillGrid } from "../gridLayout";
 import Focusable from "../components/Focusable";

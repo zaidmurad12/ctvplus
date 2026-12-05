@@ -3,8 +3,7 @@ import { View, Text, Image, ScrollView, StyleSheet, findNodeHandle, NativeEventE
 import { Check, Settings as SettingsIcon, Captions, ChevronLeft, Download, RefreshCw, Clapperboard, UserRound, Trash2 } from "lucide-react-native";
 import AccountPanel from "../components/AccountPanel";
 import Focusable from "../components/Focusable";
-import { useFocusClamp } from "../useFocusClamp";
-import { PAGE_TITLE_LEFT, SIDEBAR_LOGO, button, colors, focusShadowTight, font, radius, spacing } from "../theme";
+import { SIDEBAR_LOGO, button, colors, font, radius, spacing } from "../theme";
 import PageTitle from "../components/PageTitle";
 import { s, fs, UI_SCALE_OPTIONS } from "../scale";
 import { Lang, t } from "../i18n";
@@ -18,7 +17,6 @@ import { downloadAndInstallApk, isApkUpdaterAvailable, subscribeApkUpdaterEvents
 import {
   SUBTITLE_FONTS,
   SUBTITLE_SIZES,
-  SUBTITLE_COLORS,
   SubtitleSettings,
   SubtitleFontKey,
   SubtitleSizeKey,
@@ -666,7 +664,7 @@ const UpdateRow = React.forwardRef<
         openInBrowser(targetInfo.url);
       }
     });
-    downloadAndInstallApk(targetInfo.url, "ctv-plus-update.apk").catch((err) => {
+    downloadAndInstallApk(targetInfo.url, "ctv-plus-update.apk").catch(() => {
       clearStallTimer();
       unsubscribe();
       openInBrowser(targetInfo.url);

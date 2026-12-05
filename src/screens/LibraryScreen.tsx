@@ -9,7 +9,7 @@ import Focusable from "../components/Focusable";
 import FocusRing from "../components/FocusRing";
 import LogoImage from "../components/LogoImage";
 import { CARD_WIDTH_FILL } from "../gridLayout";
-import { colors, font, spacing, SIDEBAR_LOGO, PAGE_TITLE_LEFT } from "../theme";
+import { colors, font, spacing, SIDEBAR_LOGO } from "../theme";
 import PageTitle from "../components/PageTitle";
 import { s, fs } from "../scale";
 import { Lang, pickText, t } from "../i18n";
@@ -43,7 +43,6 @@ interface ContinueItem {
   episode?: number;
 }
 
-const RAIL_TOP_PADDING = 28;
 const CONTINUE_W = s(340);
 
 // The library: what you were watching (with how far you got), your favourites, and your history.

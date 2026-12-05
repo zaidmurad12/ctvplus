@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator, NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import type { Category, Movie } from "../api";
-import MovieCard from "../components/MovieCard";
 import OpenCardRow, { useOpenCell } from "../components/OpenCardRow";
 import { colors, font, SIDEBAR_LOGO, PAGE_TITLE_LEFT } from "../theme";
 import PageTitle from "../components/PageTitle";
