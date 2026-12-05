@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from "react";
 import { Animated, Easing, StyleSheet, Text, View } from "react-native";
 import { ChevronDown, ChevronUp } from "lucide-react-native";
 import type { Season } from "../api";
-import { seasonLabel } from "./SeasonButtonFace";
+import { seasonLabel } from "../seasonLabel";
 import type { Lang } from "../i18n";
 import { button, colors, font, radius } from "../theme";
 import { s, fs } from "../scale";
@@ -19,7 +19,10 @@ export default function PlayerSeasonPicker({
   lang,
   focused,
   open,
+  height,
 }: {
+  // The details page's buttons are a little taller than the player's.
+  height?: number;
   season: Season;
   seasons: Season[];
   pickIndex: number;
@@ -49,7 +52,7 @@ export default function PlayerSeasonPicker({
   }, [index, slide]);
 
   return (
-    <View style={[styles.button, lit && styles.buttonLit, open && styles.buttonOpen, ar && styles.rowRtl]}>
+    <View style={[styles.button, height != null && { height }, lit && styles.buttonLit, open && styles.buttonOpen, ar && styles.rowRtl]}>
       {!single && (
         <View style={styles.arrows}>
           <ChevronUp size={s(13)} color={tint} strokeWidth={2.8} style={!canUp ? styles.off : undefined} />

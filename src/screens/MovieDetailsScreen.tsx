@@ -14,7 +14,7 @@ import { Lang, pickText, t, genreName, countryName, upcomingLabel } from "../i18
 import type { SelectedPerson } from "./PersonScreen";
 import LogoImage from "../components/LogoImage";
 import EpisodeArtwork from "../components/EpisodeArtwork";
-import SeasonButtonFace from "../components/SeasonButtonFace";
+import PlayerSeasonPicker from "../components/PlayerSeasonPicker";
 import { useFocusClamp } from "../useFocusClamp";
 import { useProgressiveReveal } from "../useProgressiveReveal";
 import { pushBackHandler } from "../backStack";
@@ -1162,7 +1162,19 @@ function SeasonStepper({
       scaleTo={1}
       hasTVPreferredFocus={hasTVPreferredFocus}
     >
-      {(focused: boolean) => <SeasonButtonFace season={active} lang={lang} focused={focused} active={activated} />}
+      {/* v265: the player's season button (season flips inside it, arrows inside, counter while
+          active) - the same look in both places. */}
+      {(focused: boolean) => (
+        <PlayerSeasonPicker
+          season={active ?? seasons[0]}
+          seasons={seasons}
+          pickIndex={Math.max(0, seasons.findIndex((sn) => sn.id === active?.id))}
+          lang={lang}
+          focused={focused}
+          open={activated}
+          height={s(48)}
+        />
+      )}
     </Focusable>
   );
 }

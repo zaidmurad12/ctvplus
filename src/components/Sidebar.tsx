@@ -1,9 +1,9 @@
 import React, { useRef, useState } from "react";
 import { View, StyleSheet, findNodeHandle, NativeModules } from "react-native";
-import { Home, Search, Tv, Film, Bookmark, Settings } from "lucide-react-native";
+import { House, Search, TvMinimal, Clapperboard, Library, Settings } from "lucide-react-native";
 import Focusable from "./Focusable";
 import Logo from "./Logo";
-import { colors, SIDEBAR_LOGO, LOGO_SLOT, LOGO_WIDTH } from "../theme";
+import { SIDEBAR_LOGO, LOGO_SLOT, LOGO_WIDTH } from "../theme";
 import { s } from "../scale";
 import { registerSidebarHome, useSettingsEntryHandle, useLibraryEntryHandle, useHomeEntryHandle } from "../focusRefs";
 
@@ -13,12 +13,13 @@ import { registerSidebarHome, useSettingsEntryHandle, useLibraryEntryHandle, use
 // than hunting between two icons for the same viewing session.
 export type Section = "home" | "movies" | "series" | "library" | "search" | "settings";
 
-const ITEMS: { section: Section; Icon: typeof Home }[] = [
-  { section: "home", Icon: Home },
+// v265: clearer icons - a house, a clapperboard for films, a TV for series, shelves for the library.
+const ITEMS: { section: Section; Icon: typeof House }[] = [
+  { section: "home", Icon: House },
   { section: "search", Icon: Search },
-  { section: "series", Icon: Tv },
-  { section: "movies", Icon: Film },
-  { section: "library", Icon: Bookmark },
+  { section: "series", Icon: TvMinimal },
+  { section: "movies", Icon: Clapperboard },
+  { section: "library", Icon: Library },
   { section: "settings", Icon: Settings },
 ];
 
@@ -115,7 +116,9 @@ export default function Sidebar({ active, onSelect }: Props) {
                   focused && styles.btnFocused,
                 ]}
               >
-                <Icon size={s(20)} color={focused ? "#000" : active === section ? "#fff" : colors.textMuted} strokeWidth={2.25} />
+                <Icon size={s(21)} color={focused ? "#000" : active === section ? "#fff" : "rgba(255,255,255,0.55)"} strokeWidth={active === section || focused ? 2.3 : 2} />
+                {/* The open section: a short white line under its icon. */}
+                {active === section && !focused && <View style={styles.activeMark} />}
               </View>
             )}
           </Focusable>
@@ -146,15 +149,17 @@ const styles = StyleSheet.create({
   // scale than the default (0.9) this was tuned against.
   logo: { position: "absolute", top: s(SIDEBAR_LOGO.top), left: s(LOGO_SLOT.left), width: s(LOGO_SLOT.width), alignItems: "flex-start" },
   iconsWrap: { flex: 1, alignItems: "center", justifyContent: "center", gap: s(16) },
-  btn: { width: s(44), height: s(44) },
-  btnActiveInner: { backgroundColor: "rgba(38,38,38,0.9)" },
+  btn: { width: s(46), height: s(46) },
+  // A background from the first frame (transparent): one set only later drew square on Android.
   btnInner: {
-    width: s(44),
-    height: s(44),
+    width: s(46),
+    height: s(46),
     borderRadius: s(12),
-    backgroundColor: "rgba(0,0,0,0.5)",
+    backgroundColor: "rgba(255,255,255,0)",
     alignItems: "center",
     justifyContent: "center",
   },
+  btnActiveInner: { backgroundColor: "rgba(255,255,255,0.12)" },
   btnFocused: { backgroundColor: "#fff" },
+  activeMark: { position: "absolute", bottom: s(4), width: s(12), height: s(2), borderRadius: s(1), backgroundColor: "#fff" },
 });

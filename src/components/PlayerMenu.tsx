@@ -1,7 +1,7 @@
 import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { Animated, Easing, NativeEventEmitter, NativeModules, StyleSheet, Text, View } from "react-native";
 import { Check, ChevronLeft, ChevronRight, MonitorPlay, Scissors, Subtitles } from "lucide-react-native";
-import { button, colors, font, radius } from "../theme";
+import { button, colors, font } from "../theme";
 import { s, fs } from "../scale";
 import type { Lang } from "../i18n";
 import { SUBTITLE_SIZES, type SubtitleSettings } from "../subtitleSettings";
@@ -260,7 +260,6 @@ const PlayerMenu = React.forwardRef<PlayerMenuHandle, Props>(function PlayerMenu
         <Animated.View style={[styles.options, { opacity: swap }]}>
           <View style={[styles.titleRow, rowDir]}>
             <Text style={styles.title}>{section.title}</Text>
-            {!inOptions && <Text style={styles.titleHint}>{ar ? "يمين للدخول" : "Right to enter"}</Text>}
           </View>
           {rows.map(renderRow)}
         </Animated.View>
@@ -301,7 +300,6 @@ const styles = StyleSheet.create({
   options: { width: s(214) },
   titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: s(9), height: s(26) },
   title: { color: "#fff", fontSize: fs(12), fontFamily: font.bold, includeFontPadding: false },
-  titleHint: { color: colors.textMuted, fontSize: fs(10), fontFamily: font.regular, includeFontPadding: false },
   row: {
     minHeight: s(34),
     paddingVertical: s(4),

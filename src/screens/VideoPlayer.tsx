@@ -56,9 +56,9 @@ interface Props {
 }
 
 
-const AGE_RATING_DISPLAY_MS = 10000;
+const AGE_RATING_DISPLAY_MS = 15000;
 // Shorter when it comes back on a pause / resume.
-const AGE_RATING_REPEAT_MS = 7000;
+const AGE_RATING_REPEAT_MS = 10000;
 // See onError's own comment - how many times a link that already proved it works gets retried
 // (with a short pause between attempts) before this actually falls through to the next server /
 // the unavailable screen, and how long each pause is.
@@ -275,7 +275,6 @@ export default function VideoPlayerScreen({
     const fallback = qualityOptions[0];
     if (!fallback) return;
     setServerIndex(fallback.serverIndex);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [can4K, currentIs4K, qualityOptions]);
   const hasEpisodesList = !!episode && !!movie.seasons?.length;
   const hasEpisodesListRef = useRef(hasEpisodesList);
@@ -515,7 +514,8 @@ export default function VideoPlayerScreen({
   const closeMenu = () => {
     menuOpenRef.current = false;
     setMenuOpen(false);
-    setActiveControl("menu");
+    // v265: Back out of the menu lands on play/pause (was the settings button).
+    setActiveControl("playPause");
   };
 
   // Opens straight onto the currently-playing episode's own season/index - "browsing" always
@@ -605,9 +605,16 @@ export default function VideoPlayerScreen({
         else closeEpisodeRowRef.current();
         return true;
       }
+      // Back from the top row (settings / next episode) or skip intro goes to play/pause first.
+      if (controlsVisibleRef.current && activeControlRef.current !== "playPause") {
+        setActiveControl("playPause");
+        wake();
+        return true;
+      }
       handleExit();
       return true;
     }, "VideoPlayer");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- wake only touches refs and setters
   }, [handleExit]);
 
   // hasTVPreferredFocus alone occasionally lost the race against this screen's own initial
@@ -2542,7 +2549,7 @@ const styles = StyleSheet.create({
     paddingVertical: s(14),
     paddingLeft: s(22),
     paddingRight: s(40),
-    backgroundColor: "rgba(12,12,14,0.9)",
+    backgroundColor: "rgba(12,12,14,0.72)",
   },
   ageRatingTextCol: { flex: 1, gap: s(3), maxWidth: s(360) },
   ageRatingBadge: { minWidth: s(64), height: s(52), paddingHorizontal: s(10), borderWidth: 2, borderRadius: s(8), alignItems: "center", justifyContent: "center" },

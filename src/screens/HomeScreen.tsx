@@ -44,7 +44,11 @@ const ROW_REVEAL_RADIUS = 1;
 // ROW_WINDOW_STEP more as focus comes within ROW_WINDOW_AHEAD of the last built one - about 40
 // cards on Home instead of all 100 at once (5 rows x 20). Proven behind the experimental switch
 // (v180): Home went from 343-711 to 612-763 frames per 20s on the TV.
-const ROW_WINDOW_START = 14;
+const ROW_WINDOW_START = 10;
+// v265: about 5 posters / 3 wide cards fit on screen - building 14 of each up front was mostly
+// off-screen work (each card is a Focusable + image + gradient + text). More are still built ahead
+// as focus moves along (ROW_WINDOW_AHEAD).
+const WIDE_WINDOW_START = 6;
 const ROW_WINDOW_STEP = 6;
 const ROW_WINDOW_AHEAD = 3;
 // Every card in a row is a live view (Focusable + gradient + text + image), so this is the single biggest
@@ -473,10 +477,11 @@ const CategoryRow = React.memo(function CategoryRow({
   useEffect(() => {
     if (!isCurrent) hScrollRef.current?.scrollTo({ x: 0, animated: false });
   }, [isCurrent]);
-  const [builtCards, setBuiltCards] = useState(() => (windowed ? Math.min(items.length, ROW_WINDOW_START) : items.length));
+  const windowStart = wide ? WIDE_WINDOW_START : ROW_WINDOW_START;
+  const [builtCards, setBuiltCards] = useState(() => (windowed ? Math.min(items.length, windowStart) : items.length));
   useEffect(() => {
-    setBuiltCards(windowed ? Math.min(items.length, ROW_WINDOW_START) : items.length);
-  }, [windowed, items.length]);
+    setBuiltCards(windowed ? Math.min(items.length, windowStart) : items.length);
+  }, [windowed, items.length, windowStart]);
   const builtCardsRef = useRef(builtCards);
   builtCardsRef.current = builtCards;
   // The open card: a bigger copy of the card (picture + details) drawn over the strip as its last
