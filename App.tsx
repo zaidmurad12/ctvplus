@@ -50,14 +50,14 @@ const CatalogRowsScreen = React.lazy(() => import("./src/screens/CatalogRowsScre
 const VideoPlayerScreen = React.lazy(() => import("./src/screens/VideoPlayer"));
 const Sidebar = React.lazy(() => import("./src/components/Sidebar"));
 
-// Every screen sets its own fontFamily per weight (Cairo-Regular/Bold/...), but this app-wide
+// Every screen sets its own fontFamily per weight (theme.font), but this app-wide
 // default keeps any <Text> that forgets to (a stray label, a future screen) from silently
 // falling back to Android's default system font instead of Cairo - matching the web app,
 // where the same Cairo font-family is set once on the document root.
 // @ts-ignore
 Text.defaultProps = Text.defaultProps || {};
 // @ts-ignore
-Text.defaultProps.style = [{ fontFamily: font.semiBold }, Text.defaultProps.style];
+Text.defaultProps.style = [{ fontFamily: font.semiBold, includeFontPadding: false }, Text.defaultProps.style];
 
 type Screen = "splash" | "app";
 

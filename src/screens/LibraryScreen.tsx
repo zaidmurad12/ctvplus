@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, Image, ScrollView, StyleSheet, findNodeHandle } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
-import { Bookmark, History, Play } from "lucide-react-native";
+import { Plus, History, Play } from "lucide-react-native";
 import type { Movie } from "../api";
 import { posterUrl } from "../api";
 import OpenCardRow, { useOpenCell } from "../components/OpenCardRow";
@@ -285,7 +285,7 @@ function Rail({
   onLayout: (y: number) => void;
   onFocusChange: () => void;
 }) {
-  const Icon = icon === "favorites" ? Bookmark : History;
+  const Icon = icon === "favorites" ? Plus : History;
   return (
     <View style={styles.railBlock} onLayout={(e) => onLayout(e.nativeEvent.layout.y)}>
       <RailTitle title={title} count={items.length} />

@@ -392,7 +392,7 @@ const styles = StyleSheet.create({
     gap: s(16),
   },
   rowFocused: { backgroundColor: "#fff", borderColor: "#fff" },
-  rowLabel: { color: "#fff", fontSize: fs(15), lineHeight: fs(24), fontFamily: font.semiBold },
+  rowLabel: { color: "#fff", fontSize: fs(15), lineHeight: fs(24), fontFamily: font.semiBold, includeFontPadding: false },
   rowStatus: { color: colors.textMuted, fontSize: fs(12), lineHeight: fs(19), fontFamily: font.regular },
   statusError: { color: "#dc2626" },
   textFocused: { color: "#000" },

@@ -319,7 +319,7 @@ const styles = StyleSheet.create({
   },
   filterPillActive: { backgroundColor: button.selected },
   filterPillFocused: { backgroundColor: button.focused },
-  filterPillText: { color: colors.textSecondary, fontSize: fs(12), fontFamily: font.bold },
+  filterPillText: { color: colors.textSecondary, fontSize: fs(12), fontFamily: font.bold, includeFontPadding: false },
   filterPillTextActive: { color: "#fff" },
   filterPillTextFocused: { color: "#000" },
   centerBox: { marginTop: s(60), alignItems: "center", gap: s(10) },

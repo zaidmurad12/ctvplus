@@ -31,12 +31,17 @@ export const colors = {
   surfaceActive: "#232323",
 };
 
+// v257: IBM Plex Sans Arabic (was Cairo) - one family drawn for Arabic and Latin together, so
+// English text no longer looks like an afterthought, with tighter vertical metrics (text sits
+// centred in buttons and beside icons; Cairo's tall ascent/descent pushed it off-centre). Each
+// role is also one step lighter than before (Cairo's ExtraBold/Black read heavy on a TV).
+// Cairo's files stay bundled: it is still one of the subtitle font choices.
 export const font = {
-  regular: "Cairo-Regular",
-  semiBold: "Cairo-SemiBold",
-  bold: "Cairo-Bold",
-  extraBold: "Cairo-ExtraBold",
-  black: "Cairo-Black",
+  regular: "IBMPlexSansArabic-Regular",
+  semiBold: "IBMPlexSansArabic-Medium",
+  bold: "IBMPlexSansArabic-SemiBold",
+  extraBold: "IBMPlexSansArabic-Bold",
+  black: "IBMPlexSansArabic-Bold",
 };
 
 export const spacing = {

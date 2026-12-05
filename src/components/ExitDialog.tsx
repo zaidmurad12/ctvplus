@@ -116,6 +116,6 @@ const styles = StyleSheet.create({
   btnIdle: { backgroundColor: button.restSolid },
   btnExitFocused: { backgroundColor: button.focused },
   btnStayFocused: { backgroundColor: button.focused },
-  btnText: { color: "#fff", fontSize: fs(16), fontFamily: font.semiBold },
+  btnText: { color: "#fff", fontSize: fs(16), fontFamily: font.semiBold, includeFontPadding: false },
   btnTextDark: { color: "#000" },
 });

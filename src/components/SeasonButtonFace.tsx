@@ -90,7 +90,7 @@ const styles = StyleSheet.create({
   buttonFocused: { backgroundColor: button.focused },
   textFocused: { color: button.textFocused },
   arrows: { alignItems: "center", marginVertical: -s(4) },
-  text: { color: "#fff", fontSize: fs(13), fontFamily: font.extraBold },
+  text: { color: "#fff", fontSize: fs(13), fontFamily: font.extraBold, includeFontPadding: false },
   // Its line box trimmed to the digits themselves: the bigger number's default line height made
   // the button taller than its neighbours on the details page.
   number: { color: "#fff", fontSize: fs(19), lineHeight: fs(17), fontFamily: font.black, includeFontPadding: false, marginVertical: -s(2) },

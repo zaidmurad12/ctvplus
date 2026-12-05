@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, Image, ScrollView, StyleSheet, Dimensions, ActivityIndicator, Animated, NativeModules, NativeEventEmitter, findNodeHandle } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
-import { Play, Bookmark, Users, Check, ChevronDown, Languages, Scissors, History } from "lucide-react-native";
+import { Play, Plus, Users, Check, ChevronDown, Languages, Scissors, History } from "lucide-react-native";
 import type { Movie, Season, Episode, StreamServer, SubtitleTrack, SourceVersion, PlaybackMapping } from "../api";
 import { findSourceVersions, posterUrl, fetchCollection, fetchMovieDetail, fetchShowDetail, fetchEpisodePlayback, fetchCinemanaMoviePlayback, fetchCeeMoviePlayback, findCinemanaMatch, findCeeMatch, bestQualityLabel } from "../api";
 import { pickBestServers } from "../streamSelect";
@@ -734,9 +734,8 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
             )}
             <DetailButton
               label={isFavorite ? t("removeFromFavorites", lang) : t("addToFavorites", lang)}
-              Icon={Bookmark}
-              iconFill={isFavorite}
-              active={isFavorite}
+              // v257: "+" to save, a tick once saved - the same mark as Home's slider.
+              Icon={isFavorite ? Check : Plus}
               iconOnly
               onPress={onToggleFavorite}
               nextFocusDown={isSeries ? resumeEpisodeHandle ?? undefined : undefined}
@@ -1426,7 +1425,7 @@ const styles = StyleSheet.create({
   // The frame hugs the image now (was an s(8)-padded grey box around it, reported as the frame
   // looking the wrong size). overflow:hidden is safe again since the card no longer scales.
   episodeCard: {
-    width: s(240),
+    width: s(280), // v257: a little bigger (was 240)
     borderRadius: s(10),
     backgroundColor: "#000",
     borderWidth: s(3),
@@ -1442,7 +1441,7 @@ const styles = StyleSheet.create({
   // now rounds its own corners directly (episodeThumb's own borderRadius) instead, which doesn't
   // need any ancestor clip to look right.
   episodeSkeletonRow: { flexDirection: "row" },
-  episodeSkeletonCard: { width: s(240), aspectRatio: 16 / 9, borderRadius: s(10), backgroundColor: "#27272a" },
+  episodeSkeletonCard: { width: s(280), aspectRatio: 16 / 9, borderRadius: s(10), backgroundColor: "#27272a" },
   episodeThumbBox: { width: "100%", aspectRatio: 16 / 9, backgroundColor: "#000" },
   episodeThumb: { width: "100%", height: "100%" },
   episodeNumberBadge: {
