@@ -1,26 +1,23 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Animated, Easing, NativeEventEmitter, NativeModules, StyleSheet, Text, View } from "react-native";
-import { ChevronLeft, ChevronRight, Contrast, MonitorPlay, Scissors, Subtitles, Type } from "lucide-react-native";
-import { colors, font } from "../theme";
+import { Check, ChevronLeft, ChevronRight, Contrast, MonitorPlay, Scissors, Subtitles, Type } from "lucide-react-native";
+import { font } from "../theme";
+import Toggle from "./Toggle";
 import { s, fs } from "../scale";
 import type { Lang } from "../i18n";
 import { SUBTITLE_SIZES, type SubtitleSettings } from "../subtitleSettings";
 
-// v266: the player's settings as a short list under the settings button, every setting one row in
-// the season button's style - its value flips inside the row with the arrows in it:
-//   [icon] Quality        < 1080p >      LEFT/RIGHT choose, OK applies (a reload - not on every step)
-//   [icon] Subtitles      < Arabic >     Off / Arabic / English, applied at once
-//   [icon] Background     < On >
-//   [icon] Text size      < 100% >
-//   [icon] Family filter  < On >         only when the title has marked scenes
-// UP/DOWN move between rows, Back closes.
+// v267: the player's settings as a wheel under the settings button. The current setting is a white
+// card - its value flips inside with the arrows, and all its choices show in a strip under it; the two
+// settings before and after it peek above and below, smaller and fainter. A rail on the side shows
+// where in the list it is.
+//   UP/DOWN turn the wheel, LEFT/RIGHT change the value (quality: OK applies - a reload), Back closes.
 //
 // Driven entirely by the remote keys the player already captures (onNavKey / onOkKey) - NOT by
 // Android focus: moving focus from JS (.focus()) does nothing on the test TV. Nothing in here is
-// focusable; the highlight is plain state, like the player's episode row.
-//
-// The highlight is two always-present rounded layers (glass and white) whose opacity flips: on the
-// TV a view whose backgroundColor changes after it is created can draw that background square.
+// focusable. Every slot keeps its background for good (only contents change), and the picked mark is
+// an always-present layer whose opacity flips: on the TV a background that changes after the view is
+// created can draw square.
 
 export interface QualityOption {
   serverIndex: number;
@@ -131,8 +128,21 @@ const PlayerMenu = React.forwardRef<PlayerMenuHandle, Props>(function PlayerMenu
     Animated.timing(appear, { toValue: 1, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [appear]);
 
-  const onOff = (v: boolean) => (v ? (ar ? "تشغيل" : "On") : ar ? "إيقاف" : "Off");
-  type RowView = { Icon: typeof Type; label: string; value: string; first?: boolean; last?: boolean; pending?: boolean };
+  type Choice = { label: string; picked: boolean; current?: boolean };
+  type RowView = {
+    Icon: typeof Type;
+    label: string;
+    value: string;
+    choices: Choice[];
+    toggle?: boolean;
+    first?: boolean;
+    last?: boolean;
+    pending?: boolean;
+  };
+  const onOffChoices = (v: boolean): Choice[] => [
+    { label: ar ? "إيقاف" : "Off", picked: !v },
+    { label: ar ? "تشغيل" : "On", picked: v },
+  ];
   const describe = (key: RowKey): RowView => {
     switch (key) {
       case "quality":
@@ -140,55 +150,97 @@ const PlayerMenu = React.forwardRef<PlayerMenuHandle, Props>(function PlayerMenu
           Icon: MonitorPlay,
           label: ar ? "الجودة" : "Quality",
           value: qualityOptions[qualityPick]?.label ?? "",
+          choices: qualityOptions.map((o, i) => ({ label: o.label, picked: i === qualityPick, current: i === currentQualityPos })),
           first: qualityPick <= 0,
           last: qualityPick >= qualityOptions.length - 1,
           pending: qualityPick !== currentQualityPos,
         };
-      case "subs":
-        return { Icon: Subtitles, label: ar ? "الترجمة" : "Subtitles", value: subsMode === "off" ? onOff(false) : subsMode === "ar" ? "العربية" : "English" };
+      case "subs": {
+        const labels: Record<SubsMode, string> = { off: ar ? "إيقاف" : "Off", ar: "العربية", en: "English" };
+        return {
+          Icon: Subtitles,
+          label: ar ? "الترجمة" : "Subtitles",
+          value: labels[subsMode],
+          choices: SUBS_MODES.map((m) => ({ label: labels[m], picked: m === subsMode })),
+        };
+      }
       case "shade":
-        return { Icon: Contrast, label: ar ? "التظليل" : "Background", value: onOff(settings.background) };
+        return { Icon: Contrast, label: ar ? "التظليل" : "Background", value: "", toggle: settings.background, choices: onOffChoices(settings.background) };
       case "size":
         return {
           Icon: Type,
           label: ar ? "حجم الخط" : "Text size",
           value: `${SUBTITLE_SIZES[sizeIndex].percent}%`,
+          choices: SUBTITLE_SIZES.map((sz, i) => ({ label: `${sz.percent}%`, picked: i === sizeIndex })),
           first: sizeIndex <= 0,
           last: sizeIndex >= SUBTITLE_SIZES.length - 1,
         };
       default:
-        return { Icon: Scissors, label: ar ? "الفلتر العائلي" : "Family filter", value: onOff(familyOn) };
+        return { Icon: Scissors, label: ar ? "الفلتر العائلي" : "Family filter", value: "", toggle: familyOn, choices: onOffChoices(familyOn) };
     }
+  };
+
+  const current = describe(rows[safeCursor]);
+
+  // A neighbour of the current setting, smaller and fainter the further it is.
+  const renderSide = (offset: number) => {
+    const key = rows[safeCursor + offset];
+    const far = Math.abs(offset) === 2;
+    const box = far ? styles.sideFar : styles.sideNear;
+    if (!key) return <View key={offset} style={box} />;
+    const d = describe(key);
+    return (
+      <View key={offset} style={[styles.side, box]}>
+        <d.Icon size={far ? s(13) : s(15)} color="#fff" strokeWidth={2.2} />
+        <Text numberOfLines={1} style={[styles.sideLabel, far && styles.sideLabelFar]}>{d.label}</Text>
+        {d.toggle != null ? <Toggle value={d.toggle} /> : <Text numberOfLines={1} style={[styles.sideValue, far && styles.sideLabelFar]}>{d.value}</Text>}
+      </View>
+    );
   };
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       <Animated.View
-        style={[styles.card, { opacity: appear, transform: [{ translateY: appear.interpolate({ inputRange: [0, 1], outputRange: [-s(10), 0] }) }] }]}
+        style={[styles.wrap, { opacity: appear, transform: [{ translateY: appear.interpolate({ inputRange: [0, 1], outputRange: [-s(10), 0] }) }] }]}
       >
-        {rows.map((key, i) => {
-          const d = describe(key);
-          const lit = i === safeCursor;
-          const ink = lit ? "#000" : "#fff";
-          return (
-            <View key={key} style={styles.row}>
-              <View style={[styles.layer, styles.layerRest, { opacity: lit ? 0 : 1 }]} />
-              <View style={[styles.layer, styles.layerLit, { opacity: lit ? 1 : 0 }]} />
-              <d.Icon size={s(15)} color={lit ? "#000" : "rgba(255,255,255,0.7)"} strokeWidth={2.2} />
-              <Text numberOfLines={1} style={[styles.label, lit && styles.inkLit]}>{d.label}</Text>
-              <View style={styles.flip}>
-                <ChevronLeft size={s(13)} color={ink} strokeWidth={2.8} style={d.first ? styles.off : undefined} />
-                <Text numberOfLines={1} style={[styles.value, lit && styles.inkLit]}>{d.value}</Text>
-                <ChevronRight size={s(13)} color={ink} strokeWidth={2.8} style={d.last ? styles.off : undefined} />
-              </View>
-              {d.pending && (
-                <View style={[styles.okChip, lit && styles.okChipLit]}>
-                  <Text style={[styles.okText, lit && styles.okTextLit]}>OK</Text>
+        <View style={styles.rail}>
+          <View style={[styles.railMark, { top: `${(safeCursor / rows.length) * 100}%`, height: `${100 / rows.length}%` }]} />
+        </View>
+        <View style={styles.wheel}>
+          {renderSide(-2)}
+          {renderSide(-1)}
+          <View style={styles.card}>
+            <View style={styles.cardTop}>
+              <current.Icon size={s(19)} color="#000" strokeWidth={2.2} />
+              <Text numberOfLines={1} style={styles.cardLabel}>{current.label}</Text>
+              {current.pending && (
+                <View style={styles.okChip}>
+                  <Text style={styles.okText}>OK</Text>
+                </View>
+              )}
+              {current.toggle != null ? (
+                <Toggle value={current.toggle} focused />
+              ) : (
+                <View style={styles.flip}>
+                  <ChevronLeft size={s(15)} color="#000" strokeWidth={2.8} style={current.first ? styles.off : undefined} />
+                  <Text numberOfLines={1} style={styles.cardValue}>{current.value}</Text>
+                  <ChevronRight size={s(15)} color="#000" strokeWidth={2.8} style={current.last ? styles.off : undefined} />
                 </View>
               )}
             </View>
-          );
-        })}
+            <View style={styles.choices}>
+              {current.choices.map((c, i) => (
+                <View key={i} style={styles.choice}>
+                  <View style={[styles.choiceLayer, { opacity: c.picked ? 1 : 0 }]} />
+                  <Text numberOfLines={1} style={[styles.choiceText, c.picked && styles.choiceTextPicked]}>{c.label}</Text>
+                  {c.current && !c.picked && <Check size={s(11)} color="#1f9d47" strokeWidth={3.5} />}
+                </View>
+              ))}
+            </View>
+          </View>
+          {renderSide(1)}
+          {renderSide(2)}
+        </View>
       </Animated.View>
     </View>
   );
@@ -197,34 +249,32 @@ const PlayerMenu = React.forwardRef<PlayerMenuHandle, Props>(function PlayerMenu
 export default PlayerMenu;
 
 // Under the top bar's settings button (bar padding s(32), button s(52)), which stays on screen.
-const MENU_TOP = s(32) + s(52) + s(8);
-const ROW_RADIUS = s(10);
+const MENU_TOP = s(32) + s(52) + s(10);
+const WHEEL_W = s(330);
 
 const styles = StyleSheet.create({
-  card: {
-    position: "absolute",
-    left: s(32),
-    top: MENU_TOP,
-    width: s(290),
-    gap: s(4),
-    padding: s(6),
-    backgroundColor: "rgba(20,20,22,0.94)",
-    borderRadius: s(14),
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-  },
-  row: { height: s(38), flexDirection: "row", alignItems: "center", gap: s(9), paddingHorizontal: s(11) },
-  layer: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, borderRadius: ROW_RADIUS },
-  layerRest: { backgroundColor: "rgba(255,255,255,0.06)" },
-  layerLit: { backgroundColor: "#fff" },
-  // Next to its icon in both languages (Arabic would otherwise right-align across the row).
-  label: { flex: 1, textAlign: "left", color: "rgba(255,255,255,0.9)", fontSize: fs(12.5), fontFamily: font.regular, includeFontPadding: false },
-  inkLit: { color: "#000" },
+  wrap: { position: "absolute", left: s(32), top: MENU_TOP, flexDirection: "row", gap: s(12) },
+  rail: { width: s(3), borderRadius: s(2), backgroundColor: "rgba(255,255,255,0.18)", marginVertical: s(4) },
+  railMark: { position: "absolute", left: 0, right: 0, borderRadius: s(2), backgroundColor: "#fff" },
+  wheel: { width: WHEEL_W, alignItems: "center", gap: s(7) },
+  side: { flexDirection: "row", alignItems: "center", gap: s(8), paddingHorizontal: s(12), backgroundColor: "rgba(20,20,22,0.72)" },
+  sideNear: { width: WHEEL_W - s(24), height: s(38), borderRadius: s(11), opacity: 0.8 },
+  sideFar: { width: WHEEL_W - s(52), height: s(33), borderRadius: s(10), opacity: 0.5 },
+  sideLabel: { flex: 1, textAlign: "left", color: "#fff", fontSize: fs(12.5), fontFamily: font.semiBold, includeFontPadding: false },
+  sideLabelFar: { fontSize: fs(11.5) },
+  sideValue: { color: "#fff", fontSize: fs(12.5), fontFamily: font.bold, includeFontPadding: false },
+  card: { width: WHEEL_W, padding: s(11), gap: s(9), borderRadius: s(15), backgroundColor: "#fff" },
+  cardTop: { flexDirection: "row", alignItems: "center", gap: s(9), height: s(26) },
+  cardLabel: { flex: 1, textAlign: "left", color: "#000", fontSize: fs(15), fontFamily: font.extraBold, includeFontPadding: false },
   flip: { flexDirection: "row", alignItems: "center", gap: s(2) },
-  value: { minWidth: s(62), textAlign: "center", color: "#fff", fontSize: fs(12.5), fontFamily: font.semiBold, includeFontPadding: false },
+  cardValue: { minWidth: s(66), textAlign: "center", color: "#000", fontSize: fs(15), fontFamily: font.extraBold, includeFontPadding: false },
   off: { opacity: 0.25 },
-  okChip: { paddingHorizontal: s(5), height: s(17), borderRadius: s(4), borderWidth: 1, borderColor: "rgba(255,255,255,0.5)", justifyContent: "center" },
-  okChipLit: { borderColor: "rgba(0,0,0,0.5)" },
-  okText: { color: colors.textSecondary, fontSize: fs(9), fontFamily: font.bold, includeFontPadding: false },
-  okTextLit: { color: "#000" },
+  okChip: { paddingHorizontal: s(5), height: s(18), borderRadius: s(4), backgroundColor: "#000", justifyContent: "center" },
+  okText: { color: "#fff", fontSize: fs(9.5), fontFamily: font.bold, includeFontPadding: false },
+  choices: { flexDirection: "row", gap: s(3), padding: s(3), borderRadius: s(9), backgroundColor: "rgba(0,0,0,0.07)" },
+  choice: { flex: 1, height: s(26), flexDirection: "row", alignItems: "center", justifyContent: "center", gap: s(3) },
+  // The picked mark: an always-present black layer whose opacity flips (keeps its rounded corners on the TV).
+  choiceLayer: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, borderRadius: s(7), backgroundColor: "#000" },
+  choiceText: { color: "rgba(0,0,0,0.55)", fontSize: fs(11.5), fontFamily: font.bold, includeFontPadding: false },
+  choiceTextPicked: { color: "#fff" },
 });
