@@ -803,7 +803,9 @@ export default function VideoPlayerScreen({
     if (prevPausedRef.current === isPausedNow) return;
     prevPausedRef.current = isPausedNow;
     if (!movie.ageRating || !ageStartedRef.current) return;
-    setAgeShow((a) => ({ token: a.token + 1, visible: true, ms: AGE_RATING_REPEAT_MS, atTop: isPausedNow }));
+    // v261: not while paused (it slides away on pause) - it comes back once playback resumes.
+    if (isPausedNow) setAgeShow((a) => ({ ...a, visible: false }));
+    else setAgeShow((a) => ({ token: a.token + 1, visible: true, ms: AGE_RATING_REPEAT_MS, atTop: false }));
   }, [isPausedNow, movie.ageRating]);
   useEffect(() => {
     if (!ageShow.token) return;
@@ -1505,9 +1507,11 @@ export default function VideoPlayerScreen({
   const barsHidden = !controlsVisible;
   // Subtitles sit SUBTITLE_BOTTOM above the screen's edge; while the bar shows they ride up above it
   // (with the same fade timing), so the bar never covers them.
+  // v261: while the episode row is open the subtitles ride above the row instead (it is taller).
+  const liftOver = episodeRowSeasonNumber !== null ? episodeRowHeight : bottomBarHeight;
   const subtitleLift = React.useMemo(
-    () => barsOpacity.interpolate({ inputRange: [0, 1], outputRange: [0, -Math.max(0, bottomBarHeight + s(14) - SUBTITLE_BOTTOM)] }),
-    [barsOpacity, bottomBarHeight]
+    () => barsOpacity.interpolate({ inputRange: [0, 1], outputRange: [0, -Math.max(0, liftOver + s(14) - SUBTITLE_BOTTOM)] }),
+    [barsOpacity, liftOver]
   );
 
   const showPauseInfo =

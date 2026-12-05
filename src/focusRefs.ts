@@ -97,3 +97,27 @@ export function useLibraryEntryHandle(): number | null {
   }, []);
   return libraryFocus.entryHandle;
 }
+
+// Home's slider button - the sidebar's Home icon sends focus here (OK or RIGHT) while Home is open.
+const homeEntryFocus: { handle: number | null } = { handle: null };
+const homeEntryListeners = new Set<() => void>();
+export function registerHomeEntry(instance: unknown) {
+  const handle = instance ? findNodeHandle(instance as any) ?? null : null;
+  if (handle === homeEntryFocus.handle) return;
+  homeEntryFocus.handle = handle;
+  homeEntryListeners.forEach((fn) => fn());
+}
+export function getHomeEntryHandle(): number | null {
+  return homeEntryFocus.handle;
+}
+export function useHomeEntryHandle(): number | null {
+  const [, rerender] = useState(0);
+  useEffect(() => {
+    const fn = () => rerender((t) => t + 1);
+    homeEntryListeners.add(fn);
+    return () => {
+      homeEntryListeners.delete(fn);
+    };
+  }, []);
+  return homeEntryFocus.handle;
+}

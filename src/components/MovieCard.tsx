@@ -111,7 +111,6 @@ const styles = StyleSheet.create({
   panelAgeText: { color: "#fff", fontSize: fs(10), fontFamily: font.bold },
   panelDot: { width: s(3), height: s(3), borderRadius: s(2), backgroundColor: "rgba(255,255,255,0.55)" },
   panelFacts: { flexShrink: 1, color: "rgba(255,255,255,0.82)", fontSize: fs(12.5), fontFamily: font.semiBold },
-  panelStory: { color: "rgba(255,255,255,0.78)", fontSize: fs(12.5), lineHeight: fs(19), fontFamily: font.regular },
   // Split evenly (not marginRight-only) so the *first* card in a row also gets a buffer on
   // its own leading edge, not just a gap after it - a scaled-up focused card sitting flush
   // against x=0 with zero margin of its own had nowhere to grow into on that side and read
@@ -128,7 +127,6 @@ const styles = StyleSheet.create({
     borderColor: "#0d0d0d",
     backgroundColor: colors.cardBg,
   },
-  posterFrameFocused: { borderColor: "#fff" },
   posterClip: { flex: 1, borderRadius: s(6), overflow: "hidden" },
   poster: { width: "100%", height: "100%" },
   // Just the numeral, not a wordy "Part N" pill - that read as clutter on a poster this small.
@@ -160,16 +158,10 @@ const styles = StyleSheet.create({
   title: { color: colors.textSecondary, fontSize: fs(13), fontFamily: font.semiBold, marginTop: s(8) },
   titleFocused: { color: "#fff" },
   titleBig: { fontSize: fs(16) },
-  metaBig: { fontSize: fs(13) },
-  metaRow: { flexDirection: "row", gap: s(6), marginTop: s(4), alignItems: "center" },
   // paddingVertical: 1 previously made this read as tall/bulky relative to its own text.
   imdbBadge: { backgroundColor: colors.imdbYellow, borderRadius: 3, paddingHorizontal: s(4), paddingVertical: 0 },
   imdbBadgeText: { color: "#000", fontSize: fs(8), fontFamily: font.black, letterSpacing: 0.2, lineHeight: fs(11) },
-  imdbBadgeTextBig: { fontSize: fs(10), lineHeight: fs(13) },
-  rating: { color: "#fff", fontSize: fs(11), fontFamily: font.black },
-  dot: { color: colors.border, fontSize: fs(11) },
-  year: { color: colors.textMuted, fontSize: fs(11), fontFamily: font.bold },
-});
+  imdbBadgeTextBig: { fontSize: fs(10), lineHeight: fs(13) },});
 
 
 // The Movies/Series grid's open card: the title's landscape picture with its details over it, drawn
@@ -295,7 +287,7 @@ export const WideCard = React.memo(
               <View style={wideStyles.clip}>
                 {showImage && (
                   <Image
-                    source={{ uri: posterUrl(movie.backdrop || movie.poster, "w780") }}
+                    source={{ uri: posterUrl(movie.backdrop || movie.poster, "w500") }}
                     style={wideStyles.image}
                     resizeMode="cover"
                     resizeMethod="resize"

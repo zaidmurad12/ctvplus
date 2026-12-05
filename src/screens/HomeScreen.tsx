@@ -9,7 +9,7 @@ import HomeHero, { HERO_HEIGHT, FIRST_ROW_TOP } from "../components/HomeHero";
 import { colors, font, spacing, SIDEBAR_LOGO } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, pickText } from "../i18n";
-import { useSidebarHomeHandle } from "../focusRefs";
+import { useSidebarHomeHandle, registerHomeEntry } from "../focusRefs";
 import { useFocusClamp } from "../useFocusClamp";
 import { useProgressiveReveal } from "../useProgressiveReveal";
 
@@ -263,6 +263,7 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
   const setHeroButton = useCallback((node: View | null) => {
     heroButtonRef.current = node;
     setHeroButtonHandle(node ? findNodeHandle(node) ?? undefined : undefined);
+    registerHomeEntry(node);
   }, []);
   const [firstCardHandle, setFirstCardHandle] = useState<number | undefined>(undefined);
   const setFirstCard = useCallback((node: View | null) => {

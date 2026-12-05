@@ -1,6 +1,6 @@
 import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, TextInput, ScrollView, Dimensions, ActivityIndicator, StyleSheet, NativeModules, NativeEventEmitter } from "react-native";
-import { Search as SearchIcon } from "lucide-react-native";
+import { Search as SearchIcon, LayoutGrid, Film, Tv } from "lucide-react-native";
 import type { Movie } from "../api";
 import { searchMovies } from "../api";
 import MovieCard, { CARD_TOTAL_WIDTH } from "../components/MovieCard";
@@ -179,21 +179,28 @@ export default function SearchScreen({ lang, onSelect }: Props) {
           style={[styles.input, !query && styles.inputPlaceholder]}
         />
       </View>
+        {/* v261: one segmented control - icon + name + how many results of that kind. */}
         <View style={styles.filterRow}>
-          {(["all", "movie", "series"] as TypeFilter[]).map((k) => (
-            <Focusable key={k} onPress={() => setTypeFilter(k)} scaleTo={1.05}>
-              {(focused: boolean) => (
-                // No focusShadowTight - filterPillFocused already turns this solid white, and
-                // a white glow behind an already-white fill is redundant at best (rendered as
-                // a visible hatch artifact on at least one real device).
-                <View style={[styles.filterPill, typeFilter === k && !focused && styles.filterPillActive, focused && styles.filterPillFocused]}>
-                  <Text style={[styles.filterPillText, typeFilter === k && styles.filterPillTextActive, focused && styles.filterPillTextFocused]}>
-                    {filterLabels[k]}
-                  </Text>
-                </View>
-              )}
-            </Focusable>
-          ))}
+          {(["all", "movie", "series"] as TypeFilter[]).map((k) => {
+            const Icon = k === "all" ? LayoutGrid : k === "movie" ? Film : Tv;
+            const count = k === "all" ? availableResults.length : availableResults.filter((m) => m.type === k).length;
+            const selected = typeFilter === k;
+            return (
+              <Focusable key={k} onPress={() => setTypeFilter(k)} scaleTo={1} focusRadius={s(10)} clipFocusOverflow>
+                {(focused: boolean) => (
+                  <View style={[styles.filterPill, selected && styles.filterPillActive, focused && styles.filterPillFocused]}>
+                    <Icon size={s(15)} color={focused ? "#000" : selected ? "#fff" : colors.textMuted} strokeWidth={2.2} />
+                    <Text style={[styles.filterPillText, selected && styles.filterPillTextActive, focused && styles.filterPillTextFocused]}>
+                      {filterLabels[k]}
+                    </Text>
+                    {query.trim().length > 0 && count > 0 && (
+                      <Text style={[styles.filterCount, focused && styles.filterCountFocused]}>{count}</Text>
+                    )}
+                  </View>
+                )}
+              </Focusable>
+            );
+          })}
         </View>
 
       </View>
@@ -308,20 +315,24 @@ const styles = StyleSheet.create({
   resultsCol: { flex: 1, paddingRight: GRID_END_PADDING },
   topRow: { flexDirection: "row", alignItems: "center" },
   // Same level as the search bar; the left margin lines the pills up with the results column below.
-  filterRow: { flexDirection: "row", gap: s(10), marginLeft: GRID_GAP * 2 },
-  // The app-wide button look (Home's slider): soft fill, a lighter one when selected, white on focus.
-  filterPill: {
-    paddingHorizontal: s(18),
-    height: s(40),
-    justifyContent: "center",
-    borderRadius: radius.button,
-    backgroundColor: button.restSolid,
+  filterRow: {
+    flexDirection: "row",
+    gap: s(4),
+    marginLeft: GRID_GAP * 2,
+    padding: s(4),
+    borderRadius: s(14),
+    backgroundColor: "rgba(255,255,255,0.06)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.06)",
   },
-  filterPillActive: { backgroundColor: button.selected },
+  filterPill: { flexDirection: "row", alignItems: "center", gap: s(8), paddingHorizontal: s(16), height: s(38), borderRadius: s(10) },
+  filterPillActive: { backgroundColor: "rgba(255,255,255,0.16)" },
   filterPillFocused: { backgroundColor: button.focused },
-  filterPillText: { color: colors.textSecondary, fontSize: fs(12), fontFamily: font.bold, includeFontPadding: false },
+  filterPillText: { color: colors.textMuted, fontSize: fs(13), fontFamily: font.semiBold, includeFontPadding: false },
   filterPillTextActive: { color: "#fff" },
   filterPillTextFocused: { color: "#000" },
+  filterCount: { color: colors.textMuted, fontSize: fs(11.5), fontFamily: font.regular, includeFontPadding: false },
+  filterCountFocused: { color: "rgba(0,0,0,0.55)" },
   centerBox: { marginTop: s(60), alignItems: "center", gap: s(10) },
   hintText: { color: colors.textFaint, fontSize: fs(14), fontFamily: font.semiBold },
   grid: { paddingLeft: s(4), paddingBottom: s(40), paddingTop: s(14) },

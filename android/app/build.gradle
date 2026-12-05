@@ -86,8 +86,8 @@ android {
         // same-versionCode APK as "nothing to update" and silently keep the old app installed,
         // which was indistinguishable from "the fix didn't work" from the outside. Bump this on
         // every release build going forward so a reinstall is unambiguous.
-        versionCode 260
-        versionName "1.38.0-dropdown-menu"
+        versionCode 261
+        versionName "1.39.0-compact-menu"
     }
     signingConfigs {
         debug {

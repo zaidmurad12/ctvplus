@@ -146,7 +146,6 @@ export default function LibraryScreen({ lang, watchLater, history, lastEpisodes,
       onRemoveFromList(movie);
       refocusEdit();
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [onRemoveFromList]
   );
   const removeContinue = useCallback(
@@ -160,7 +159,6 @@ export default function LibraryScreen({ lang, watchLater, history, lastEpisodes,
       });
       onRemoveFromHistory(movie.id);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [onRemoveFromHistory]
   );
   // RIGHT from the sidebar lands on the same first card (see registerLibraryEntry).

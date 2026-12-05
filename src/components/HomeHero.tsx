@@ -83,7 +83,6 @@ function HomeHero({ movies, lang, active, onOpen, onPlay, savedIds, onToggleSave
   const [index, setIndex] = useState(0);
   // Which of the three buttons has focus (null: none) - the slider rotates while any of them does.
   const [focusedButton, setFocusedButton] = useState<HeroButton | null>(null);
-  const focused = focusedButton != null;
   const onButtonFocus = useCallback(
     (button: HeroButton, f: boolean) => {
       setFocusedButton((cur) => (f ? button : cur === button ? null : cur));
@@ -95,7 +94,9 @@ function HomeHero({ movies, lang, active, onOpen, onPlay, savedIds, onToggleSave
   const focusDetails = useCallback((f: boolean) => onButtonFocus("details", f), [onButtonFocus]);
   const focusSave = useCallback((f: boolean) => onButtonFocus("save", f), [onButtonFocus]);
   const movie = slides[Math.min(index, slides.length - 1)];
-  const rotating = active && focused && slides.length > 1;
+  // v261: rotates whenever the slider is on screen (was only while its buttons had focus - it
+  // stood still with the focus on the sidebar).
+  const rotating = active && shown && slides.length > 1;
 
   // The picture crossfades once the next one has loaded (the old one stays underneath until then).
   const uriOf = (m?: Movie) => (m ? posterUrl(m.backdrop || m.poster, "w1280") : "");

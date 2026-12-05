@@ -1,11 +1,11 @@
 import React, { useRef, useState } from "react";
-import { View, StyleSheet, findNodeHandle } from "react-native";
+import { View, StyleSheet, findNodeHandle, NativeModules } from "react-native";
 import { Home, Search, Tv, Film, Bookmark, Settings } from "lucide-react-native";
 import Focusable from "./Focusable";
 import Logo from "./Logo";
 import { colors, SIDEBAR_LOGO, LOGO_SLOT, LOGO_WIDTH } from "../theme";
 import { s } from "../scale";
-import { registerSidebarHome, useSettingsEntryHandle, useLibraryEntryHandle } from "../focusRefs";
+import { registerSidebarHome, useSettingsEntryHandle, useLibraryEntryHandle, useHomeEntryHandle } from "../focusRefs";
 
 // "favorites" (Watch Later) and "history" (Watch History) used to be two separate icons/
 // screens here - merged into one "library" entry/screen since they're both just "things this
@@ -57,6 +57,7 @@ export default function Sidebar({ active, onSelect }: Props) {
 
   const settingsEntry = useSettingsEntryHandle();
   const libraryEntry = useLibraryEntryHandle();
+  const homeEntry = useHomeEntryHandle();
   const handleOf = (i: number) => {
     const node = itemRefs.current[i];
     return node ? findNodeHandle(node) ?? undefined : undefined;
@@ -74,7 +75,15 @@ export default function Sidebar({ active, onSelect }: Props) {
             key={section}
             ref={setRefFns.current![i]}
             scaleTo={1.12}
-            onPress={() => onSelect(section)}
+            onPress={() => {
+              // v261: Home's icon while Home is already open takes focus to the slider's button
+              // (native requestFocus - JS focus() is unreliable on the TV).
+              if (section === "home" && active === "home" && homeEntry != null) {
+                NativeModules.KeyEventBridge?.focusView?.(homeEntry);
+                return;
+              }
+              onSelect(section);
+            }}
             style={styles.btn}
             // Explicit vertical routing instead of Android's geometric guess - the sidebar's
             // 6 icons are close enough together that nearest-neighbor sometimes picked a
@@ -86,6 +95,8 @@ export default function Sidebar({ active, onSelect }: Props) {
             nextFocusRight={
               section === "settings" && active === "settings"
                 ? settingsEntry ?? undefined
+                : active === "home"
+                  ? homeEntry ?? undefined
                 : active === "library"
                   ? libraryEntry ?? undefined
                   : undefined

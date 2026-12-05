@@ -365,9 +365,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  // Plain inline text now (was its own absolutely-positioned corner badge) - it sits in
-  // titleOverlay's own row below, beside the title, not floating independently over the artwork.
-  durationTextInline: { color: colors.textSecondary, fontSize: fs(13), fontFamily: font.bold },
   // comingSoonBadge/nowPlayingBadge: no longer position:"absolute" (they used to float in their
   // own bottom corner) - both are inline children of titleOverlay's own row now, beside the title
   // text, since that row is where "what's happening with this episode" already lives.
@@ -379,50 +376,9 @@ const styles = StyleSheet.create({
   },
   comingSoonText: { color: colors.textSecondary, fontSize: fs(10), fontFamily: font.bold },
   playOverlay: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.35)" },
-  // A compact pill (was a full-width bar across the bottom of the thumbnail, which covered a
-  // chunk of the actual image) - filled white to read as "active" the same way cardFocused's own
-  // white border and the season indicator's focused fill do.
-  nowPlayingBadge: {
-    width: s(20),
-    height: s(20),
-    borderRadius: s(10),
-    backgroundColor: "#fff",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  // Pinned to the thumbnail's own bottom edge (was a separate line of text below the whole card)
-  // - see thumbBox's own LinearGradient for the fade this now sits on top of. Title takes
-  // whatever width the trailing status (duration/coming-soon/now-playing) doesn't need, so a long
-  // title ellipsizes there instead of overlapping it.
-  titleOverlay: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: s(6),
-    paddingHorizontal: s(8),
-    paddingVertical: s(6),
-  },
   statusCorner: { position: "absolute", right: s(8), bottom: s(10) },
   durationBadge: { backgroundColor: "rgba(0,0,0,0.75)", borderRadius: 4, paddingHorizontal: s(6), paddingVertical: s(2) },
   durationText: { color: "#fff", fontSize: fs(12), fontFamily: font.bold },
-  nowPlayingPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: s(7),
-    backgroundColor: "rgba(0,0,0,0.72)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.28)",
-    borderRadius: s(6),
-    paddingHorizontal: s(9),
-    paddingVertical: s(4),
-  },
-  eqBars: { flexDirection: "row", alignItems: "flex-end", gap: s(2), height: s(11) },
-  eqBar: { width: s(2.5), borderRadius: 1, backgroundColor: "#fff" },
-  nowPlayingText: { color: "#fff", fontSize: fs(11.5), fontFamily: font.semiBold, includeFontPadding: false },
   nowPlayingCenter: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.35)" },
   nowPlayingCircle: {
     width: s(44),

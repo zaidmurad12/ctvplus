@@ -209,8 +209,6 @@ const styles = StyleSheet.create({
     // Clear of the logo on this line (the page itself starts at GRID_START).
     marginLeft: Math.max(0, PAGE_TITLE_LEFT - GRID_START),
   },
-  titleBar: { width: s(4), height: s(18), borderRadius: 3, backgroundColor: "#fff" },
-  title: { color: "#fff", fontSize: fs(19), fontFamily: font.semiBold, includeFontPadding: false },
   count: { color: colors.textSecondary, fontSize: fs(13), fontFamily: font.bold, marginLeft: s(8) },
   row: { flexDirection: "row", marginBottom: ROW_GAP },
 });
