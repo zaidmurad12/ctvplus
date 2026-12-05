@@ -57,6 +57,8 @@ interface Props {
 
 
 const AGE_RATING_DISPLAY_MS = 10000;
+// Shorter when it comes back on a pause / resume.
+const AGE_RATING_REPEAT_MS = 7000;
 // See onError's own comment - how many times a link that already proved it works gets retried
 // (with a short pause between attempts) before this actually falls through to the next server /
 // the unavailable screen, and how long each pause is.
@@ -397,7 +399,9 @@ export default function VideoPlayerScreen({
   const [progress, setProgress] = useState<OnProgressData | null>(null);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [cues, setCues] = useState<SubtitleCue[]>([]);
-  const [showAgeRating, setShowAgeRating] = useState(!!movie.ageRating);
+  // v260: each showing is one "token" with its own hide timer, so nothing (a re-buffer flipping
+  // `loading`) can cancel the timer and leave it on screen - v259's banner never went away.
+  const [ageShow, setAgeShow] = useState({ token: 0, visible: false, ms: AGE_RATING_DISPLAY_MS, atTop: false });
   const [loading, setLoading] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   // Same floating-button-plus-panel shape as the subtitle settings above, for manually picking a
@@ -669,13 +673,13 @@ export default function VideoPlayerScreen({
   // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately keyed on this one field
   }, [subtitleTrack?.url]);
 
-  // v257: counted from when the picture actually starts (it used to run out during a slow load).
-  const ageTimerStartedRef = useRef(false);
+  // Shown when the picture first starts, then again on every pause and every resume. While paused
+  // it sits at the top (the pause info fills the bottom).
+  const ageStartedRef = useRef(false);
   useEffect(() => {
-    if (!movie.ageRating || loading || ageTimerStartedRef.current) return;
-    ageTimerStartedRef.current = true;
-    const timer = setTimeout(() => setShowAgeRating(false), AGE_RATING_DISPLAY_MS);
-    return () => clearTimeout(timer);
+    if (!movie.ageRating || loading || ageStartedRef.current) return;
+    ageStartedRef.current = true;
+    setAgeShow((a) => ({ token: a.token + 1, visible: true, ms: AGE_RATING_DISPLAY_MS, atTop: false }));
   }, [movie.ageRating, loading]);
 
   // Fades the bars a few seconds after the last real input (a focus change, a press, a seek
@@ -793,6 +797,20 @@ export default function VideoPlayerScreen({
   // (HomeScreen/BrowseScreen's scrollRef/gridScrollRef) already use for imperative-only refs.
   const ytWebViewRef = useRef<any>(null);
   const [ytPaused, setYtPaused] = useState(false);
+  const isPausedNow = youtubeId ? ytPaused : paused;
+  const prevPausedRef = useRef(isPausedNow);
+  useEffect(() => {
+    if (prevPausedRef.current === isPausedNow) return;
+    prevPausedRef.current = isPausedNow;
+    if (!movie.ageRating || !ageStartedRef.current) return;
+    setAgeShow((a) => ({ token: a.token + 1, visible: true, ms: AGE_RATING_REPEAT_MS, atTop: isPausedNow }));
+  }, [isPausedNow, movie.ageRating]);
+  useEffect(() => {
+    if (!ageShow.token) return;
+    const timer = setTimeout(() => setAgeShow((a) => ({ ...a, visible: false })), ageShow.ms);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one timer per showing
+  }, [ageShow.token]);
   const [ytCurrentTime, setYtCurrentTime] = useState(0);
   const [ytDuration, setYtDuration] = useState(0);
   const ytDurationRef = useRef(0);
@@ -2034,7 +2052,7 @@ export default function VideoPlayerScreen({
       )}
 
       {!!movie.ageRating && (
-        <AgeRatingBanner visible={showAgeRating && !loading && !exiting} rating={movie.ageRating} lang={lang} />
+        <AgeRatingBanner key={ageShow.token} visible={ageShow.visible && !loading && !exiting} atTop={ageShow.atTop} rating={movie.ageRating} lang={lang} />
       )}
 
       {/* Both bars are always mounted, only ever faded via opacity - this used to be a
@@ -2337,7 +2355,7 @@ function CueOverlay({ store, settings, lift }: { store: CueStore; settings: Subt
 
 // The age rating, shown once as the film starts: slides in from the screen's right edge, holds for
 // AGE_RATING_DISPLAY_MS, then slides back out (v257 - it used to pop in and out in one frame).
-function AgeRatingBanner({ visible, rating, lang }: { visible: boolean; rating: string; lang: Lang }) {
+function AgeRatingBanner({ visible, atTop, rating, lang }: { visible: boolean; atTop: boolean; rating: string; lang: Lang }) {
   const [mounted, setMounted] = useState(visible);
   const progress = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -2347,7 +2365,7 @@ function AgeRatingBanner({ visible, rating, lang }: { visible: boolean; rating: 
     if (!mounted) return;
     const anim = Animated.timing(progress, {
       toValue: visible ? 1 : 0,
-      duration: visible ? 600 : 450,
+      duration: visible ? 650 : 550,
       easing: visible ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
       useNativeDriver: true,
     });
@@ -2361,18 +2379,12 @@ function AgeRatingBanner({ visible, rating, lang }: { visible: boolean; rating: 
   const ar = lang === "ar";
   const color = ageRatingColor(rating);
   const align = { textAlign: ar ? ("right" as const) : ("left" as const) };
-  // v259: a long strip running in from the screen's right edge (flush, rounded only on the inner
-  // side), always wide even for a short code, with the rating's meaning and a parental advisory.
+  // v260: a long solid strip flush with the screen's right edge, square-cornered, the colour
+  // mark small on its inner (left) end, always wide even for a short code.
   return (
-    <View style={styles.ageRatingWrap} pointerEvents="none">
+    <View style={[styles.ageRatingWrap, atTop && styles.ageRatingWrapTop]} pointerEvents="none">
       <Animated.View style={[styles.ageRatingBanner, { opacity: progress, transform: [{ translateX: slide }] }]}>
-        <LinearGradient
-          colors={["rgba(10,10,12,0)", "rgba(10,10,12,0.82)", "rgba(10,10,12,0.92)"]}
-          locations={[0, 0.35, 1]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0 }}
-          style={StyleSheet.absoluteFill}
-        />
+        <View style={[styles.ageRatingStripe, { backgroundColor: color }]} />
         <View style={styles.ageRatingTextCol}>
           <Text style={[styles.ageRatingDesc, align]} numberOfLines={1}>{ageRatingDescription(rating, lang) === rating ? (ar ? "التصنيف العمري" : "Age rating") : ageRatingDescription(rating, lang)}</Text>
           <Text style={[styles.ageRatingNote, align]} numberOfLines={2}>{ageRatingAdvisory(rating, lang)}</Text>
@@ -2380,7 +2392,6 @@ function AgeRatingBanner({ visible, rating, lang }: { visible: boolean; rating: 
         <View style={[styles.ageRatingBadge, { borderColor: color }]}>
           <Text style={styles.ageRatingCode}>{rating}</Text>
         </View>
-        <View style={[styles.ageRatingStripe, { backgroundColor: color }]} />
       </Animated.View>
     </View>
   );
@@ -2515,7 +2526,8 @@ const styles = StyleSheet.create({
   // bottom bar's own height (padding + seek row + big control button) with room to spare.
   // v257: higher on the screen (was s(180), level with the top of the control bar) - clear of the
   // bar and the subtitles.
-  ageRatingWrap: { position: "absolute", right: 0, bottom: s(270), alignItems: "flex-end" },
+  ageRatingWrap: { position: "absolute", right: 0, bottom: s(215), alignItems: "flex-end" },
+  ageRatingWrapTop: { bottom: undefined, top: s(130) },
   ageRatingBanner: {
     flexDirection: "row",
     alignItems: "center",
@@ -2523,13 +2535,14 @@ const styles = StyleSheet.create({
     gap: s(18),
     minWidth: s(620),
     paddingVertical: s(14),
-    paddingLeft: s(120),
-    overflow: "hidden",
+    paddingLeft: s(22),
+    paddingRight: s(40),
+    backgroundColor: "rgba(12,12,14,0.9)",
   },
-  ageRatingTextCol: { flexShrink: 1, gap: s(3), maxWidth: s(440) },
-  ageRatingBadge: { minWidth: s(64), height: s(52), paddingHorizontal: s(10), borderWidth: 2, borderRadius: s(10), alignItems: "center", justifyContent: "center" },
+  ageRatingTextCol: { flex: 1, gap: s(3), maxWidth: s(440) },
+  ageRatingBadge: { minWidth: s(64), height: s(52), paddingHorizontal: s(10), borderWidth: 2, borderRadius: s(8), alignItems: "center", justifyContent: "center" },
   ageRatingCode: { color: "#fff", fontSize: fs(19), fontFamily: font.bold, includeFontPadding: false },
-  ageRatingStripe: { width: s(6), alignSelf: "stretch" },
+  ageRatingStripe: { width: s(3), height: s(34), borderRadius: s(2) },
   ageRatingDesc: { color: "#fff", fontSize: fs(16), fontFamily: font.semiBold, includeFontPadding: false },
   ageRatingNote: { color: "rgba(255,255,255,0.72)", fontSize: fs(13), fontFamily: font.regular, lineHeight: fs(20), includeFontPadding: false },
   // Raised up near the very top of the screen (was bunched together with the controls at the
