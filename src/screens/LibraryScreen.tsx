@@ -15,6 +15,7 @@ import { s, fs } from "../scale";
 import { Lang, pickText, t } from "../i18n";
 import { loadJson, storageKeys } from "../storage";
 import { useSidebarHomeHandle, registerLibraryEntry } from "../focusRefs";
+import { useContentLang } from "../contentLang";
 
 interface Props {
   lang: Lang;
@@ -280,6 +281,7 @@ const ContinueCard = React.memo(function ContinueCard({
   onFocus: () => void;
   last?: boolean;
 }) {
+  const clang = useContentLang();
   const { movie, fraction, remainingMin, season, episode } = item;
   const ar = lang === "ar";
   const where =
@@ -317,7 +319,7 @@ const ContinueCard = React.memo(function ContinueCard({
                 {movie.logoUrl || movie.titleLogo ? (
                   <LogoImage uri={posterUrl(movie.logoUrl || movie.titleLogo, "w342")} height={s(34)} maxWidth={s(200)} />
                 ) : (
-                  <Text numberOfLines={1} style={styles.continueTitle}>{pickText(movie.titleAr, movie.titleEn, lang)}</Text>
+                  <Text numberOfLines={1} style={styles.continueTitle}>{pickText(movie.titleAr, movie.titleEn, clang)}</Text>
                 )}
               </View>
               {fraction != null && (

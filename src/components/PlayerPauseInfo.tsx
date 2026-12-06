@@ -5,6 +5,7 @@ import type { Episode, Movie, Season } from "../api";
 import { Lang, countryName, genreName, pickText } from "../i18n";
 import { font } from "../theme";
 import { s, fs } from "../scale";
+import { useContentLang } from "../contentLang";
 
 const GENERIC_EPISODE_TITLE = /^\s*(episode|الحلقة|حلقة)\s*\d*\s*$/i;
 
@@ -27,6 +28,7 @@ function PlayerPauseInfo({
   lang: Lang;
   bottomOffset: number;
 }) {
+  const clang = useContentLang();
   const [mounted, setMounted] = useState(visible);
   const progress = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -48,7 +50,7 @@ function PlayerPauseInfo({
   if (!mounted) return null;
 
   const ar = lang === "ar";
-  const episodeTitle = episode ? pickText(episode.titleAr, episode.titleEn, lang)?.trim() : "";
+  const episodeTitle = episode ? pickText(episode.titleAr, episode.titleEn, clang)?.trim() : "";
   const episodeLine = episode
     ? [
         season ? `${ar ? "الموسم" : "Season"} ${season.number}` : "",
@@ -64,7 +66,7 @@ function PlayerPauseInfo({
     movie.genres?.length ? movie.genres.slice(0, 3).map((g) => genreName(g, lang)).join("، ") : "",
     movie.country ? countryName(movie.country, lang) : "",
   ].filter(Boolean);
-  const story = pickText(episode?.storyAr || movie.storyAr, episode?.storyEn || movie.storyEn, lang);
+  const story = pickText(episode?.storyAr || movie.storyAr, episode?.storyEn || movie.storyEn, clang);
   const align = ar ? styles.alignEnd : styles.alignStart;
   const textAlign = { textAlign: ar ? ("right" as const) : ("left" as const) };
   const rise = progress.interpolate({ inputRange: [0, 1], outputRange: [s(18), 0] });
@@ -87,7 +89,7 @@ function PlayerPauseInfo({
           <Text style={styles.pausedText}>{ar ? "متوقف مؤقتاً" : "Paused"}</Text>
         </View>
         <Text style={[styles.title, textAlign]} numberOfLines={2}>
-          {pickText(movie.titleAr, movie.titleEn, lang)}
+          {pickText(movie.titleAr, movie.titleEn, clang)}
         </Text>
         {!!episodeLine && (
           <Text style={[styles.episode, textAlign]} numberOfLines={1}>

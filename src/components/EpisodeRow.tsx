@@ -9,6 +9,7 @@ import FocusRing from "./FocusRing";
 import { colors, font } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, pickText, upcomingLabel } from "../i18n";
+import { useContentLang } from "../contentLang";
 
 export type EpisodeRowZone = "cards" | "seasonButton" | "seasonPicking";
 
@@ -170,6 +171,7 @@ function EpisodeRow({
   onSelectEpisode,
   onHeightChange,
 }: Props) {
+  const clang = useContentLang();
   const scrollRef = useRef<any>(null);
   const scrollXRef = useRef(0);
   const previousSeasonIdRef = useRef(season.id);
@@ -221,7 +223,7 @@ function EpisodeRow({
 
   const count = season.episodes.length;
   const shownEpisode = season.episodes[Math.min(Math.max(activeIndex, 0), Math.max(count - 1, 0))];
-  const shownStory = shownEpisode ? pickText(shownEpisode.storyAr, shownEpisode.storyEn, lang) : "";
+  const shownStory = shownEpisode ? pickText(shownEpisode.storyAr, shownEpisode.storyEn, clang) : "";
   const step = s(CARD_WIDTH) + s(CARD_GAP);
   const windowStart = Math.max(0, activeIndex - WINDOW_BEFORE);
   const windowEnd = Math.min(count, activeIndex + WINDOW_AFTER + 1);
@@ -285,7 +287,7 @@ function EpisodeRow({
               </Text>
               <View style={styles.infoDivider} />
               <Text numberOfLines={1} style={styles.infoTitle}>
-                {pickText(shownEpisode.titleAr, shownEpisode.titleEn, lang)}
+                {pickText(shownEpisode.titleAr, shownEpisode.titleEn, clang)}
               </Text>
               {!!shownEpisode.duration && <Text style={styles.infoDuration}>{shownEpisode.duration}</Text>}
             </View>

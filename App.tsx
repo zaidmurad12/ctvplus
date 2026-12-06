@@ -1,5 +1,5 @@
 import { syncLatestFromSources } from "./src/sourceSync";
-import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, AppState, BackHandler, Image, NativeModules, findNodeHandle, StatusBar, Text, View, StyleSheet } from "react-native";
 import type { SelectedPerson } from "./src/screens/PersonScreen";
 import type { Category } from "./src/api";
@@ -9,6 +9,7 @@ import { fetchMovies, setAvailableOnly, fetchEpisodePlayback, movieUrl, posterUr
 import { pickBestServers } from "./src/streamSelect";
 import { font } from "./src/theme";
 import { Lang, t } from "./src/i18n";
+import { setContentLang, type ContentLangPref } from "./src/contentLang";
 import { DEFAULT_SUBTITLE_SETTINGS, SubtitleSettings } from "./src/subtitleSettings";
 import { DEFAULT_PREFERRED_QUALITY } from "./src/quality";
 import { hasStoredValue, loadJson, saveJson, storageKeys } from "./src/storage";
@@ -99,6 +100,9 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>("splash");
   const [section, setSection] = useState<Section>("home");
   const [lang, setLang] = useState<Lang>("ar");
+  const [contentLangPref, setContentLangPref] = useState<ContentLangPref>("auto");
+  // Before paint, so a change never shows a frame of titles in the old language.
+  useLayoutEffect(() => setContentLang(contentLangPref === "auto" ? lang : contentLangPref), [contentLangPref, lang]);
   const [subtitleSettings, setSubtitleSettings] = useState<SubtitleSettings>(DEFAULT_SUBTITLE_SETTINGS);
   // A global preference (see storageKeys.preferredQuality's own comment) - starts at 1080p and
   // updates whenever the viewer picks a different quality from the player's own quality panel,
@@ -484,8 +488,10 @@ export default function App() {
       loadJson<HistoryEntry[]>(storageKeys.watchHistory, []),
       loadJson<string[]>(storageKeys.watchedEpisodes, []),
       loadJson<string>(storageKeys.preferredQuality, DEFAULT_PREFERRED_QUALITY),
-    ]).then(([savedLang, savedSubs, savedWatchLater, savedHistory, savedWatchedEpisodes, savedPreferredQuality]) => {
+      loadJson<ContentLangPref>(storageKeys.contentLang, "auto"),
+    ]).then(([savedLang, savedSubs, savedWatchLater, savedHistory, savedWatchedEpisodes, savedPreferredQuality, savedContentLang]) => {
       setLang(savedLang);
+      setContentLangPref(savedContentLang);
       // Merged rather than used as-is: a value saved before a field existed (e.g. `enabled`,
       // added later) round-trips through AsyncStorage missing that key entirely, not with an
       // explicit default - loadJson has no way to know a *partial* stored object should still
@@ -560,6 +566,9 @@ export default function App() {
   useEffect(() => {
     if (settingsLoaded) saveJson(storageKeys.lang, lang);
   }, [lang, settingsLoaded]);
+  useEffect(() => {
+    if (settingsLoaded) saveJson(storageKeys.contentLang, contentLangPref);
+  }, [contentLangPref, settingsLoaded]);
   useEffect(() => {
     if (settingsLoaded) saveJson(storageKeys.subtitleSettings, subtitleSettings);
   }, [subtitleSettings, settingsLoaded]);
@@ -1045,6 +1054,8 @@ export default function App() {
                     <SettingsScreen
                       lang={lang}
                       onChangeLang={setLang}
+                      contentLang={contentLangPref}
+                      onChangeContentLang={setContentLangPref}
                       subtitleSettings={subtitleSettings}
                       onChangeSubtitleSettings={setSubtitleSettings}
                       uiScale={uiScale}

@@ -8,6 +8,7 @@ import { SIDEBAR_LOGO, button, colors, font, radius, spacing } from "../theme";
 import PageTitle from "../components/PageTitle";
 import { s, fs, UI_SCALE_OPTIONS } from "../scale";
 import { Lang, t } from "../i18n";
+import type { ContentLangPref } from "../contentLang";
 import { registerSettingsEntry, useSidebarHomeHandle } from "../focusRefs";
 import { pushBackHandler } from "../backStack";
 import { fetchAppUpdate, AppUpdateInfo, fetchMoviesPage, posterUrl } from "../api";
@@ -36,6 +37,8 @@ type Tab = "system" | "content" | "subtitles" | "account";
 interface Props {
   lang: Lang;
   onChangeLang: (lang: Lang) => void;
+  contentLang: ContentLangPref;
+  onChangeContentLang: (pref: ContentLangPref) => void;
   subtitleSettings: SubtitleSettings;
   onChangeSubtitleSettings: (settings: SubtitleSettings) => void;
   uiScale: number;
@@ -100,7 +103,7 @@ function useHandleGroup<K extends string>(keys: readonly K[]) {
 }
 
 const NAV_KEYS = ["system", "content", "subtitles", "account"] as const;
-const SYSTEM_KEYS = ["lang", "uiSize", "update"] as const;
+const SYSTEM_KEYS = ["lang", "contentLang", "uiSize", "update"] as const;
 const CONTENT_KEYS = ["onlyAvailable", "familyFilter", "clearHistory"] as const;
 const SUBTITLE_KEYS = ["language", "font", "weight", "size", "color", "background"] as const;
 const ACCOUNT_KEYS = ["first"] as const;
@@ -108,7 +111,7 @@ const ACCOUNT_KEYS = ["first"] as const;
 // Two-pane layout (a fixed nav rail + a scrollable content panel) instead of pill tabs across
 // the top - closer to how an actual TV settings app (or System Preferences) is organized, and
 // gives the tab list room to grow past two entries without crowding a single row.
-export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, onChangeSubtitleSettings, uiScale, onChangeUiScale, onlyAvailable, onChangeOnlyAvailable, familyFilter, onChangeFamilyFilter, onClearHistory, onBack, active }: Props) {
+export default function SettingsScreen({ lang, onChangeLang, contentLang, onChangeContentLang, subtitleSettings, onChangeSubtitleSettings, uiScale, onChangeUiScale, onlyAvailable, onChangeOnlyAvailable, familyFilter, onChangeFamilyFilter, onClearHistory, onBack, active }: Props) {
   const [tab, setTab] = useState<Tab>("system");
   // The subtitle preview sits on a real film still (a popular title's backdrop) - the bundled
   // picture stays as the fallback (offline, or if the fetch fails).
@@ -281,6 +284,25 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
                   value={lang}
                   onChange={onChangeLang}
                   nextFocusUp={system.handleOf("lang")}
+                  nextFocusDown={system.handleOf("contentLang")}
+                  nextFocusLeft={nav.handleOf("system")}
+                />
+              </SettingsRow>
+              {/* Titles, stories and episode names can be in another language than the menus. */}
+              <SettingsRow
+                title={lang === "ar" ? "لغة المحتوى" : "Content language"}
+                description={lang === "ar" ? "لغة أسماء الأعمال والوصف وأسماء الحلقات." : "The language of titles, stories and episode names."}
+              >
+                <SegmentedControl
+                  ref={system.setRef("contentLang")}
+                  options={[
+                    { key: "auto", label: lang === "ar" ? "مثل التطبيق" : "Same as app" },
+                    { key: "ar", label: t("settingsArabic", lang) },
+                    { key: "en", label: t("settingsEnglish", lang) },
+                  ]}
+                  value={contentLang}
+                  onChange={(key) => onChangeContentLang(key as ContentLangPref)}
+                  nextFocusUp={system.handleOf("lang")}
                   nextFocusDown={system.handleOf("uiSize")}
                   nextFocusLeft={nav.handleOf("system")}
                 />
@@ -303,7 +325,7 @@ export default function SettingsScreen({ lang, onChangeLang, subtitleSettings, o
                   confirm
                   labelFor={(i) => `${Math.round(UI_SCALE_OPTIONS[i] * 100)}%`}
                   onFocusChange={toFirstRowIfFromNav}
-                  nextFocusUp={system.handleOf("lang")}
+                  nextFocusUp={system.handleOf("contentLang")}
                   nextFocusDown={system.handleOf("update")}
                   nextFocusLeft={nav.handleOf("system")}
                 />

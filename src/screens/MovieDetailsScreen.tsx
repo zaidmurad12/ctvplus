@@ -19,6 +19,7 @@ import { useFocusClamp } from "../useFocusClamp";
 import { useProgressiveReveal } from "../useProgressiveReveal";
 import { pushBackHandler } from "../backStack";
 import { useAvailableOnly } from "../availability";
+import { useContentLang } from "../contentLang";
 
 // See playEpisode's own comment - a floor under how quickly the resolving spinner can disappear
 // again, so a cached/instant fetch still leaves it on screen long enough to actually be seen.
@@ -46,6 +47,7 @@ interface Props {
 }
 
 export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, lang, onToggleFavorite, onPlay, autoPlay = false, onSelectPerson, onSelectMovie, onBack, isEpisodeWatched, lastEpisode, playerActive: covered }: Props) {
+  const clang = useContentLang();
   // Home/Browse/Search only ever hand this screen the new backend's *summary* shape (no
   // titleAr/genres/cast/director yet - only its dedicated detail endpoint has those, see
   // fetchMovieDetail in api.ts). Shadowing the prop with local state of the same name means
@@ -637,7 +639,7 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
           {movie.logoUrl || movie.titleLogo ? (
             <LogoImage uri={posterUrl(movie.logoUrl || movie.titleLogo, "w780")} height={s(95)} maxWidth={s(460)} style={styles.titleLogo} />
           ) : (
-            <Text style={styles.title} numberOfLines={2}>{pickText(movie.titleAr, movie.titleEn, lang)}</Text>
+            <Text style={styles.title} numberOfLines={2}>{pickText(movie.titleAr, movie.titleEn, clang)}</Text>
           )}
 
           <View style={styles.metaRow}>
@@ -671,7 +673,7 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
             {!!movie.country && <Text style={styles.meta}>{countryName(movie.country, lang)}</Text>}
           </View>
 
-          <Text numberOfLines={2} style={styles.story}>{pickText(movie.storyAr, movie.storyEn, lang)}</Text>
+          <Text numberOfLines={2} style={styles.story}>{pickText(movie.storyAr, movie.storyEn, clang)}</Text>
 
           <View style={styles.factsRow}>
             {!!movie.duration && <Text style={styles.factMeta}>{movie.duration}</Text>}
@@ -897,6 +899,7 @@ const EpisodeRail = React.memo(function EpisodeRail({
   resumeEpisodeNumber?: number;
   onResumeHandle: (handle: number | null) => void;
 }) {
+  const clang = useContentLang();
   const resumeIndex = resumeEpisodeNumber == null ? -1 : season.episodes.findIndex((e) => e.number === resumeEpisodeNumber);
   const startEpisodeId = (resumeIndex >= 0 ? season.episodes[resumeIndex] : season.episodes[0])?.id ?? null;
   const [focusedEpisodeId, setFocusedEpisodeId] = useState<string | null>(startEpisodeId);
@@ -988,11 +991,11 @@ const EpisodeRail = React.memo(function EpisodeRail({
             </Text>
           )}
           <Text numberOfLines={1} style={styles.episodeInfoTitle}>
-            {pickText(shownEpisode.titleAr, shownEpisode.titleEn, lang)}
+            {pickText(shownEpisode.titleAr, shownEpisode.titleEn, clang)}
           </Text>
           {!!(shownEpisode.storyAr || shownEpisode.storyEn) && (
             <Text numberOfLines={3} style={styles.episodeInfoStory}>
-              {pickText(shownEpisode.storyAr, shownEpisode.storyEn, lang)}
+              {pickText(shownEpisode.storyAr, shownEpisode.storyEn, clang)}
             </Text>
           )}
         </>

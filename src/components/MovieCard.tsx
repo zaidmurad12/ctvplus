@@ -9,6 +9,7 @@ import FocusRing from "./FocusRing";
 import { colors, font } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, genreName, pickText, t } from "../i18n";
+import { useContentLang } from "../contentLang";
 
 const CARD_WIDTH = s(128);
 
@@ -44,9 +45,10 @@ interface Props {
 }
 
 const MovieCard = React.forwardRef<View, Props>(function MovieCard(
-  { movie, lang = "ar", onSelect, onFocusChange, nextFocusLeft, nextFocusRight, nextFocusUp, showImage = true, hasTVPreferredFocus, width, ringHidden, trapRight },
+  { movie, onSelect, onFocusChange, nextFocusLeft, nextFocusRight, nextFocusUp, showImage = true, hasTVPreferredFocus, width, ringHidden, trapRight },
   ref
 ) {
+  const clang = useContentLang();
   const cardStyle = useMemo(() => (width ? [styles.card, { width }] : styles.card), [width]);
   const big = !!width;
   return (
@@ -89,7 +91,7 @@ const MovieCard = React.forwardRef<View, Props>(function MovieCard(
           </View>
           {/* Just the title under the poster - year and rating show on the open card. */}
           <Text numberOfLines={1} style={[styles.title, big && styles.titleBig, focused && styles.titleFocused]}>
-            {pickText(movie.titleAr, movie.titleEn, lang)}
+            {pickText(movie.titleAr, movie.titleEn, clang)}
           </Text>
         </>
       )}
@@ -191,6 +193,7 @@ export const ExpandedPanel = React.memo(function ExpandedPanel({
   // False where the caller draws the outline itself (Home: around poster + panel together).
   ring?: boolean;
 }) {
+  const clang = useContentLang();
   return (
     <Animated.View
       pointerEvents="none"
@@ -216,7 +219,7 @@ export const ExpandedPanel = React.memo(function ExpandedPanel({
           {movie.logoUrl || movie.titleLogo ? (
             <LogoImage uri={posterUrl(movie.logoUrl || movie.titleLogo, "w342")} height={s(46)} maxWidth={width * 0.55} />
           ) : (
-            <Text numberOfLines={1} style={styles.panelTitle}>{pickText(movie.titleAr, movie.titleEn, lang)}</Text>
+            <Text numberOfLines={1} style={styles.panelTitle}>{pickText(movie.titleAr, movie.titleEn, clang)}</Text>
           )}
           <View style={styles.panelMeta}>
             {!!movie.rating && (
@@ -262,6 +265,7 @@ export const WideCard = React.memo(
     { movie, lang = "ar", onSelect, onFocusChange, nextFocusLeft, nextFocusRight, nextFocusUp, showImage = true, hasTVPreferredFocus, width, height, trapRight },
     ref
   ) {
+    const clang = useContentLang();
     const meta = [movie.type === "series" ? t("series", lang) : t("movies", lang), movie.year, ...(movie.genres ?? []).slice(0, 1).map((g) => genreName(g, lang))]
       .filter(Boolean)
       .map(String);
@@ -304,7 +308,7 @@ export const WideCard = React.memo(
                   )
                 ) : (
                   <Text numberOfLines={1} style={wideStyles.title}>
-                    {pickText(movie.titleAr, movie.titleEn, lang)}
+                    {pickText(movie.titleAr, movie.titleEn, clang)}
                   </Text>
                 )}
               </View>

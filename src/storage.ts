@@ -2,6 +2,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const KEYS = {
   lang: "cinemana.lang",
+  // Language of titles/stories/episode names, apart from the menus - "auto" follows `lang` (see contentLang.ts).
+  contentLang: "cinemana.contentLang",
   subtitleSettings: "cinemana.subtitleSettings",
   watchLater: "cinemana.watchLater",
   watchHistory: "cinemana.watchHistory",

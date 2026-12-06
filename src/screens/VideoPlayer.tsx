@@ -28,7 +28,8 @@ import { pushBackHandler } from "../backStack";
 import { saveJson, storageKeys } from "../storage";
 import { loadWatchProgressMap, notifyWatchProgressChanged, WATCH_PROGRESS_MAX, type WatchProgressEntry } from "../watchProgress";
 import { recordPlaybackMemory, trimImageMemory } from "../crashReporter";
-import { Lang, ageRatingDescription, ageRatingAdvisory, ageRatingColor } from "../i18n";
+import { Lang, ageRatingDescription, ageRatingAdvisory, ageRatingColor, pickText } from "../i18n";
+import { useContentLang } from "../contentLang";
 
 interface Props {
   servers: StreamServer[];
@@ -56,9 +57,9 @@ interface Props {
 }
 
 
-const AGE_RATING_DISPLAY_MS = 15000;
+const AGE_RATING_DISPLAY_MS = 11000;
 // Shorter when it comes back on a pause / resume.
-const AGE_RATING_REPEAT_MS = 10000;
+const AGE_RATING_REPEAT_MS = 7000;
 // See onError's own comment - how many times a link that already proved it works gets retried
 // (with a short pause between attempts) before this actually falls through to the next server /
 // the unavailable screen, and how long each pause is.
@@ -150,6 +151,7 @@ export default function VideoPlayerScreen({
   resolvingEpisodeId,
   isEpisodeWatched,
 }: Props) {
+  const clang = useContentLang();
   // Which of `servers` (already ordered by pickBestServers - reachable+highest-quality first,
   // see streamSelect.ts) is actually being attempted right now. A server that was reachable
   // moments ago during that probe can still fail once react-native-video actually tries to
@@ -589,7 +591,7 @@ export default function VideoPlayerScreen({
     onSelectEpisodeRef.current = onSelectEpisode;
   });
 
-  const title = movie.titleAr || movie.titleEn;
+  const title = pickText(movie.titleAr, movie.titleEn, clang);
 
   // Pushed onto the shared backStack (see src/backStack.ts's own top comment) instead of calling
   // BackHandler.addEventListener directly - same reasoning as MovieDetailsScreen's identical

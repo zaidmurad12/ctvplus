@@ -10,6 +10,7 @@ import LogoImage from "./LogoImage";
 import { colors, font, spacing } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, genreName, pickText, t } from "../i18n";
+import { useContentLang } from "../contentLang";
 
 // Home's big slider (the top of the page, scrolled away once focus moves down into the rows): the
 // featured title's wide picture filling most of the screen, its logo, facts and story on the left,
@@ -75,6 +76,7 @@ interface Props {
 type HeroButton = "play" | "details" | "save";
 
 function HomeHero({ movies, lang, active, onOpen, onPlay, savedIds, onToggleSave, buttonRef, nextFocusLeft, nextFocusDown, hasTVPreferredFocus, onFocusChange, shown }: Props) {
+  const clang = useContentLang();
   const visible = useRef(new Animated.Value(shown ? 1 : 0)).current;
   useEffect(() => {
     Animated.timing(visible, { toValue: shown ? 1 : 0, duration: shown ? 320 : 220, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
@@ -173,7 +175,7 @@ function HomeHero({ movies, lang, active, onOpen, onPlay, savedIds, onToggleSave
     movie.duration,
     ...(movie.genres ?? []).slice(0, 2).map((g) => genreName(g, lang)),
   ].filter(Boolean) as Array<string | number>;
-  const story = pickText(movie.storyAr, movie.storyEn, lang);
+  const story = pickText(movie.storyAr, movie.storyEn, clang);
   const logo = movie.logoUrl || movie.titleLogo;
   const isSeries = movie.type === "series";
   const saved = savedIds.has(movie.id);
@@ -204,7 +206,7 @@ function HomeHero({ movies, lang, active, onOpen, onPlay, savedIds, onToggleSave
           <LogoImage uri={posterUrl(logo, "w780")} height={s(118)} maxWidth={s(470)} />
         ) : (
           <Text style={styles.title} numberOfLines={2}>
-            {pickText(movie.titleAr, movie.titleEn, lang)}
+            {pickText(movie.titleAr, movie.titleEn, clang)}
           </Text>
         )}
         <View style={styles.metaRow}>
