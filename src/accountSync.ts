@@ -46,8 +46,8 @@ const MAX_SYNC_WATCHED_EPISODES = 1000;
 
 // Only what the lists and Library draw - the details page loads the rest by id.
 function slim(movie: Movie): Movie {
-  const { id, type, titleAr, titleEn, originalTitle, poster, backdrop, logoUrl, titleLogo, year, rating, hasSourceMatch, hasPlayableStream, sourceLinks, playback, playbackSources, imdbId } = movie;
-  return { id, type, titleAr, titleEn, originalTitle, poster, backdrop, logoUrl, titleLogo, year, rating, hasSourceMatch, hasPlayableStream, sourceLinks, playback, playbackSources, imdbId };
+  const { id, type, titleAr, titleEn, originalTitle, poster, backdrop, logoUrl, titleLogo, year, rating, hasSourceMatch, comingSoon, hasPlayableStream, sourceLinks, playback, playbackSources, imdbId } = movie;
+  return { id, type, titleAr, titleEn, originalTitle, poster, backdrop, logoUrl, titleLogo, year, rating, hasSourceMatch, comingSoon, hasPlayableStream, sourceLinks, playback, playbackSources, imdbId };
 }
 
 function isSyncData(value: unknown): value is SyncData {

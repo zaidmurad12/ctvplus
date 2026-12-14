@@ -2,6 +2,7 @@ import React, { useMemo } from "react";
 import { View, Text, Image, StyleSheet, Animated } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
 import LogoImage from "./LogoImage";
+import ComingSoonBadge from "./ComingSoonBadge";
 import type { Movie } from "../api";
 import { posterUrl } from "../api";
 import Focusable from "./Focusable";
@@ -45,7 +46,7 @@ interface Props {
 }
 
 const MovieCard = React.forwardRef<View, Props>(function MovieCard(
-  { movie, onSelect, onFocusChange, nextFocusLeft, nextFocusRight, nextFocusUp, showImage = true, hasTVPreferredFocus, width, ringHidden, trapRight },
+  { movie, lang = "ar", onSelect, onFocusChange, nextFocusLeft, nextFocusRight, nextFocusUp, showImage = true, hasTVPreferredFocus, width, ringHidden, trapRight },
   ref
 ) {
   const clang = useContentLang();
@@ -87,6 +88,7 @@ const MovieCard = React.forwardRef<View, Props>(function MovieCard(
                   <Text style={styles.partBadgeText}>{movie.partNumber}</Text>
                 </View>
               )}
+              {!!movie.comingSoon && <ComingSoonBadge lang={lang} variant="corner" />}
             </View>
           </View>
           {/* Just the title under the poster - year and rating show on the open card. */}
@@ -222,6 +224,7 @@ export const ExpandedPanel = React.memo(function ExpandedPanel({
             <Text numberOfLines={1} style={styles.panelTitle}>{pickText(movie.titleAr, movie.titleEn, clang)}</Text>
           )}
           <View style={styles.panelMeta}>
+            {!!movie.comingSoon && <ComingSoonBadge lang={lang} />}
             {!!movie.rating && (
               <>
                 <View style={styles.imdbBadge}>
@@ -299,6 +302,7 @@ export const WideCard = React.memo(
                   />
                 )}
                 <LinearGradient colors={WIDE_FADE} locations={WIDE_FADE_AT} style={wideStyles.fade} />
+                {!!movie.comingSoon && <ComingSoonBadge lang={lang} variant="corner" />}
                 {/* The title's logo when it has one (v256), else its name. */}
                 {logo ? (
                   showImage && (

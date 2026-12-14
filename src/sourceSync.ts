@@ -30,6 +30,12 @@ const FETCH_LATEST: Record<Source, (kind: "movie" | "series") => Promise<LatestI
 };
 
 const rememberKey = (source: Source, nb: string) => (source === "cee" ? `cee:${nb}` : nb);
+// Some entries are only a trailer, named "... - قريباً / Coming Soon" (the server marks the title
+// with a "قريباً" badge). Those are remembered as "<key>:soon", so once the source renames the
+// entry to the real film it no longer matches and is sent again - and the badge comes off.
+const SOON_END = /[-–—|:(]\s*(قريب(?:اً|ًا|ا)|coming\s*soon)[\s.!)]*$/i;
+const isSoon = (item: LatestItem) => [item.en_title, item.ar_title].some((t) => !!t && SOON_END.test(t.trim()));
+const syncedKey = (key: string, soon: boolean) => (soon ? `${key}:soon` : key);
 
 function toItem(item: LatestItem, kind: "movie" | "series", source: Source) {
   if (item.nb == null) return null;
@@ -41,6 +47,7 @@ function toItem(item: LatestItem, kind: "movie" | "series", source: Source) {
     arTitle: item.ar_title?.trim() || undefined,
     year: item.year != null ? String(item.year) : undefined,
     ref: item.imdbUrlRef?.trim() || undefined,
+    soon: isSoon(item),
   };
 }
 
@@ -53,19 +60,20 @@ async function syncSource(source: Source, synced: Set<string>): Promise<{ reache
   ]);
   const reached = movies.length > 0 || series.length > 0;
   const items = [...movies.map((m) => toItem(m, "movie", source)), ...series.map((s) => toItem(s, "series", source))].filter(
-    (x): x is NonNullable<typeof x> => !!x && !synced.has(rememberKey(source, x.nb))
+    (x): x is NonNullable<typeof x> => !!x && !synced.has(syncedKey(rememberKey(source, x.nb), x.soon))
   );
   if (!items.length) return { reached, done: [] };
   const res = await fetch(`${API_BASE}/sources/latest`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ items: items.slice(0, 60) }),
+    body: JSON.stringify({ items: items.slice(0, 60).map(({ soon: _soon, ...rest }) => rest) }),
   });
   if (!res.ok) return { reached: false, done: [] };
   // The server wraps its answers as { success, data }.
   const body = (await res.json().catch(() => null)) as { done?: unknown; data?: { done?: unknown } } | null;
   const list = body?.data?.done ?? body?.done;
-  const done = Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
+  const soonKeys = new Set(items.filter((x) => x.soon).map((x) => rememberKey(source, x.nb)));
+  const done = Array.isArray(list) ? list.filter((x): x is string => typeof x === "string").map((k) => syncedKey(k, soonKeys.has(k))) : [];
   return { reached: true, done };
 }
 
@@ -80,5 +88,9 @@ export async function syncLatestFromSources(): Promise<void> {
   // Nothing reachable is retried on the next check; otherwise wait the full interval.
   if (results.some((r) => r.reached)) saveJson(storageKeys.latestSyncAt, Date.now());
   const done = results.flatMap((r) => r.done);
-  if (done.length) saveJson(storageKeys.latestSyncedNb, [...new Set([...done, ...synced])].slice(0, REMEMBER_MAX));
+  // A trailer entry remembered under its plain number (before v271) is forgotten under that one, or
+  // its rename to the real film would never be sent.
+  const plainOfSoon = new Set(done.filter((k) => k.endsWith(":soon")).map((k) => k.slice(0, -":soon".length)));
+  const kept = [...synced].filter((k) => !plainOfSoon.has(k));
+  if (done.length) saveJson(storageKeys.latestSyncedNb, [...new Set([...done, ...kept])].slice(0, REMEMBER_MAX));
 }

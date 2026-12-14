@@ -61,6 +61,8 @@ interface MovieSummaryDto {
   title: string;
   titleAr?: string | null;
   hasSourceMatch?: boolean | null;
+  // Only the trailer is out yet - the sources name the entry "... - قريباً" (a "قريباً" badge on the card).
+  comingSoon?: boolean;
   overview?: string | null;
   overviewAr?: string | null;
   // Now sent on every summary/detail response, not just search results - see
@@ -147,6 +149,8 @@ interface SearchResultItemDto {
   originalTitle?: string | null;
   imdbId?: string | null;
   hasSourceMatch?: boolean | null;
+  // Only the trailer is out yet - the sources name the entry "... - قريباً" (a "قريباً" badge on the card).
+  comingSoon?: boolean;
   imdbUrlRef?: string | null;
 }
 
@@ -159,6 +163,8 @@ interface ShowSummaryDto {
   title: string;
   titleAr?: string | null;
   hasSourceMatch?: boolean | null;
+  // Only the trailer is out yet - the sources name the entry "... - قريباً" (a "قريباً" badge on the card).
+  comingSoon?: boolean;
   overview?: string | null;
   overviewAr?: string | null;
   imdbId?: string | null;
@@ -205,6 +211,8 @@ interface PersonCreditDto {
   title: string;
   titleAr?: string | null;
   hasSourceMatch?: boolean | null;
+  // Only the trailer is out yet - the sources name the entry "... - قريباً" (a "قريباً" badge on the card).
+  comingSoon?: boolean;
   poster?: string | null;
   // Landscape picture and title logo, for the open card (server v2026-12-01+; absent before).
   backdrop?: string | null;
@@ -852,6 +860,7 @@ function mapSummary(m: MovieSummaryDto): Movie {
     // resolves `servers` (see mapDetail/fetchMovieDetail below).
     hasPlayableStream: m.hasPlayableStream,
     hasSourceMatch: m.hasSourceMatch ?? null,
+    comingSoon: m.comingSoon === true,
     servers: [],
   };
 }
@@ -958,6 +967,7 @@ function mapShowSummary(s: ShowSummaryDto): Movie {
     ageRating: s.ageRating ?? undefined,
     language: s.originalLanguage ?? undefined,
     hasSourceMatch: s.hasSourceMatch ?? null,
+    comingSoon: s.comingSoon === true,
     servers: [],
   };
 }
@@ -1403,6 +1413,8 @@ export interface Movie {
   hasPlayableStream?: boolean;
   // The admin panel's source-compatibility check: true = plays from a source (see availability.ts).
   hasSourceMatch?: boolean | null;
+  // Only the trailer is out yet - the sources name the entry "... - قريباً" (a "قريباً" badge on the card).
+  comingSoon?: boolean;
   seasons?: Season[];
   logoUrl?: string;
   titleLogo?: string;
@@ -1840,6 +1852,7 @@ export async function searchMovies(query: string): Promise<Movie[]> {
     imdbId: extractImdbId(r.imdbId || r.imdbUrlRef),
     partNumber: r.partNumber ?? undefined,
     hasSourceMatch: r.hasSourceMatch ?? null,
+    comingSoon: r.comingSoon === true,
     servers: [],
   })) : [];
   const cinemanaCandidates = [
@@ -1875,6 +1888,7 @@ export async function fetchByPerson(personId: string): Promise<Movie[]> {
     id: c.id,
     titleAr: c.titleAr?.trim() || c.title,
     hasSourceMatch: c.hasSourceMatch ?? null,
+    comingSoon: c.comingSoon === true,
     titleEn: c.title,
     poster: c.poster ?? undefined,
     backdrop: c.backdrop ?? undefined,

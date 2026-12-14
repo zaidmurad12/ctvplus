@@ -8,6 +8,7 @@ import { pickBestServers } from "../streamSelect";
 import Focusable from "../components/Focusable";
 import FocusRing from "../components/FocusRing";
 import MovieCard from "../components/MovieCard";
+import ComingSoonBadge from "../components/ComingSoonBadge";
 import { button, colors, font, radius, spacing } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, pickText, t, genreName, countryName, upcomingLabel } from "../i18n";
@@ -643,6 +644,8 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
           )}
 
           <View style={styles.metaRow}>
+            {/* Only the trailer is out yet (the sources list it as "... - قريباً"). */}
+            {!!movie.comingSoon && <ComingSoonBadge lang={lang} />}
             {!!movie.ageRating && (
               <View style={styles.ageBadge}>
                 <Text style={styles.ageBadgeText}>{movie.ageRating}</Text>
