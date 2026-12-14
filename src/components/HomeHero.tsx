@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, Image, StyleSheet, Animated, Dimensions, Easing, NativeModules, NativeEventEmitter } from "react-native";
 import { sidebarFocus } from "../focusRefs";
 import LinearGradient from "react-native-linear-gradient";
+import ComingSoonBadge from "./ComingSoonBadge";
 import { Info, Play, Plus, Check } from "lucide-react-native";
 import type { Movie } from "../api";
 import { posterUrl } from "../api";
@@ -202,6 +203,8 @@ function HomeHero({ movies, lang, active, onOpen, onPlay, savedIds, onToggleSave
       {/* One column anchored to the bottom: details grow upwards, the button and dots stay put. */}
       <View style={styles.column}>
       <Animated.View style={[styles.content, { opacity: contentIn }]}>
+        {/* Only the trailer is out yet (the sources list it as "... - قريباً"). */}
+        {!!movie.comingSoon && <ComingSoonBadge lang={lang} variant="large" />}
         {logo ? (
           <LogoImage uri={posterUrl(logo, "w780")} height={s(118)} maxWidth={s(470)} />
         ) : (

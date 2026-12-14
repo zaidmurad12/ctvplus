@@ -9,6 +9,7 @@ import Focusable from "../components/Focusable";
 import FocusRing from "../components/FocusRing";
 import MovieCard from "../components/MovieCard";
 import ComingSoonBadge from "../components/ComingSoonBadge";
+import { blackFade } from "../fades";
 import { button, colors, font, radius, spacing } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, pickText, t, genreName, countryName, upcomingLabel } from "../i18n";
@@ -628,11 +629,10 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
           resizeMode="cover"
           fadeDuration={0}
         />
-        <LinearGradient
-          colors={["rgba(0,0,0,0.15)", "rgba(0,0,0,0.55)", colors.bg]}
-          locations={[0, 0.55, 1]}
-          style={StyleSheet.absoluteFill}
-        />
+        {/* The slider's look (v272): the picture stays clear, with a light shade only on the text's
+            side and at the bottom, where it melts into the page (was a dark veil over all of it). */}
+        <LinearGradient colors={SIDE_SHADE.colors} locations={SIDE_SHADE.locations} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={BOTTOM_SHADE.colors} locations={BOTTOM_SHADE.locations} style={StyleSheet.absoluteFill} />
 
         <Image source={covered ? undefined : { uri: posterUrl(movie.poster || movie.backdrop, "w780") }} style={[styles.poster, movie.type === "series" && styles.posterSeries]} fadeDuration={0} />
 
@@ -1251,6 +1251,10 @@ const CAST_BLOCK_ESTIMATE = s(210);
 // sit flush with the hero's own bottom edge now (see `poster`/`infoCol` below), so the hero
 // itself needs to be at least tall enough for that poster regardless of how short the actual
 // screen turns out to be.
+// Light shade on the text's side (strongest at the edge, gone past the middle) and a bottom fade
+// into the page's black - the slider's look (HomeHero).
+const SIDE_SHADE = blackFade(0.82, 0, 0, 0.62);
+const BOTTOM_SHADE = blackFade(0, 1, 0.5, 1);
 const HERO_HEIGHT = Math.max(POSTER_H + s(40), SCREEN_H - CAST_BLOCK_ESTIMATE);
 // A series' hero is shorter, so its season chips and episode cards show in full on the first screen
 // without scrolling (with the film-sized hero - its height floored by the big poster - only the top
