@@ -5,7 +5,7 @@ import Focusable from "../components/Focusable";
 import FocusRing from "../components/FocusRing";
 import PageTitle from "../components/PageTitle";
 import { colors, font, SIDEBAR_LOGO, PAGE_TITLE_LEFT } from "../theme";
-import { GRID_START, GRID_END_PADDING } from "../gridLayout";
+import { GRID_START } from "../gridLayout";
 import { registerSectionsEntry, useSidebarSectionsHandle } from "../focusRefs";
 import { s, fs } from "../scale";
 import type { Lang } from "../i18n";
@@ -54,7 +54,9 @@ function useGenrePosters(kind: SectionKind, genres: Genre[], availableOnly: bool
 // the title cards use, and nothing grows (scaleTo 1), like them.
 
 const COLUMNS = 6;
-const GAP = s(20);
+const GAP = s(18);
+// Room kept clear at the screen's right edge (v282: the tiles came too close to it).
+const EDGE = s(76);
 const RADIUS = s(18);
 
 interface Props {
@@ -72,7 +74,7 @@ export default function SectionsScreen({ kind, lang, onOpenGenre, onTileFocus, c
   const genres = useMemo(() => genresFor(kind), [kind]);
   const posters = useGenrePosters(kind, genres, useContext(OnlyAvailableContext));
   const sidebarHandle = useSidebarSectionsHandle();
-  const tile = Math.floor((Dimensions.get("window").width - GRID_START - GRID_END_PADDING - s(8) - GAP * (COLUMNS - 1)) / COLUMNS);
+  const tile = Math.floor((Dimensions.get("window").width - GRID_START - EDGE - s(8) - GAP * (COLUMNS - 1)) / COLUMNS);
   const scrollRef = useRef<any>(null);
   const firstTile = useRef<any>(null);
   const setFirstTile = useCallback((node: any) => {
@@ -205,7 +207,7 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: GAP,
     paddingLeft: s(8),
-    paddingRight: GRID_END_PADDING,
+    paddingRight: EDGE,
     paddingTop: s(18),
     paddingBottom: s(48),
   },

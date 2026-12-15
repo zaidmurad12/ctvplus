@@ -50,7 +50,7 @@ const ROW_WINDOW_START = 10;
 // as focus moves along (ROW_WINDOW_AHEAD).
 const WIDE_WINDOW_START = 6;
 const ROW_WINDOW_STEP = 6;
-const ROW_WINDOW_AHEAD = 3;
+const ROW_WINDOW_AHEAD = 7;
 // Every card in a row is a live view (Focusable + gradient + text + image), so this is the single biggest
 // lever on how smooth moving between cards feels: 40 per row (tried for long imported lists) made
 // navigation visibly heavier than the original 20.
@@ -66,6 +66,7 @@ const RAIL_CARD_MARGIN = s(8); // MovieCard's own side margin
 const RAIL_STEP = RAIL_POSTER_W + 2 * RAIL_CARD_MARGIN;
 const RAIL_PANEL_W = Math.round((RAIL_POSTER_H * 16) / 9);
 const RAIL_PAD_TOP = s(16);
+const STRIP_PAD_RIGHT = s(24);
 const RAIL_EXPAND_DELAY_MS = 420;
 // v279: the row focus is in grows (posters and the open landscape card alike), the rows below
 // sliding down to make room - native-driven transforms only (scale on the strip, translateY on the
@@ -530,25 +531,39 @@ const CategoryRow = React.memo(function CategoryRow({
   // Only the cards that actually move are animated - those after the card opening, or after the one
   // that was open (every card before both stays at 0). It used to start one animation per card in the
   // row (20+) on every open and close.
-  const shiftedFrom = useRef<number | null>(null);
+  // v282: the row's end is worked out from its full length (cards + "View more"), not from what
+  // is built so far - the strip builds its cards a few at a time, and measuring the built part
+  // made the outline leave the row's start long before the real end.
+  const viewW = useRef(0);
+  const step = wide ? WIDE_STEP : RAIL_STEP;
+  const cardCount = items.length + (hasMore ? 1 : 0);
+  const maxScrollX = useCallback(
+    () => Math.max(0, spacing.contentStart - spacing.sidebarWidth + cardCount * step + STRIP_PAD_RIGHT - viewW.current),
+    [cardCount, step]
+  );
+  // At the row's end (the outline has left its start) a card opens to the LEFT - the cards before it
+  // slide left and everything after it, "View more" included, stays where it is.
+  const opensLeft = useCallback((index: number) => viewW.current > 0 && index * step > maxScrollX(), [step, maxScrollX]);
+  const [panelLeft, setPanelLeft] = useState(false);
+  // Where each card is headed, so only the ones that actually change get an animation.
+  const shiftTargets = useRef<number[]>([]);
   const animateOpen = useCallback(
     (index: number | null, done?: () => void) => {
-      const from = Math.min(index ?? Infinity, shiftedFrom.current ?? Infinity);
-      shiftedFrom.current = index;
-      const moving = Number.isFinite(from) ? shifts.current.slice(from + 1).map((v, k) => ({ v, i: from + 1 + k })) : [];
-      Animated.parallel([
-        ...moving.map(({ v, i }) =>
-          Animated.timing(v, {
-            toValue: index != null && i > index ? RAIL_PANEL_W - RAIL_POSTER_W : 0,
-            duration: index == null ? 220 : 300,
-            easing: Easing.bezier(0.22, 1, 0.36, 1),
-            useNativeDriver: true,
-          })
-        ),
-        Animated.timing(panelOpacity, { toValue: index == null ? 0 : 1, duration: index == null ? 140 : 240, useNativeDriver: true }),
-      ]).start(({ finished }) => finished && done?.());
+      const delta = RAIL_PANEL_W - RAIL_POSTER_W;
+      const left = index != null && opensLeft(index);
+      const anims: Animated.CompositeAnimation[] = [];
+      shifts.current.forEach((v, k) => {
+        const to = index == null ? 0 : left ? (k < index ? -delta : 0) : k > index ? delta : 0;
+        if ((shiftTargets.current[k] ?? 0) === to) return;
+        shiftTargets.current[k] = to;
+        anims.push(
+          Animated.timing(v, { toValue: to, duration: index == null ? 220 : 300, easing: Easing.bezier(0.22, 1, 0.36, 1), useNativeDriver: true })
+        );
+      });
+      anims.push(Animated.timing(panelOpacity, { toValue: index == null ? 0 : 1, duration: index == null ? 140 : 240, useNativeDriver: true }));
+      Animated.parallel(anims).start(({ finished }) => finished && done?.());
     },
-    [panelOpacity]
+    [panelOpacity, opensLeft]
   );
   const startOpen = useCallback(() => {
     const index = pendingOpenRef.current;
@@ -563,11 +578,12 @@ const CategoryRow = React.memo(function CategoryRow({
       return;
     }
     panelOpacity.setValue(0);
+    setPanelLeft(opensLeft(openIndex));
     setPanelIndex(openIndex);
     pendingOpenRef.current = openIndex;
     const fallback = setTimeout(startOpen, 600);
     return () => clearTimeout(fallback);
-  }, [openIndex, animateOpen, startOpen, panelOpacity]);
+  }, [openIndex, animateOpen, startOpen, panelOpacity, opensLeft]);
   const panelMovie = panelIndex != null ? items[panelIndex] : undefined;
 
   // v281: the selection outline stays put at the row's start (next to the sidebar) and the cards
@@ -575,18 +591,14 @@ const CategoryRow = React.memo(function CategoryRow({
   // move right onto them. One outline per row, drawn over the strip - the cards' own rings are off.
   const [focusIdx, setFocusIdx] = useState<number | null>(null);
   const frameX = useRef(new Animated.Value(0)).current;
-  const contentW = useRef(0);
-  const viewW = useRef(0);
-  const step = wide ? WIDE_STEP : RAIL_STEP;
   const followFocus = useCallback(
     (index: number) => {
       const target = index * step;
-      const maxX = Math.max(0, contentW.current - viewW.current);
-      const x = viewW.current > 0 ? Math.min(target, maxX) : target;
+      const x = viewW.current > 0 ? Math.min(target, maxScrollX()) : target;
       hScrollRef.current?.scrollTo({ x, animated: true });
       Animated.timing(frameX, { toValue: target - x, duration: 260, easing: Easing.bezier(0.22, 1, 0.36, 1), useNativeDriver: true }).start();
     },
-    [step, frameX]
+    [step, frameX, maxScrollX]
   );
   const posterRingOpacity = useMemo(() => panelOpacity.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), [panelOpacity]);
 
@@ -647,9 +659,6 @@ const CategoryRow = React.memo(function CategoryRow({
           style={detached && stripHeight.current > 0 ? styles.detachedStrip : undefined}
           onLayout={(e) => {
             viewW.current = e.nativeEvent.layout.width;
-          }}
-          onContentSizeChange={(w) => {
-            contentW.current = w;
           }}
         >
           {items.slice(0, builtCards).map((movie, i) => (
@@ -723,7 +732,7 @@ const CategoryRow = React.memo(function CategoryRow({
               lang={lang}
               width={RAIL_PANEL_W}
               height={RAIL_POSTER_H}
-              left={spacing.contentStart - spacing.sidebarWidth + panelIndex * RAIL_STEP + RAIL_CARD_MARGIN}
+              left={spacing.contentStart - spacing.sidebarWidth + panelIndex * RAIL_STEP + RAIL_CARD_MARGIN - (panelLeft ? RAIL_PANEL_W - RAIL_POSTER_W : 0)}
               top={RAIL_PAD_TOP}
               opacity={panelOpacity}
               onReady={startOpen}
@@ -743,7 +752,7 @@ const CategoryRow = React.memo(function CategoryRow({
                   <FocusRing visible radius={s(8)} />
                 </Animated.View>
                 {panelIndex === focusIdx && (
-                  <Animated.View style={[styles.panelSlot, { opacity: panelOpacity }]}>
+                  <Animated.View style={[styles.panelSlot, panelLeft && styles.panelSlotLeft, { opacity: panelOpacity }]}>
                     <FocusRing visible radius={s(10)} />
                   </Animated.View>
                 )}
@@ -783,6 +792,7 @@ const styles = StyleSheet.create({
   frameSlot: { position: "absolute", left: spacing.contentStart - spacing.sidebarWidth + RAIL_CARD_MARGIN, top: RAIL_PAD_TOP },
   posterSlot: { position: "absolute", left: 0, top: 0, width: RAIL_POSTER_W, height: RAIL_POSTER_H },
   panelSlot: { position: "absolute", left: 0, top: 0, width: RAIL_PANEL_W, height: RAIL_POSTER_H },
+  panelSlotLeft: { left: RAIL_POSTER_W - RAIL_PANEL_W },
   railTitle: { color: "#fff", fontSize: fs(20), fontFamily: font.bold, letterSpacing: 0.2 },
   // paddingLeft here is contentStart *minus* the sidebarWidth railClip's own marginLeft above
   // already accounts for - without it the first card sits flush against this box's own x=0 with
@@ -792,7 +802,7 @@ const styles = StyleSheet.create({
   // reserve for; it's purely breathing room now.
   recentStripContent: {
     paddingLeft: spacing.contentStart - spacing.sidebarWidth,
-    paddingRight: s(24),
+    paddingRight: STRIP_PAD_RIGHT,
     paddingTop: RAIL_PAD_TOP,
     paddingBottom: RAIL_PAD_TOP,
   },
