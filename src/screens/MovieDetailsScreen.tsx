@@ -473,6 +473,7 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
   // writerPhotoUrl) but never actually rendered anywhere in this app - added to the front of
   // the same row cast members already appear in, with "Director"/"Writer" standing in for the
   // role text a cast member's own character name normally occupies there.
+  const seasonPeople = movie.type === "series" && activeSeason?.castMembers?.length ? activeSeason : undefined;
   const crewAndCast: {
     id: string;
     name: string;
@@ -484,13 +485,16 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
     biography?: string;
     biographyAr?: string;
   }[] = [
-    ...(movie.director ? [{ ...movie.director, role: lang === "ar" ? "مخرج" : "Director" }] : []),
-    ...(movie.writer ? [{ ...movie.writer, role: lang === "ar" ? "كاتب" : "Writer" }] : []),
+    // A series shows the picked season's own people when that season has them (v273).
+    ...(seasonPeople?.director ? [{ ...seasonPeople.director, role: lang === "ar" ? "مخرج" : "Director" }] : []),
+    ...(seasonPeople?.writer ? [{ ...seasonPeople.writer, role: lang === "ar" ? "كاتب" : "Writer" }] : []),
+    ...(!seasonPeople && movie.director ? [{ ...movie.director, role: lang === "ar" ? "مخرج" : "Director" }] : []),
+    ...(!seasonPeople && movie.writer ? [{ ...movie.writer, role: lang === "ar" ? "كاتب" : "Writer" }] : []),
     // Shows only - TMDB has no show-level director/writer credit, so both above are always
     // absent for a series; this is the real populated show-level credit (see api.ts's own
     // ShowDetailDto.creator comment).
     ...(movie.creator ? [{ ...movie.creator, role: lang === "ar" ? "مبدع المسلسل" : "Creator" }] : []),
-    ...(movie.castMembers ?? []).slice(0, 12),
+    ...(seasonPeople?.castMembers ?? movie.castMembers ?? []).slice(0, 12),
   ];
 
   // Reaching the end of any one of these horizontal rows used to fall through to Android's own
@@ -624,7 +628,8 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
             ended the app over mid-playback. The page itself stays built, so leaving the player
             is as quick as before; the pictures reload from the disk cache. */}
         <Image
-          source={covered ? undefined : { uri: posterUrl(movie.backdrop || movie.poster, "w1280") }}
+          // A series shows the picked season's own landscape picture and poster when it has them.
+          source={covered ? undefined : { uri: posterUrl(activeSeason?.backdrop || movie.backdrop || movie.poster, "w1280") }}
           style={styles.heroBackdrop}
           resizeMode="cover"
           fadeDuration={0}
@@ -634,7 +639,7 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
         <LinearGradient colors={SIDE_SHADE.colors} locations={SIDE_SHADE.locations} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
         <LinearGradient colors={BOTTOM_SHADE.colors} locations={BOTTOM_SHADE.locations} style={StyleSheet.absoluteFill} />
 
-        <Image source={covered ? undefined : { uri: posterUrl(movie.poster || movie.backdrop, "w780") }} style={[styles.poster, movie.type === "series" && styles.posterSeries]} fadeDuration={0} />
+        <Image source={covered ? undefined : { uri: posterUrl(activeSeason?.poster || movie.poster || movie.backdrop, "w780") }} style={[styles.poster, movie.type === "series" && styles.posterSeries]} fadeDuration={0} />
 
         <View style={[styles.infoCol, movie.type === "series" && styles.infoColSeries]}>
           {movie.logoUrl || movie.titleLogo ? (

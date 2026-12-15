@@ -86,8 +86,8 @@ android {
         // same-versionCode APK as "nothing to update" and silently keep the old app installed,
         // which was indistinguishable from "the fix didn't work" from the outside. Bump this on
         // every release build going forward so a reinstall is unambiguous.
-        versionCode 272
-        versionName "1.48.0-details-look"
+        versionCode 273
+        versionName "1.49.0-season-art"
     }
     signingConfigs {
         debug {

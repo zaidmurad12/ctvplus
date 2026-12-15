@@ -188,7 +188,12 @@ interface SeasonSummaryDto {
   name?: string | null;
   episodeCount: number;
   poster?: string | null;
+  // The season's own landscape picture and who is in it (server v2026-12-15+; absent before).
+  backdrop?: string | null;
   airDate?: string | null;
+  cast?: CastMemberDto[];
+  director?: CastMemberDto | null;
+  writer?: CastMemberDto | null;
 }
 
 interface ShowDetailDto extends ShowSummaryDto {
@@ -1172,6 +1177,11 @@ export async function fetchShowDetail(id: string, playback?: PlaybackMapping, pl
         titleEn: s.name?.trim() || `Season ${s.seasonNumber}`,
         airDate: s.airDate ?? undefined,
         episodes: detail.episodes.map(mapEpisode),
+        poster: s.poster ?? undefined,
+        backdrop: s.backdrop ?? undefined,
+        castMembers: s.cast?.length ? s.cast.map(mapCastMember) : undefined,
+        director: s.director ? mapCastMember(s.director) : undefined,
+        writer: s.writer ? mapCastMember(s.writer) : undefined,
       };
     }),
   );
@@ -1368,6 +1378,13 @@ export interface Season {
   titleEn: string;
   airDate?: string;
   episodes: Episode[];
+  // The season's own pictures and people - the details page shows them while the season is picked
+  // (falling back to the series' own when a season has none).
+  poster?: string;
+  backdrop?: string;
+  castMembers?: CastMember[];
+  director?: CastMember;
+  writer?: CastMember;
 }
 
 export interface CastMember {
