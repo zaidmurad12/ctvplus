@@ -1014,7 +1014,8 @@ const styles = StyleSheet.create({
   // The open part, beside the page's name.
   tabTag: { flexDirection: "row", alignItems: "center", gap: s(7), height: s(30), paddingHorizontal: s(13), borderRadius: s(15), backgroundColor: "#fff" },
   tabTagText: { color: "#000", fontSize: fs(14), fontFamily: font.bold, includeFontPadding: false },
-  content: { paddingTop: s(40), paddingBottom: s(56), paddingHorizontal: s(8), maxWidth: s(860) },
+  // v285: wider (was 860) - per request.
+  content: { paddingTop: s(40), paddingBottom: s(56), paddingHorizontal: s(8), maxWidth: s(1040) },
   previewBox: { marginBottom: s(20) },
   // Taller (was s(84)) now that it shows a real still, with the line near the bottom the way the
   // player places subtitles.

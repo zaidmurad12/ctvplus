@@ -293,6 +293,23 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
     setFirstCardHandle((h) => (h === handle ? h : handle));
   }, []);
   const hasHero = heroMovies.length > 0;
+  // v285: every row's first card - DOWN / UP from anywhere in a row lands on the next / previous
+  // row's FIRST card (Android's own guess landed under the focused card, deep into the other row,
+  // and LEFT from there then wandered between rows instead of reaching the sidebar).
+  const [rowFirstHandles, setRowFirstHandles] = useState<(number | undefined)[]>([]);
+  const onRowFirstCard = useCallback(
+    (row: number, node: View | null) => {
+      if (row === 0) setFirstCard(node);
+      const handle = node ? findNodeHandle(node) ?? undefined : undefined;
+      setRowFirstHandles((prev) => {
+        if (prev[row] === handle) return prev;
+        const next = prev.slice();
+        next[row] = handle;
+        return next;
+      });
+    },
+    [setFirstCard]
+  );
 
   // See VideoPlayer.tsx's/BrowseScreen.tsx's own identical helper (word-for-word) for the full
   // reasoning - only used here for the sidebar's own Home icon (below), a single one-shot
@@ -392,8 +409,9 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
             // While Home sits hidden under a details/person page, only its current row keeps its bitmaps -
             // the rest are released, which cuts peak memory exactly when the heavier page is on screen.
             revealImages={Math.abs(index - currentRowIndex) <= (active ? ROW_REVEAL_RADIUS : 0)}
-            firstCardRef={index === 0 ? setFirstCard : undefined}
-            upHandle={index === 0 ? heroButtonHandle : undefined}
+            onFirstCard={onRowFirstCard}
+            upHandle={index === 0 ? heroButtonHandle : rowFirstHandles[index - 1]}
+            downHandle={rowFirstHandles[index + 1]}
             preferFirst={index === 0 && !hasHero}
             isCurrent={index === railRow}
             grown={index === grownRow}
@@ -429,8 +447,9 @@ const CategoryRow = React.memo(function CategoryRow({
   onRowFocusChange,
   onRowLayout,
   revealImages,
-  firstCardRef,
+  onFirstCard,
   upHandle,
+  downHandle,
   preferFirst,
   isCurrent,
   detached,
@@ -461,7 +480,9 @@ const CategoryRow = React.memo(function CategoryRow({
   // reliable navigation, matching BrowseScreen's own identical reasoning), only each row's own
   // Image is deferred while it's far from the currently-focused row.
   revealImages: boolean;
-  firstCardRef?: (node: View | null) => void;
+  onFirstCard: (row: number, node: View | null) => void;
+  // The next row's first card (DOWN from any card here).
+  downHandle?: number;
   // First row only: UP goes to the slider's button.
   upHandle?: number;
   // The first card takes the initial focus (only when there's no slider).
@@ -593,8 +614,34 @@ const CategoryRow = React.memo(function CategoryRow({
   // v281: the selection outline stays put at the row's start (next to the sidebar) and the cards
   // slide under it; only once the row can't scroll any further (its last cards) does the outline
   // move right onto them. One outline per row, drawn over the strip - the cards' own rings are off.
-  const [focusIdx, setFocusIdx] = useState<number | null>(null);
+  // v285: only whether focus is in this row is state (the outline shows) - which card it is on is a
+  // ref, so moving along a row no longer re-renders the whole row on every press. A blur followed at
+  // once by the next card's focus doesn't flicker the outline off and on.
+  const [rowFocused, setRowFocused] = useState(false);
+  const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (blurTimer.current) clearTimeout(blurTimer.current);
+  }, []);
+  const noteFocus = useCallback((focused: boolean) => {
+    if (blurTimer.current) clearTimeout(blurTimer.current);
+    blurTimer.current = null;
+    if (focused) setRowFocused(true);
+    else blurTimer.current = setTimeout(() => setRowFocused(false), 60);
+  }, []);
+  const lastFrameX = useRef(0);
+  // Where the strip is meant to be. More cards are built every few presses (ROW_WINDOW_STEP), and
+  // that change in width stopped a slide still under way - the card was left outside the outline
+  // (reported on the 3rd card, then every 6 presses). The slide is finished once the width settles.
+  const wantScrollX = useRef(0);
+
   const frameX = useRef(new Animated.Value(0)).current;
+  // A row focus has left slides back to its start (see hScrollRef's effect) - the outline too.
+  useEffect(() => {
+    if (isCurrent) return;
+    frameX.setValue(0);
+    lastFrameX.current = 0;
+    wantScrollX.current = 0;
+  }, [isCurrent, frameX]);
   const followFocus = useCallback(
     (index: number) => {
       const target = index * step;
@@ -605,7 +652,10 @@ const CategoryRow = React.memo(function CategoryRow({
         const maxFrame = Math.max(0, visibleW() - (spacing.contentStart - spacing.sidebarWidth + RAIL_CARD_MARGIN) - cardW - s(12));
         if (target - x > maxFrame) x = target - maxFrame;
       }
+      wantScrollX.current = x;
       hScrollRef.current?.scrollTo({ x, animated: true });
+      if (lastFrameX.current === target - x) return;
+      lastFrameX.current = target - x;
       Animated.timing(frameX, { toValue: target - x, duration: 260, easing: Easing.bezier(0.22, 1, 0.36, 1), useNativeDriver: true }).start();
     },
     [step, frameX, maxScrollX, visibleW, wide]
@@ -616,7 +666,7 @@ const CategoryRow = React.memo(function CategoryRow({
     (index: number, focused: boolean) => {
       // Wide cards are already landscape - they never open into a panel.
       if (!wide) onCardOpenFocus(rowIndex, index, focused);
-      setFocusIdx((cur) => (focused ? index : cur === index ? null : cur));
+      noteFocus(focused);
       if (!focused) return;
       // One smooth, animated scroll that keeps the focused card at the row's start - in place of
       // Android's own instant jump to the focused child (scrollsChildToFocus is off below), the
@@ -628,7 +678,7 @@ const CategoryRow = React.memo(function CategoryRow({
         setBuiltCards((n) => Math.min(items.length, n + ROW_WINDOW_STEP));
       }
     },
-    [onRowFocusChange, onCardOpenFocus, rowIndex, items, wide, followFocus]
+    [onRowFocusChange, onCardOpenFocus, rowIndex, items, wide, followFocus, noteFocus]
   );
 
   const cardFocusHandlers = useMemo(
@@ -641,10 +691,10 @@ const CategoryRow = React.memo(function CategoryRow({
     () =>
       items.map((_, i) => (node: View | null) => {
         clamp.setRef(i)(node);
-        if (i === 0 && firstCardRef) firstCardRef(node);
+        if (i === 0) onFirstCard(rowIndex, node);
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- clamp is stable
-    [items, firstCardRef]
+    [items, onFirstCard, rowIndex]
   );
 
   return (
@@ -670,6 +720,9 @@ const CategoryRow = React.memo(function CategoryRow({
           onLayout={(e) => {
             viewW.current = e.nativeEvent.layout.width;
           }}
+          onContentSizeChange={() => {
+            if (isCurrent) hScrollRef.current?.scrollTo({ x: wantScrollX.current, animated: true });
+          }}
         >
           {items.slice(0, builtCards).map((movie, i) => (
             wide ? (
@@ -684,6 +737,7 @@ const CategoryRow = React.memo(function CategoryRow({
                 onSelect={onSelect}
                 hasTVPreferredFocus={!!preferFirst && i === 0}
                 nextFocusUp={upHandle}
+                nextFocusDown={downHandle}
                 onFocusChange={cardFocusHandlers[i]}
                 nextFocusLeft={i === 0 ? homeHandle ?? undefined : clamp.handleOf(i - 1)}
                 nextFocusRight={i === items.length - 1 && !hasMore ? clamp.clampRight() : i < builtCards - 1 || (hasMore && i === items.length - 1) ? clamp.handleOf(i + 1) : undefined}
@@ -701,6 +755,7 @@ const CategoryRow = React.memo(function CategoryRow({
               onSelect={onSelect}
               hasTVPreferredFocus={!!preferFirst && i === 0}
               nextFocusUp={upHandle}
+              nextFocusDown={downHandle}
               onFocusChange={cardFocusHandlers[i]}
               ringHidden
               // Explicit neighbours in this row only (first card: the sidebar) - never another row.
@@ -717,9 +772,11 @@ const CategoryRow = React.memo(function CategoryRow({
             <Animated.View style={{ transform: [{ translateX: shifts.current[items.length] }] }}>
             <Focusable
               ref={clamp.setRef(items.length)}
+              nextFocusUp={upHandle}
+              nextFocusDown={downHandle}
               onPress={handleOpenMore}
               onFocusChange={(f) => {
-                setFocusIdx((cur) => (f ? items.length : cur === items.length ? null : cur));
+                noteFocus(f);
                 if (f) followFocus(items.length);
               }}
               nextFocusRight={clamp.clampRight()}
@@ -750,7 +807,7 @@ const CategoryRow = React.memo(function CategoryRow({
             />
           )}
         </ScrollView>
-        {focusIdx != null && !detached && (
+        {rowFocused && !detached && (
           <Animated.View pointerEvents="none" style={[styles.frameSlot, { transform: [{ translateX: frameX }] }]}>
             {wide ? (
               <View style={{ width: WIDE_W, height: WIDE_H }}>
@@ -758,10 +815,10 @@ const CategoryRow = React.memo(function CategoryRow({
               </View>
             ) : (
               <>
-                <Animated.View style={[styles.posterSlot, { opacity: panelIndex === focusIdx ? posterRingOpacity : 1 }]}>
+                <Animated.View style={[styles.posterSlot, { opacity: panelIndex != null ? posterRingOpacity : 1 }]}>
                   <FocusRing visible radius={s(8)} />
                 </Animated.View>
-                {panelIndex === focusIdx && (
+                {panelIndex != null && (
                   <Animated.View style={[styles.panelSlot, panelLeft && styles.panelSlotLeft, { opacity: panelOpacity }]}>
                     <FocusRing visible radius={s(10)} />
                   </Animated.View>

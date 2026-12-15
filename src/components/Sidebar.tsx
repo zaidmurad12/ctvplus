@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { View, StyleSheet, findNodeHandle, NativeModules, NativeEventEmitter, Dimensions } from "react-native";
+import { View, StyleSheet, findNodeHandle, NativeModules, NativeEventEmitter } from "react-native";
 import { House, Search, LayoutGrid, Library, Settings, Clapperboard, TvMinimal } from "lucide-react-native";
 import Focusable from "./Focusable";
 import Logo from "./Logo";
@@ -29,7 +29,7 @@ import type { Lang } from "../i18n";
 export type Section = "home" | "sections" | "library" | "search" | "settings";
 
 // v265: clearer icons - a house, shelves for the library. v278: Films and Series became one
-// "Sections" page; v283: Settings sits on its own lower down (not at the very bottom). Both open a
+// "Sections" page; v283: Settings opens a list too (v285: back in the icon stack, last). Both open a
 // short list next to the icon (SidebarWheel, drawn by App) to pick what to show.
 const ITEMS: { section: Section; Icon: typeof House }[] = [
   { section: "home", Icon: House },
@@ -38,10 +38,7 @@ const ITEMS: { section: Section; Icon: typeof House }[] = [
   { section: "library", Icon: Library },
   { section: "settings", Icon: Settings },
 ];
-const SETTINGS_INDEX = ITEMS.length - 1;
 const BTN = s(46);
-// The Settings icon's distance from the bottom of the screen.
-const SETTINGS_BOTTOM = s(96);
 
 type WheelKind = "sections" | "settings";
 export interface WheelState {
@@ -115,7 +112,7 @@ export default function Sidebar({ active, lang, onSelect, sectionsKind, onSectio
   useEffect(() => {
     const options = wheel ? optionsFor(wheel) : [];
     const i = wheel ? ITEMS.findIndex((it) => it.section === wheel) : -1;
-    onWheel({ kind: wheel, options, index: pick, anchorY: i === SETTINGS_INDEX ? settingsIconY() : i >= 0 ? iconY.current[i] ?? 0 : 0 });
+    onWheel({ kind: wheel, options, index: pick, anchorY: i >= 0 ? iconY.current[i] ?? 0 : 0 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wheel, pick, lang]);
   const openWheel = (kind: WheelKind) => {
@@ -237,7 +234,7 @@ export default function Sidebar({ active, lang, onSelect, sectionsKind, onSectio
         <Logo height={SIDEBAR_LOGO.height} maxWidth={LOGO_WIDTH} />
       </View>
       <View style={styles.iconsWrap}>
-        {ITEMS.slice(0, SETTINGS_INDEX).map((_, i) => (
+        {ITEMS.map((_, i) => (
           <View
             key={ITEMS[i].section}
             onLayout={(e) => {
@@ -248,13 +245,8 @@ export default function Sidebar({ active, lang, onSelect, sectionsKind, onSectio
           </View>
         ))}
       </View>
-      <View style={styles.settingsSlot}>{renderItem(SETTINGS_INDEX)}</View>
     </View>
   );
-}
-// The Settings icon's middle on screen (it sits at a fixed distance from the bottom).
-export function settingsIconY(): number {
-  return Dimensions.get("window").height - SETTINGS_BOTTOM - BTN / 2;
 }
 
 const styles = StyleSheet.create({
@@ -279,7 +271,6 @@ const styles = StyleSheet.create({
   logo: { position: "absolute", top: s(SIDEBAR_LOGO.top), left: s(LOGO_SLOT.left), width: s(LOGO_SLOT.width), alignItems: "flex-start" },
   iconsWrap: { flex: 1, alignItems: "center", justifyContent: "center", gap: s(16) },
   btn: { width: BTN, height: BTN },
-  settingsSlot: { position: "absolute", bottom: SETTINGS_BOTTOM, left: 0, right: 0, alignItems: "center" },
   // A background from the first frame (transparent): one set only later drew square on Android.
   btnInner: {
     width: s(46),

@@ -30,6 +30,7 @@ interface Props {
   nextFocusLeft?: number;
   nextFocusRight?: number;
   nextFocusUp?: number;
+  nextFocusDown?: number;
   // Lets a long row (see useProgressiveReveal) hold this card's spot - frame, border, focus
   // routing, everything - without yet firing its Image's own network request. Defaults to true
   // so every other call site (grids, single cards) is unaffected.
@@ -46,7 +47,7 @@ interface Props {
 }
 
 const MovieCard = React.forwardRef<View, Props>(function MovieCard(
-  { movie, lang = "ar", onSelect, onFocusChange, nextFocusLeft, nextFocusRight, nextFocusUp, showImage = true, hasTVPreferredFocus, width, ringHidden, trapRight },
+  { movie, lang = "ar", onSelect, onFocusChange, nextFocusLeft, nextFocusRight, nextFocusUp, nextFocusDown, showImage = true, hasTVPreferredFocus, width, ringHidden, trapRight },
   ref
 ) {
   const clang = useContentLang();
@@ -60,6 +61,7 @@ const MovieCard = React.forwardRef<View, Props>(function MovieCard(
       nextFocusLeft={nextFocusLeft}
       nextFocusRight={nextFocusRight}
       nextFocusUp={nextFocusUp}
+      nextFocusDown={nextFocusDown}
       hasTVPreferredFocus={hasTVPreferredFocus}
       trapRight={trapRight}
       style={cardStyle}
@@ -265,7 +267,7 @@ export const ExpandedPanel = React.memo(function ExpandedPanel({
 // other card (no scale - see MovieCard).
 export const WideCard = React.memo(
   React.forwardRef<View, Omit<Props, "width"> & { width: number; height: number }>(function WideCard(
-    { movie, lang = "ar", onSelect, onFocusChange, nextFocusLeft, nextFocusRight, nextFocusUp, showImage = true, hasTVPreferredFocus, width, height, trapRight, ringHidden },
+    { movie, lang = "ar", onSelect, onFocusChange, nextFocusLeft, nextFocusRight, nextFocusUp, nextFocusDown, showImage = true, hasTVPreferredFocus, width, height, trapRight, ringHidden },
     ref
   ) {
     const clang = useContentLang();
@@ -281,6 +283,7 @@ export const WideCard = React.memo(
         nextFocusLeft={nextFocusLeft}
         nextFocusRight={nextFocusRight}
         nextFocusUp={nextFocusUp}
+        nextFocusDown={nextFocusDown}
         hasTVPreferredFocus={hasTVPreferredFocus}
         trapRight={trapRight}
         style={{ width, marginHorizontal: s(8) }}
