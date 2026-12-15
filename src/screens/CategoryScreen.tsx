@@ -85,7 +85,9 @@ export default function CategoryScreen({ category, lang, onSelectMovie, onBack }
     [scrollToRow]
   );
 
-  const shownItems = useAvailableOnly(items);
+  // v275: "coming soon" titles are shown in Home's slider only.
+  const readyItems = useMemo(() => items.filter((m) => !m.comingSoon), [items]);
+  const shownItems = useAvailableOnly(readyItems);
   const rows = useMemo(() => {
     const out: Movie[][] = [];
     for (let i = 0; i < shownItems.length; i += NUM_COLUMNS) out.push(shownItems.slice(i, i + NUM_COLUMNS));
@@ -122,7 +124,7 @@ export default function CategoryScreen({ category, lang, onSelectMovie, onBack }
       >
         <View style={styles.header}>
           <PageTitle title={pickText(category.titleAr, category.titleEn, lang)} offsetLeft={PAGE_TITLE_LEFT} />
-          <Text style={styles.count}>{lang === "ar" ? `${items.length} عمل` : `${items.length} titles`}</Text>
+          <Text style={styles.count}>{lang === "ar" ? `${readyItems.length} عمل` : `${readyItems.length} titles`}</Text>
           {loading && <ActivityIndicator color="#fff" size="small" />}
         </View>
         {renderedRows.map((rowItems, rowIndex) => (

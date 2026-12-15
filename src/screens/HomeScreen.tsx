@@ -147,7 +147,11 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
     }
     return ordered;
   }, [categories, heroMovies]);
-  const rowItems = useMemo(() => rows.map((cat) => (cat.items || []).slice(0, ROW_MAX_ITEMS)), [rows]);
+  // v275: "coming soon" titles (only a trailer so far) appear in the slider only, not in the rows.
+  const rowItems = useMemo(
+    () => rows.map((cat) => (cat.items || []).filter((m) => !m.comingSoon).slice(0, ROW_MAX_ITEMS)),
+    [rows]
+  );
   // Built a few rows at a time: mounting every row's cards in one go took seconds on the TV, and
   // Home is rebuilt after every playback (it's unmounted during it, for memory). The first rows -
   // all that's on screen - come in the first pass, the rest in small batches right after.

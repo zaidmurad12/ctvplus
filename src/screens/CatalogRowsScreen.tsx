@@ -261,7 +261,7 @@ const LanguageRow = React.memo(function LanguageRow({
       setTotal(res.total);
       setItems((prev) => {
         const seen = new Set(prev.map((m) => m.id));
-        return [...prev, ...res.items.filter((m) => !seen.has(m.id))];
+        return [...prev, ...res.items.filter((m) => !seen.has(m.id) && !m.comingSoon)];
       });
       if (res.items.length > 0) onFilled(row);
     } catch (err) {

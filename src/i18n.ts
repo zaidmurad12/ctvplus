@@ -53,6 +53,7 @@ const strings = {
   emptyHistory: { ar: "لم تشاهد أي عمل بعد", en: "No watch history yet" },
 
   comingSoon: { ar: "قريباً", en: "Coming soon" },
+  watchTrailer: { ar: "شاهد العرض الترويجي", en: "Watch the trailer" },
 } as const;
 
 export type StringKey = keyof typeof strings;

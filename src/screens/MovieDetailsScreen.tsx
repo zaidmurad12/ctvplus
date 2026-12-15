@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { startTransition, useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, Image, ScrollView, StyleSheet, Dimensions, ActivityIndicator, Animated, NativeModules, NativeEventEmitter, findNodeHandle } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
-import { Play, Plus, Users, Check, ChevronDown, Languages, Scissors } from "lucide-react-native";
+import { Play, Plus, Users, Check, Languages, Scissors } from "lucide-react-native";
 import type { Movie, Season, Episode, StreamServer, SubtitleTrack, SourceVersion, PlaybackMapping } from "../api";
 import { findSourceVersions, posterUrl, fetchCollection, fetchMovieDetail, fetchShowDetail, fetchEpisodePlayback, fetchCinemanaMoviePlayback, fetchCeeMoviePlayback, findCinemanaMatch, findCeeMatch, bestQualityLabel } from "../api";
 import { pickBestServers } from "../streamSelect";
@@ -247,9 +247,6 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
   const setSeasonButtonNode = useCallback((node: View | null) => {
     setSeasonButtonHandle(node ? findNodeHandle(node) ?? null : null);
   }, []);
-  // The "Scroll down" hint goes away for good once the viewer has been down there once (per title).
-  const [scrolledDown, setScrolledDown] = useState(false);
-  useEffect(() => setScrolledDown(false), [movie.id]);
   // The episode title/story under the cards stays hidden while focus is up on the hero's buttons:
   // it fades in once an episode card is focused, stays while moving on down to the cast, and fades
   // out again on the way back up. An Animated value, not state - toggling it re-renders nothing.
@@ -267,7 +264,6 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
     if (!isSeries && parts.length === 0) return;
     if (lastScrollTarget.current === "cast") return;
     lastScrollTarget.current = "cast";
-    setScrolledDown(true);
     scrollRef.current?.scrollTo({ y: Math.max(0, bodyYRef.current + castYRef.current - s(24)), animated: true });
   };
   const scrollToBottom = () => {
@@ -280,7 +276,6 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
     if (!isSeries && parts.length === 0) return;
     if (lastScrollTarget.current === "bottom") return;
     lastScrollTarget.current = "bottom";
-    setScrolledDown(true);
     scrollRef.current?.scrollToEnd({ animated: true });
   };
 
@@ -720,7 +715,7 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
                 // each) - this used to open the player instantly, so silently doing the same
                 // thing here would read as the button not responding at all for however long the
                 // probes take.
-                label={resolvingMovie ? (lang === "ar" ? "جارٍ التحضير..." : "Preparing...") : t("watchNow", lang)}
+                label={resolvingMovie ? (lang === "ar" ? "جارٍ التحضير..." : "Preparing...") : t(movie.comingSoon ? "watchTrailer" : "watchNow", lang)}
                 Icon={Play}
                 iconFill
                 filled
@@ -773,14 +768,6 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
           </View>
         </View>
 
-        {/* Centered across the whole hero, not tucked beside a button - reads as a page-level
-            "there's more below" cue rather than something tied to Favorite specifically. */}
-        {canScroll && !scrolledDown && (
-          <View style={styles.scrollHint} pointerEvents="none">
-            <Text style={styles.scrollHintText}>{lang === "ar" ? "مرر للأسفل" : "Scroll down"}</Text>
-            <ChevronDown size={s(20)} color="#fff" />
-          </View>
-        )}
       </View>
 
       <View style={styles.body} onLayout={(e) => (bodyYRef.current = e.nativeEvent.layout.y)}>
@@ -1140,8 +1127,24 @@ function SeasonStepper({
   hasTVPreferredFocus?: boolean;
 }) {
   const [activated, setActivated] = useState(false);
-  const stateRef = useRef({ seasons, active, onChange });
-  stateRef.current = { seasons, active, onChange };
+  // v275: up/down only move the button's own label (a cheap re-render of this button); the page
+  // follows - new pictures, episodes and cast - once the presses stop for a moment, as a
+  // low-priority update. Switching the whole page on every press made fast stepping stutter.
+  const activeIndex = Math.max(0, seasons.findIndex((sn) => sn.id === active?.id));
+  const [pick, setPick] = useState(activeIndex);
+  useEffect(() => setPick(activeIndex), [activeIndex]);
+  const stateRef = useRef({ seasons, onChange, pick });
+  stateRef.current = { seasons, onChange, pick };
+  const commitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const commit = useCallback((index: number) => {
+    if (commitTimer.current) clearTimeout(commitTimer.current);
+    commitTimer.current = null;
+    const { seasons: list, onChange: change } = stateRef.current;
+    if (list[index]) startTransition(() => change(list[index]));
+  }, []);
+  useEffect(() => () => {
+    if (commitTimer.current) clearTimeout(commitTimer.current);
+  }, []);
   useEffect(() => {
     if (!activated) return;
     const { KeyEventBridge } = NativeModules;
@@ -1150,21 +1153,27 @@ function SeasonStepper({
     const sub = emitter.addListener("onNavKey", (event: any) => {
       const { direction, action } = event as { direction: "up" | "down" | "left" | "right"; action: "down" | "up" };
       if (action !== "down") return;
-      const { seasons: list, active: current, onChange: change } = stateRef.current;
-      const i = Math.max(0, list.findIndex((sn) => sn.id === current?.id));
-      if (direction === "up") {
-        if (i > 0) change(list[i - 1]);
-      } else if (direction === "down") {
-        if (i < list.length - 1) change(list[i + 1]);
-      } else {
+      const { seasons: list, pick: i } = stateRef.current;
+      let next = i;
+      if (direction === "up") next = Math.max(0, i - 1);
+      else if (direction === "down") next = Math.min(list.length - 1, i + 1);
+      else {
         setActivated(false);
+        return;
       }
+      if (next === i) return;
+      stateRef.current.pick = next;
+      setPick(next);
+      if (commitTimer.current) clearTimeout(commitTimer.current);
+      commitTimer.current = setTimeout(() => commit(next), 320);
     });
     return () => {
       sub.remove();
       KeyEventBridge?.setDpadNavActive(false);
+      // Leaving the button with a pick still pending applies it right away.
+      if (commitTimer.current) commit(stateRef.current.pick);
     };
-  }, [activated]);
+  }, [activated, commit]);
   return (
     <Focusable
       ref={buttonRef}
@@ -1181,9 +1190,9 @@ function SeasonStepper({
           active) - the same look in both places. */}
       {(focused: boolean) => (
         <PlayerSeasonPicker
-          season={active ?? seasons[0]}
+          season={seasons[pick] ?? active ?? seasons[0]}
           seasons={seasons}
-          pickIndex={Math.max(0, seasons.findIndex((sn) => sn.id === active?.id))}
+          pickIndex={pick}
           lang={lang}
           focused={focused}
           open={activated}
@@ -1366,8 +1375,6 @@ const styles = StyleSheet.create({
   detailBtnFocused: { backgroundColor: button.focused },
   detailBtnText: { color: button.text, fontSize: fs(14), fontFamily: font.bold, includeFontPadding: false },
   detailBtnTextFocused: { color: button.textFocused },
-  scrollHint: { position: "absolute", bottom: s(14), left: 0, right: 0, alignItems: "center", gap: s(3) },
-  scrollHintText: { color: "#fff", fontSize: fs(11), fontFamily: font.bold },
   body: { paddingHorizontal: s(32), paddingLeft: spacing.contentStart },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: "rgba(255,255,255,0.15)", marginBottom: s(14), maxWidth: CAST_MAX_WIDTH },
   // On a series the cast comes after the episode title/description - a clear gap above its divider,

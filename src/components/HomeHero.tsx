@@ -256,7 +256,7 @@ function HomeHero({ movies, lang, active, onOpen, onPlay, savedIds, onToggleSave
             <View style={[styles.button, isFocused && styles.buttonFocused]}>
               <Play size={s(18)} color={isFocused ? "#000" : "#fff"} fill={isFocused ? "#000" : "#fff"} strokeWidth={2} />
               <Text style={[styles.buttonText, isFocused && styles.buttonTextFocused]}>
-                {isSeries ? (lang === "ar" ? "الحلقات" : "Episodes") : lang === "ar" ? "تشغيل" : "Play"}
+                {isSeries ? (lang === "ar" ? "الحلقات" : "Episodes") : movie.comingSoon ? t("watchTrailer", lang) : lang === "ar" ? "تشغيل" : "Play"}
               </Text>
             </View>
           )}
