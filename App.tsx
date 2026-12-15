@@ -5,10 +5,11 @@ import type { SelectedPerson } from "./src/screens/PersonScreen";
 import type { Category } from "./src/api";
 import type { HomeScreenHandle } from "./src/screens/HomeScreen";
 import type { Section } from "./src/components/Sidebar";
+import type { Genre, SectionKind } from "./src/genres";
 import { fetchMovies, setAvailableOnly, fetchEpisodePlayback, movieUrl, posterUrl, Episode, Movie, MoviesResponse, Season, StreamServer } from "./src/api";
 import { pickBestServers } from "./src/streamSelect";
 import { font } from "./src/theme";
-import { Lang, t } from "./src/i18n";
+import { Lang } from "./src/i18n";
 import { setContentLang, type ContentLangPref } from "./src/contentLang";
 import { DEFAULT_SUBTITLE_SETTINGS, SubtitleSettings } from "./src/subtitleSettings";
 import { DEFAULT_PREFERRED_QUALITY } from "./src/quality";
@@ -47,7 +48,9 @@ const MovieDetailsScreen = React.lazy(() => import("./src/screens/MovieDetailsSc
 const PersonScreen = React.lazy(() => import("./src/screens/PersonScreen"));
 const CategoryScreen = React.lazy(() => import("./src/screens/CategoryScreen"));
 const LibraryScreen = React.lazy(() => import("./src/screens/LibraryScreen"));
-const CatalogRowsScreen = React.lazy(() => import("./src/screens/CatalogRowsScreen"));
+const SectionsScreen = React.lazy(() => import("./src/screens/SectionsScreen"));
+const GenreScreen = React.lazy(() => import("./src/screens/GenreScreen"));
+const SectionsWheel = React.lazy(() => import("./src/components/SectionsWheel"));
 const VideoPlayerScreen = React.lazy(() => import("./src/screens/VideoPlayer"));
 const Sidebar = React.lazy(() => import("./src/components/Sidebar"));
 
@@ -252,6 +255,7 @@ export default function App() {
     // The "View more" page sits in Home's place with the sidebar still visible - picking any
     // sidebar section leaves it.
     setSelectedCategory(null);
+    setSelectedGenre(null);
     setSection(s);
     if (s === "home") homeRef.current?.scrollToTop();
   };
@@ -268,6 +272,24 @@ export default function App() {
   // fully isolated repro of the underlying timing.
   const closePerson = useCallback(() => setSelectedPerson(null), []);
   const closeCategory = useCallback(() => setSelectedCategory(null), []);
+  // v278: the Sections page - films or series (switched from the wheel at the sidebar's icon), and
+  // the genre opened from it. Closing a genre puts focus back on the tile it was opened from.
+  const [sectionsKind, setSectionsKindState] = useState<SectionKind>("movie");
+  const [selectedGenre, setSelectedGenre] = useState<Genre | null>(null);
+  const [sectionsWheel, setSectionsWheel] = useState({ visible: false, active: false });
+  const lastGenreTile = useRef<number | null>(null);
+  const setSectionsKind = useCallback((k: SectionKind) => {
+    setSelectedGenre(null);
+    setSectionsKindState(k);
+  }, []);
+  const onGenreTileFocus = useCallback((tag: number) => {
+    lastGenreTile.current = tag;
+  }, []);
+  const closeGenre = useCallback(() => {
+    setSelectedGenre(null);
+    const tag = lastGenreTile.current;
+    if (tag != null) setTimeout(() => NativeModules.KeyEventBridge?.focusView?.(tag), 50);
+  }, []);
   // A work opened from an artist page remembers that page: back from it returns to the artist
   // page (over the work it was opened from), per request - it used to drop the artist page and go
   // straight back to wherever the first work was opened from.
@@ -552,7 +574,8 @@ export default function App() {
   useEffect(() => {
     if (!uiScaleReady) return;
     import("./src/screens/LibraryScreen").catch(() => {});
-    import("./src/screens/CatalogRowsScreen").catch(() => {});
+    import("./src/screens/SectionsScreen").catch(() => {});
+    import("./src/screens/GenreScreen").catch(() => {});
     import("./src/screens/SearchScreen").catch(() => {});
     import("./src/screens/SettingsScreen").catch(() => {});
     import("./src/screens/MovieDetailsScreen").catch(() => {});
@@ -989,7 +1012,13 @@ export default function App() {
             {(
               <>
                 <Suspense fallback={null}>
-                  <Sidebar active={section} onSelect={handleSelectSection} />
+                  <Sidebar
+                    active={section}
+                    onSelect={handleSelectSection}
+                    sectionsKind={sectionsKind}
+                    onSectionsKind={setSectionsKind}
+                    onSectionsWheel={setSectionsWheel}
+                  />
                 </Suspense>
                 <View style={[StyleSheet.absoluteFill, (section !== "home" || !!selectedCategory) && styles.sectionHidden]}>
                   <Suspense fallback={<ScreenLoader />}>
@@ -1012,19 +1041,21 @@ export default function App() {
             )}
             {(
               <>
-                {section === "movies" && (
-                  <View style={StyleSheet.absoluteFill}>
-                    <Suspense fallback={<ScreenLoader />}>
-                      <CatalogRowsScreen title={t("movies", lang)} type="movie" lang={lang} onSelect={setSelectedMovie} />
-                    </Suspense>
-                  </View>
-                )}
-                {section === "series" && (
-                  <View style={StyleSheet.absoluteFill}>
-                    <Suspense fallback={<ScreenLoader />}>
-                      <CatalogRowsScreen title={t("series", lang)} type="series" lang={lang} onSelect={setSelectedMovie} />
-                    </Suspense>
-                  </View>
+                {section === "sections" && (
+                  <>
+                    <FocusBlockView blocked={!!selectedGenre} style={StyleSheet.absoluteFill}>
+                      <Suspense fallback={<ScreenLoader />}>
+                        <SectionsScreen kind={sectionsKind} lang={lang} onOpenGenre={setSelectedGenre} onTileFocus={onGenreTileFocus} />
+                      </Suspense>
+                    </FocusBlockView>
+                    {selectedGenre && (
+                      <View style={StyleSheet.absoluteFill}>
+                        <Suspense fallback={<ScreenLoader />}>
+                          <GenreScreen genre={selectedGenre} kind={sectionsKind} lang={lang} onSelectMovie={setSelectedMovie} onBack={closeGenre} />
+                        </Suspense>
+                      </View>
+                    )}
+                  </>
                 )}
                 {/* Library and Settings, unlike Movies/Series/Search below, hold nothing large
                     or network-fetched of their own - Library's own items are already-loaded
@@ -1083,6 +1114,11 @@ export default function App() {
                 </Suspense>
               </View>
             )}
+            {/* v278: Films / Series popping out of the sidebar's Sections icon - drawn last so it sits
+                over the page (it holds nothing focusable; Sidebar takes the keys). */}
+            <Suspense fallback={null}>
+              <SectionsWheel visible={sectionsWheel.visible} active={sectionsWheel.active} kind={sectionsKind} lang={lang} />
+            </Suspense>
           </View>
           </FocusScopeContext.Provider>
 

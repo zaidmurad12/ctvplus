@@ -118,3 +118,49 @@ export function useHomeEntryHandle(): number | null {
   }, []);
   return homeEntryFocus.handle;
 }
+
+// v278: the Sections page's first tile (or, on a genre's page, its first language chip) - RIGHT
+// from the sidebar lands there while Sections is open.
+const sectionsFocus: { entryHandle: number | null } = { entryHandle: null };
+const sectionsListeners = new Set<() => void>();
+export function registerSectionsEntry(instance: unknown) {
+  const handle = instance ? findNodeHandle(instance as any) ?? null : null;
+  if (handle === sectionsFocus.entryHandle) return;
+  sectionsFocus.entryHandle = handle;
+  sectionsListeners.forEach((fn) => fn());
+}
+export function getSectionsEntryHandle(): number | null {
+  return sectionsFocus.entryHandle;
+}
+export function useSectionsEntryHandle(): number | null {
+  const [, rerender] = useState(0);
+  useEffect(() => {
+    const fn = () => rerender((t) => t + 1);
+    sectionsListeners.add(fn);
+    return () => {
+      sectionsListeners.delete(fn);
+    };
+  }, []);
+  return sectionsFocus.entryHandle;
+}
+
+// The sidebar's Sections icon - LEFT from the Sections pages' first column goes back to it.
+const sidebarSections: { handle: number | null } = { handle: null };
+const sidebarSectionsListeners = new Set<() => void>();
+export function registerSidebarSections(instance: unknown) {
+  const handle = instance ? findNodeHandle(instance as any) ?? null : null;
+  if (handle === sidebarSections.handle) return;
+  sidebarSections.handle = handle;
+  sidebarSectionsListeners.forEach((fn) => fn());
+}
+export function useSidebarSectionsHandle(): number | null {
+  const [, rerender] = useState(0);
+  useEffect(() => {
+    const fn = () => rerender((t) => t + 1);
+    sidebarSectionsListeners.add(fn);
+    return () => {
+      sidebarSectionsListeners.delete(fn);
+    };
+  }, []);
+  return sidebarSections.handle;
+}

@@ -1,24 +1,27 @@
-import React, { useRef, useState } from "react";
-import { View, StyleSheet, findNodeHandle, NativeModules } from "react-native";
-import { House, Search, TvMinimal, Clapperboard, Library, Settings } from "lucide-react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { View, StyleSheet, findNodeHandle, NativeModules, NativeEventEmitter } from "react-native";
+import { House, Search, LayoutGrid, Library, Settings } from "lucide-react-native";
 import Focusable from "./Focusable";
 import Logo from "./Logo";
 import { SIDEBAR_LOGO, LOGO_SLOT, LOGO_WIDTH } from "../theme";
 import { s } from "../scale";
-import { registerSidebarHome, useSettingsEntryHandle, useLibraryEntryHandle, useHomeEntryHandle } from "../focusRefs";
+import { registerSidebarHome, registerSidebarSections, useSettingsEntryHandle, useLibraryEntryHandle, useHomeEntryHandle, useSectionsEntryHandle, getSectionsEntryHandle } from "../focusRefs";
+import { pushBackHandler } from "../backStack";
+import type { SectionKind } from "../genres";
 
 // "favorites" (Watch Later) and "history" (Watch History) used to be two separate icons/
 // screens here - merged into one "library" entry/screen since they're both just "things this
 // viewer has already engaged with", and having them side by side in one place is more useful
 // than hunting between two icons for the same viewing session.
-export type Section = "home" | "movies" | "series" | "library" | "search" | "settings";
+export type Section = "home" | "sections" | "library" | "search" | "settings";
 
 // v265: clearer icons - a house, a clapperboard for films, a TV for series, shelves for the library.
 const ITEMS: { section: Section; Icon: typeof House }[] = [
   { section: "home", Icon: House },
   { section: "search", Icon: Search },
-  { section: "series", Icon: TvMinimal },
-  { section: "movies", Icon: Clapperboard },
+  // v278: Films and Series became one "Sections" page; which of the two pops out of this icon
+  // (SectionsWheel, drawn by App). It sits in the middle of the five, level with the screen's middle.
+  { section: "sections", Icon: LayoutGrid },
   { section: "library", Icon: Library },
   { section: "settings", Icon: Settings },
 ];
@@ -26,9 +29,13 @@ const ITEMS: { section: Section; Icon: typeof House }[] = [
 interface Props {
   active: Section;
   onSelect: (s: Section) => void;
+  sectionsKind: SectionKind;
+  onSectionsKind: (k: SectionKind) => void;
+  // The Sections icon has focus (the wheel shows) / the wheel is being turned (UP/DOWN switch).
+  onSectionsWheel: (state: { visible: boolean; active: boolean }) => void;
 }
 
-export default function Sidebar({ active, onSelect }: Props) {
+export default function Sidebar({ active, onSelect, sectionsKind, onSectionsKind, onSectionsWheel }: Props) {
   const itemRefs = useRef<Array<View | null>>([]);
   // Refs aren't known until after the first mount, so nextFocusUp/Down (which need a real
   // node handle, not a ref object) can't be set on that first render - this just forces one
@@ -49,6 +56,7 @@ export default function Sidebar({ active, onSelect }: Props) {
     setRefFns.current = ITEMS.map((_, i) => (node: View | null) => {
       itemRefs.current[i] = node;
       if (i === 0) registerSidebarHome(node);
+      if (ITEMS[i].section === "sections") registerSidebarSections(node);
       if (i === ITEMS.length - 1 && node && !hasTriggeredRerender.current) {
         hasTriggeredRerender.current = true;
         forceRerender((t) => t + 1);
@@ -59,6 +67,53 @@ export default function Sidebar({ active, onSelect }: Props) {
   const settingsEntry = useSettingsEntryHandle();
   const libraryEntry = useLibraryEntryHandle();
   const homeEntry = useHomeEntryHandle();
+  const sectionsEntry = useSectionsEntryHandle();
+
+  // The Films/Series wheel: shown while the Sections icon has focus; OK on the icon turns it on,
+  // then UP/DOWN switch (live) and OK / RIGHT go into the page, LEFT / BACK just stop.
+  const [wheelVisible, setWheelVisible] = useState(false);
+  const [wheelActive, setWheelActive] = useState(false);
+  const kindRef = useRef(sectionsKind);
+  kindRef.current = sectionsKind;
+  useEffect(() => {
+    onSectionsWheel({ visible: wheelVisible, active: wheelActive && wheelVisible });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wheelVisible, wheelActive]);
+  const enterPage = () => {
+    setWheelActive(false);
+    // After the page has drawn the chosen kind's tiles.
+    setTimeout(() => {
+      const h = getSectionsEntryHandle();
+      if (h != null) NativeModules.KeyEventBridge?.focusView?.(h);
+    }, 60);
+  };
+  useEffect(() => {
+    if (!wheelActive || !wheelVisible) return;
+    const { KeyEventBridge } = NativeModules;
+    KeyEventBridge?.setDpadNavActive(true);
+    const sub = new NativeEventEmitter(KeyEventBridge).addListener("onNavKey", (event: any) => {
+      const { direction, action } = event as { direction: "up" | "down" | "left" | "right"; action: "down" | "up" };
+      if (action !== "down") return;
+      if (direction === "up") {
+        if (kindRef.current !== "movie") onSectionsKind("movie");
+      } else if (direction === "down") {
+        if (kindRef.current !== "series") onSectionsKind("series");
+      } else if (direction === "right") {
+        KeyEventBridge?.setDpadNavActive(false);
+        enterPage();
+      } else setWheelActive(false);
+    });
+    const popBack = pushBackHandler(() => {
+      setWheelActive(false);
+      return true;
+    }, "SectionsWheel");
+    return () => {
+      sub.remove();
+      popBack();
+      KeyEventBridge?.setDpadNavActive(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wheelActive, wheelVisible]);
   const handleOf = (i: number) => {
     const node = itemRefs.current[i];
     return node ? findNodeHandle(node) ?? undefined : undefined;
@@ -76,7 +131,20 @@ export default function Sidebar({ active, onSelect }: Props) {
             key={section}
             ref={setRefFns.current![i]}
             scaleTo={1.12}
+            onFocusChange={section === "sections" ? (f: boolean) => {
+              setWheelVisible(f);
+              if (!f) setWheelActive(false);
+            } : undefined}
             onPress={() => {
+              if (section === "sections") {
+                if (wheelActive) enterPage();
+                else {
+                  // Opens the page (or goes back to its tiles from a genre) and turns the wheel on.
+                  onSelect("sections");
+                  setWheelActive(true);
+                }
+                return;
+              }
               // v261: Home's icon while Home is already open takes focus to the slider's button
               // (native requestFocus - JS focus() is unreliable on the TV).
               if (section === "home" && active === "home" && homeEntry != null) {
@@ -100,6 +168,8 @@ export default function Sidebar({ active, onSelect }: Props) {
                   ? homeEntry ?? undefined
                 : active === "library"
                   ? libraryEntry ?? undefined
+                : active === "sections"
+                  ? sectionsEntry ?? undefined
                   : undefined
             }
             focusRadius={s(12)}
