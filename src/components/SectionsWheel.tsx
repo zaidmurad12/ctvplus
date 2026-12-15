@@ -31,6 +31,16 @@ export default function SectionsWheel({ visible, active, kind, lang }: Props) {
     Animated.timing(dim, { toValue: active ? 1 : 0, duration: 160, useNativeDriver: true }).start();
   }, [active, dim]);
 
+  // Switching between the two slides the card in from the side it came from.
+  const slide = useRef(new Animated.Value(0)).current;
+  const lastKind = useRef(kind);
+  useEffect(() => {
+    if (lastKind.current === kind) return;
+    slide.setValue(kind === "series" ? s(14) : -s(14));
+    lastKind.current = kind;
+    Animated.timing(slide, { toValue: 0, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [kind, slide]);
+
   const ar = lang === "ar";
   const series = kind === "series";
   const label = (k: SectionKind) => (k === "movie" ? (ar ? "أفلام" : "Films") : ar ? "مسلسلات" : "Series");
@@ -54,7 +64,7 @@ export default function SectionsWheel({ visible, active, kind, lang }: Props) {
             <Other size={s(15)} color="#fff" strokeWidth={2.2} />
             <Text style={styles.sideText}>{label(other)}</Text>
           </View>
-          <View style={styles.card}>
+          <Animated.View style={[styles.card, { transform: [{ translateY: slide }] }]}>
             <View style={styles.tip} />
             <Current size={s(22)} color="#000" strokeWidth={2.2} />
             <Text style={styles.cardText}>{label(kind)}</Text>
@@ -62,7 +72,7 @@ export default function SectionsWheel({ visible, active, kind, lang }: Props) {
               <ChevronUp size={s(14)} color="#000" strokeWidth={3} style={!series ? styles.off : undefined} />
               <ChevronDown size={s(14)} color="#000" strokeWidth={3} style={series ? styles.off : undefined} />
             </View>
-          </View>
+          </Animated.View>
         </View>
       </Animated.View>
     </View>

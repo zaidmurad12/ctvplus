@@ -31,8 +31,8 @@ interface Props {
   onSelect: (s: Section) => void;
   sectionsKind: SectionKind;
   onSectionsKind: (k: SectionKind) => void;
-  // The Sections icon has focus (the wheel shows) / the wheel is being turned (UP/DOWN switch).
-  onSectionsWheel: (state: { visible: boolean; active: boolean }) => void;
+  // The wheel is open, and the option it is on.
+  onSectionsWheel: (state: { visible: boolean; active: boolean; pick: SectionKind }) => void;
 }
 
 export default function Sidebar({ active, onSelect, sectionsKind, onSectionsKind, onSectionsWheel }: Props) {
@@ -69,36 +69,44 @@ export default function Sidebar({ active, onSelect, sectionsKind, onSectionsKind
   const homeEntry = useHomeEntryHandle();
   const sectionsEntry = useSectionsEntryHandle();
 
-  // The Films/Series wheel: shown while the Sections icon has focus; OK on the icon turns it on,
-  // then UP/DOWN switch (live) and OK / RIGHT go into the page, LEFT / BACK just stop.
-  const [wheelVisible, setWheelVisible] = useState(false);
+  // v280: the Films/Series wheel opens when OK is pressed on the Sections icon. UP/DOWN then move
+  // between the two right away (only the wheel changes), and RIGHT or OK opens the one it is on;
+  // LEFT / BACK close it without changing anything.
   const [wheelActive, setWheelActive] = useState(false);
-  const kindRef = useRef(sectionsKind);
-  kindRef.current = sectionsKind;
+  const [pick, setPick] = useState<SectionKind>(sectionsKind);
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
   useEffect(() => {
-    onSectionsWheel({ visible: wheelVisible, active: wheelActive && wheelVisible });
+    onSectionsWheel({ visible: wheelActive, active: wheelActive, pick });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wheelVisible, wheelActive]);
+  }, [wheelActive, pick]);
+  const openWheel = () => {
+    setPick(sectionsKind);
+    setWheelActive(true);
+  };
   const enterPage = () => {
     setWheelActive(false);
-    // After the page has drawn the chosen kind's tiles.
-    setTimeout(() => {
+    onSectionsKind(pickRef.current);
+    onSelect("sections");
+    // Once the page has drawn the chosen kind's tiles (the first visit also loads the page itself).
+    let tries = 0;
+    const tryFocus = () => {
       const h = getSectionsEntryHandle();
       if (h != null) NativeModules.KeyEventBridge?.focusView?.(h);
-    }, 60);
+      else if (++tries < 8) setTimeout(tryFocus, 120);
+    };
+    setTimeout(tryFocus, 80);
   };
   useEffect(() => {
-    if (!wheelActive || !wheelVisible) return;
+    if (!wheelActive) return;
     const { KeyEventBridge } = NativeModules;
     KeyEventBridge?.setDpadNavActive(true);
     const sub = new NativeEventEmitter(KeyEventBridge).addListener("onNavKey", (event: any) => {
       const { direction, action } = event as { direction: "up" | "down" | "left" | "right"; action: "down" | "up" };
       if (action !== "down") return;
-      if (direction === "up") {
-        if (kindRef.current !== "movie") onSectionsKind("movie");
-      } else if (direction === "down") {
-        if (kindRef.current !== "series") onSectionsKind("series");
-      } else if (direction === "right") {
+      if (direction === "up") setPick("movie");
+      else if (direction === "down") setPick("series");
+      else if (direction === "right") {
         KeyEventBridge?.setDpadNavActive(false);
         enterPage();
       } else setWheelActive(false);
@@ -113,7 +121,7 @@ export default function Sidebar({ active, onSelect, sectionsKind, onSectionsKind
       KeyEventBridge?.setDpadNavActive(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wheelActive, wheelVisible]);
+  }, [wheelActive]);
   const handleOf = (i: number) => {
     const node = itemRefs.current[i];
     return node ? findNodeHandle(node) ?? undefined : undefined;
@@ -132,17 +140,12 @@ export default function Sidebar({ active, onSelect, sectionsKind, onSectionsKind
             ref={setRefFns.current![i]}
             scaleTo={1.12}
             onFocusChange={section === "sections" ? (f: boolean) => {
-              setWheelVisible(f);
               if (!f) setWheelActive(false);
             } : undefined}
             onPress={() => {
               if (section === "sections") {
                 if (wheelActive) enterPage();
-                else {
-                  // Opens the page (or goes back to its tiles from a genre) and turns the wheel on.
-                  onSelect("sections");
-                  setWheelActive(true);
-                }
+                else openWheel();
                 return;
               }
               // v261: Home's icon while Home is already open takes focus to the slider's button

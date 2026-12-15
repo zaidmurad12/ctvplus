@@ -276,7 +276,7 @@ export default function App() {
   // the genre opened from it. Closing a genre puts focus back on the tile it was opened from.
   const [sectionsKind, setSectionsKindState] = useState<SectionKind>("movie");
   const [selectedGenre, setSelectedGenre] = useState<Genre | null>(null);
-  const [sectionsWheel, setSectionsWheel] = useState({ visible: false, active: false });
+  const [sectionsWheel, setSectionsWheel] = useState<{ visible: boolean; active: boolean; pick: SectionKind }>({ visible: false, active: false, pick: "movie" });
   const lastGenreTile = useRef<number | null>(null);
   const setSectionsKind = useCallback((k: SectionKind) => {
     setSelectedGenre(null);
@@ -1045,7 +1045,7 @@ export default function App() {
                   <>
                     <FocusBlockView blocked={!!selectedGenre} style={StyleSheet.absoluteFill}>
                       <Suspense fallback={<ScreenLoader />}>
-                        <SectionsScreen kind={sectionsKind} lang={lang} onOpenGenre={setSelectedGenre} onTileFocus={onGenreTileFocus} />
+                        <SectionsScreen kind={sectionsKind} lang={lang} onOpenGenre={setSelectedGenre} onTileFocus={onGenreTileFocus} covered={!!selectedGenre} />
                       </Suspense>
                     </FocusBlockView>
                     {selectedGenre && (
@@ -1117,7 +1117,7 @@ export default function App() {
             {/* v278: Films / Series popping out of the sidebar's Sections icon - drawn last so it sits
                 over the page (it holds nothing focusable; Sidebar takes the keys). */}
             <Suspense fallback={null}>
-              <SectionsWheel visible={sectionsWheel.visible} active={sectionsWheel.active} kind={sectionsKind} lang={lang} />
+              <SectionsWheel visible={sectionsWheel.visible} active={sectionsWheel.active} kind={sectionsWheel.pick} lang={lang} />
             </Suspense>
           </View>
           </FocusScopeContext.Provider>
