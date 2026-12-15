@@ -4,7 +4,8 @@ import { ActivityIndicator, AppState, BackHandler, Image, NativeModules, findNod
 import type { SelectedPerson } from "./src/screens/PersonScreen";
 import type { Category } from "./src/api";
 import type { HomeScreenHandle } from "./src/screens/HomeScreen";
-import type { Section } from "./src/components/Sidebar";
+import type { Section, WheelState } from "./src/components/Sidebar";
+import type { SettingsTab } from "./src/settingsTabs";
 import type { Genre, SectionKind } from "./src/genres";
 import { fetchMovies, setAvailableOnly, fetchEpisodePlayback, movieUrl, posterUrl, Episode, Movie, MoviesResponse, Season, StreamServer } from "./src/api";
 import { pickBestServers } from "./src/streamSelect";
@@ -50,7 +51,7 @@ const CategoryScreen = React.lazy(() => import("./src/screens/CategoryScreen"));
 const LibraryScreen = React.lazy(() => import("./src/screens/LibraryScreen"));
 const SectionsScreen = React.lazy(() => import("./src/screens/SectionsScreen"));
 const GenreScreen = React.lazy(() => import("./src/screens/GenreScreen"));
-const SectionsWheel = React.lazy(() => import("./src/components/SectionsWheel"));
+const SidebarWheel = React.lazy(() => import("./src/components/SidebarWheel"));
 const VideoPlayerScreen = React.lazy(() => import("./src/screens/VideoPlayer"));
 const Sidebar = React.lazy(() => import("./src/components/Sidebar"));
 
@@ -276,7 +277,12 @@ export default function App() {
   // the genre opened from it. Closing a genre puts focus back on the tile it was opened from.
   const [sectionsKind, setSectionsKindState] = useState<SectionKind>("movie");
   const [selectedGenre, setSelectedGenre] = useState<Genre | null>(null);
-  const [sectionsWheel, setSectionsWheel] = useState<{ visible: boolean; active: boolean; pick: SectionKind }>({ visible: false, active: false, pick: "movie" });
+  // The list popping out of the Sections / Settings icon (see Sidebar / SidebarWheel).
+  const [wheel, setWheel] = useState<WheelState>({ kind: null, options: [], index: 0, anchorY: 0 });
+  // v283: which part of Settings is open (picked from the Settings icon's list).
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("system");
+  // Closing keeps the last options so the list can fade out instead of vanishing.
+  const onWheel = useCallback((w: WheelState) => setWheel((prev) => (w.kind ? w : { ...prev, kind: null })), []);
   const lastGenreTile = useRef<number | null>(null);
   const setSectionsKind = useCallback((k: SectionKind) => {
     setSelectedGenre(null);
@@ -1015,9 +1021,12 @@ export default function App() {
                   <Sidebar
                     active={section}
                     onSelect={handleSelectSection}
+                    lang={lang}
                     sectionsKind={sectionsKind}
                     onSectionsKind={setSectionsKind}
-                    onSectionsWheel={setSectionsWheel}
+                    settingsTab={settingsTab}
+                    onSettingsTab={setSettingsTab}
+                    onWheel={onWheel}
                   />
                 </Suspense>
                 <View style={[StyleSheet.absoluteFill, (section !== "home" || !!selectedCategory) && styles.sectionHidden]}>
@@ -1083,6 +1092,7 @@ export default function App() {
                 <View style={[StyleSheet.absoluteFill, section !== "settings" && styles.sectionHidden]}>
                   <Suspense fallback={<ScreenLoader />}>
                     <SettingsScreen
+                      tab={settingsTab}
                       lang={lang}
                       onChangeLang={setLang}
                       contentLang={contentLangPref}
@@ -1114,10 +1124,10 @@ export default function App() {
                 </Suspense>
               </View>
             )}
-            {/* v278: Films / Series popping out of the sidebar's Sections icon - drawn last so it sits
+            {/* v278/v283: the list popping out of the sidebar's Sections / Settings icon - drawn last so it sits
                 over the page (it holds nothing focusable; Sidebar takes the keys). */}
             <Suspense fallback={null}>
-              <SectionsWheel visible={sectionsWheel.visible} active={sectionsWheel.active} kind={sectionsWheel.pick} lang={lang} />
+              <SidebarWheel visible={wheel.kind != null} options={wheel.options} index={wheel.index} anchorY={wheel.anchorY} />
             </Suspense>
           </View>
           </FocusScopeContext.Provider>

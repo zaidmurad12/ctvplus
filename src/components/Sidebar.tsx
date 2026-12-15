@@ -1,13 +1,26 @@
 import React, { useEffect, useRef, useState } from "react";
-import { View, StyleSheet, findNodeHandle, NativeModules, NativeEventEmitter } from "react-native";
-import { House, Search, LayoutGrid, Library, Settings } from "lucide-react-native";
+import { View, StyleSheet, findNodeHandle, NativeModules, NativeEventEmitter, Dimensions } from "react-native";
+import { House, Search, LayoutGrid, Library, Settings, Clapperboard, TvMinimal } from "lucide-react-native";
 import Focusable from "./Focusable";
 import Logo from "./Logo";
 import { SIDEBAR_LOGO, LOGO_SLOT, LOGO_WIDTH } from "../theme";
 import { s } from "../scale";
-import { registerSidebarHome, registerSidebarSections, useSettingsEntryHandle, useLibraryEntryHandle, useHomeEntryHandle, useSectionsEntryHandle, getSectionsEntryHandle } from "../focusRefs";
+import {
+  registerSidebarHome,
+  registerSidebarSections,
+  registerSidebarSettings,
+  useLibraryEntryHandle,
+  useHomeEntryHandle,
+  useSectionsEntryHandle,
+  useSettingsEntryHandle,
+  getSectionsEntryHandle,
+  getSettingsEntryHandle,
+} from "../focusRefs";
 import { pushBackHandler } from "../backStack";
 import type { SectionKind } from "../genres";
+import { SETTINGS_TABS, type SettingsTab } from "../settingsTabs";
+import type { WheelOption } from "./SidebarWheel";
+import type { Lang } from "../i18n";
 
 // "favorites" (Watch Later) and "history" (Watch History) used to be two separate icons/
 // screens here - merged into one "library" entry/screen since they're both just "things this
@@ -15,27 +28,42 @@ import type { SectionKind } from "../genres";
 // than hunting between two icons for the same viewing session.
 export type Section = "home" | "sections" | "library" | "search" | "settings";
 
-// v265: clearer icons - a house, a clapperboard for films, a TV for series, shelves for the library.
+// v265: clearer icons - a house, shelves for the library. v278: Films and Series became one
+// "Sections" page; v283: Settings sits on its own lower down (not at the very bottom). Both open a
+// short list next to the icon (SidebarWheel, drawn by App) to pick what to show.
 const ITEMS: { section: Section; Icon: typeof House }[] = [
   { section: "home", Icon: House },
   { section: "search", Icon: Search },
-  // v278: Films and Series became one "Sections" page; which of the two pops out of this icon
-  // (SectionsWheel, drawn by App). It sits in the middle of the five, level with the screen's middle.
   { section: "sections", Icon: LayoutGrid },
   { section: "library", Icon: Library },
   { section: "settings", Icon: Settings },
 ];
+const SETTINGS_INDEX = ITEMS.length - 1;
+const BTN = s(46);
+// The Settings icon's distance from the bottom of the screen.
+const SETTINGS_BOTTOM = s(96);
+
+type WheelKind = "sections" | "settings";
+export interface WheelState {
+  kind: WheelKind | null;
+  options: WheelOption[];
+  index: number;
+  anchorY: number;
+}
 
 interface Props {
   active: Section;
+  lang: Lang;
   onSelect: (s: Section) => void;
   sectionsKind: SectionKind;
   onSectionsKind: (k: SectionKind) => void;
-  // The wheel is open, and the option it is on.
-  onSectionsWheel: (state: { visible: boolean; active: boolean; pick: SectionKind }) => void;
+  settingsTab: SettingsTab;
+  onSettingsTab: (t: SettingsTab) => void;
+  // What the pop-out list shows (kind null = closed).
+  onWheel: (state: WheelState) => void;
 }
 
-export default function Sidebar({ active, onSelect, sectionsKind, onSectionsKind, onSectionsWheel }: Props) {
+export default function Sidebar({ active, lang, onSelect, sectionsKind, onSectionsKind, settingsTab, onSettingsTab, onWheel }: Props) {
   const itemRefs = useRef<Array<View | null>>([]);
   // Refs aren't known until after the first mount, so nextFocusUp/Down (which need a real
   // node handle, not a ref object) can't be set on that first render - this just forces one
@@ -45,18 +73,15 @@ export default function Sidebar({ active, onSelect, sectionsKind, onSectionsKind
 
   // `ref={(node) => ...}` written inline would build a brand-new function every render,
   // and React detaches+reattaches a ref whenever its identity changes - on *every* render,
-  // not just mount. That called forceRerender on every single render unconditionally,
-  // which is an infinite render loop: the crash-on-launch this replaces (Sidebar mounts the
-  // instant "continue as guest" is pressed, so it happened almost immediately). Building
-  // each callback once and reusing the same function identity every render means React only
-  // calls it on genuine mount/unmount, and the trigger-once guard makes the extra render
-  // fire exactly once even then.
+  // not just mount. Building each callback once means React only calls it on genuine
+  // mount/unmount, and the trigger-once guard makes the extra render fire exactly once.
   const setRefFns = useRef<Array<(node: View | null) => void> | null>(null);
   if (setRefFns.current === null) {
     setRefFns.current = ITEMS.map((_, i) => (node: View | null) => {
       itemRefs.current[i] = node;
       if (i === 0) registerSidebarHome(node);
       if (ITEMS[i].section === "sections") registerSidebarSections(node);
+      if (ITEMS[i].section === "settings") registerSidebarSettings(node);
       if (i === ITEMS.length - 1 && node && !hasTriggeredRerender.current) {
         hasTriggeredRerender.current = true;
         forceRerender((t) => t + 1);
@@ -69,62 +94,140 @@ export default function Sidebar({ active, onSelect, sectionsKind, onSectionsKind
   const homeEntry = useHomeEntryHandle();
   const sectionsEntry = useSectionsEntryHandle();
 
-  // v280: the Films/Series wheel opens when OK is pressed on the Sections icon. UP/DOWN then move
-  // between the two right away (only the wheel changes), and RIGHT or OK opens the one it is on;
-  // LEFT / BACK close it without changing anything.
-  const [wheelActive, setWheelActive] = useState(false);
-  const [pick, setPick] = useState<SectionKind>(sectionsKind);
-  const pickRef = useRef(pick);
-  pickRef.current = pick;
+  // Where each icon's middle sits on screen (the list is centred on it).
+  const iconY = useRef<number[]>([]);
+
+  const ar = lang === "ar";
+  const optionsFor = (kind: WheelKind): WheelOption[] =>
+    kind === "sections"
+      ? [
+          { key: "movie", label: ar ? "أفلام" : "Films", Icon: Clapperboard },
+          { key: "series", label: ar ? "مسلسلات" : "Series", Icon: TvMinimal },
+        ]
+      : SETTINGS_TABS.map((t) => ({ key: t.key, label: ar ? t.ar : t.en, Icon: t.Icon }));
+
+  // v280/v283: OK on the Sections or Settings icon opens its list; UP/DOWN move through it right
+  // away (only the list changes), RIGHT or OK opens the option it is on; LEFT / BACK close it.
+  const [wheel, setWheel] = useState<WheelKind | null>(null);
+  const [pick, setPick] = useState(0);
+  const stateRef = useRef({ wheel, pick });
+  stateRef.current = { wheel, pick };
   useEffect(() => {
-    onSectionsWheel({ visible: wheelActive, active: wheelActive, pick });
+    const options = wheel ? optionsFor(wheel) : [];
+    const i = wheel ? ITEMS.findIndex((it) => it.section === wheel) : -1;
+    onWheel({ kind: wheel, options, index: pick, anchorY: i === SETTINGS_INDEX ? settingsIconY() : i >= 0 ? iconY.current[i] ?? 0 : 0 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wheelActive, pick]);
-  const openWheel = () => {
-    setPick(sectionsKind);
-    setWheelActive(true);
+  }, [wheel, pick, lang]);
+  const openWheel = (kind: WheelKind) => {
+    setPick(
+      kind === "sections" ? (sectionsKind === "series" ? 1 : 0) : Math.max(0, SETTINGS_TABS.findIndex((t) => t.key === settingsTab))
+    );
+    setWheel(kind);
   };
   const enterPage = () => {
-    setWheelActive(false);
-    onSectionsKind(pickRef.current);
-    onSelect("sections");
-    // Once the page has drawn the chosen kind's tiles (the first visit also loads the page itself).
+    const { wheel: kind, pick: i } = stateRef.current;
+    if (!kind) return;
+    setWheel(null);
+    if (kind === "sections") onSectionsKind(i === 1 ? "series" : "movie");
+    else onSettingsTab(SETTINGS_TABS[i].key);
+    onSelect(kind);
+    // Once the page has drawn what was picked (the first visit also loads the page itself).
+    const entry = kind === "sections" ? getSectionsEntryHandle : getSettingsEntryHandle;
     let tries = 0;
     const tryFocus = () => {
-      const h = getSectionsEntryHandle();
+      const h = entry();
       if (h != null) NativeModules.KeyEventBridge?.focusView?.(h);
       else if (++tries < 8) setTimeout(tryFocus, 120);
     };
-    setTimeout(tryFocus, 80);
+    setTimeout(tryFocus, 120);
   };
   useEffect(() => {
-    if (!wheelActive) return;
+    if (!wheel) return;
+    const count = optionsFor(wheel).length;
     const { KeyEventBridge } = NativeModules;
     KeyEventBridge?.setDpadNavActive(true);
     const sub = new NativeEventEmitter(KeyEventBridge).addListener("onNavKey", (event: any) => {
       const { direction, action } = event as { direction: "up" | "down" | "left" | "right"; action: "down" | "up" };
       if (action !== "down") return;
-      if (direction === "up") setPick("movie");
-      else if (direction === "down") setPick("series");
+      if (direction === "up") setPick((p) => Math.max(0, p - 1));
+      else if (direction === "down") setPick((p) => Math.min(count - 1, p + 1));
       else if (direction === "right") {
         KeyEventBridge?.setDpadNavActive(false);
         enterPage();
-      } else setWheelActive(false);
+      } else setWheel(null);
     });
     const popBack = pushBackHandler(() => {
-      setWheelActive(false);
+      setWheel(null);
       return true;
-    }, "SectionsWheel");
+    }, "SidebarWheel");
     return () => {
       sub.remove();
       popBack();
       KeyEventBridge?.setDpadNavActive(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wheelActive]);
+  }, [wheel]);
   const handleOf = (i: number) => {
     const node = itemRefs.current[i];
     return node ? findNodeHandle(node) ?? undefined : undefined;
+  };
+
+  const renderItem = (i: number) => {
+    const { section, Icon } = ITEMS[i];
+    const hasWheel = section === "sections" || section === "settings";
+    return (
+      <Focusable
+        key={section}
+        ref={setRefFns.current![i]}
+        scaleTo={1.12}
+        onFocusChange={
+          hasWheel
+            ? (f: boolean) => {
+                if (!f && stateRef.current.wheel === section) setWheel(null);
+              }
+            : undefined
+        }
+        onPress={() => {
+          if (hasWheel) {
+            if (wheel === section) enterPage();
+            else openWheel(section as WheelKind);
+            return;
+          }
+          // v261: Home's icon while Home is already open takes focus to the slider's button
+          // (native requestFocus - JS focus() is unreliable on the TV).
+          if (section === "home" && active === "home" && homeEntry != null) {
+            NativeModules.KeyEventBridge?.focusView?.(homeEntry);
+            return;
+          }
+          onSelect(section);
+        }}
+        style={styles.btn}
+        // Explicit vertical routing instead of Android's geometric guess, clamped at both ends.
+        nextFocusUp={i > 0 ? handleOf(i - 1) : handleOf(0)}
+        nextFocusDown={i < ITEMS.length - 1 ? handleOf(i + 1) : handleOf(ITEMS.length - 1)}
+        nextFocusRight={
+          active === "settings"
+            ? settingsEntry ?? undefined
+            : active === "home"
+              ? homeEntry ?? undefined
+              : active === "library"
+                ? libraryEntry ?? undefined
+                : active === "sections"
+                  ? sectionsEntry ?? undefined
+                  : undefined
+        }
+        focusRadius={s(12)}
+        clipFocusOverflow
+      >
+        {(focused: boolean) => (
+          <View style={[styles.btnInner, active === section && !focused && styles.btnActiveInner, focused && styles.btnFocused]}>
+            <Icon size={s(21)} color={focused ? "#000" : active === section ? "#fff" : "rgba(255,255,255,0.55)"} strokeWidth={active === section || focused ? 2.3 : 2} />
+            {/* The open section: a short white line under its icon. */}
+            {active === section && !focused && <View style={styles.activeMark} />}
+          </View>
+        )}
+      </Focusable>
+    );
   };
 
   return (
@@ -134,71 +237,24 @@ export default function Sidebar({ active, onSelect, sectionsKind, onSectionsKind
         <Logo height={SIDEBAR_LOGO.height} maxWidth={LOGO_WIDTH} />
       </View>
       <View style={styles.iconsWrap}>
-        {ITEMS.map(({ section, Icon }, i) => (
-          <Focusable
-            key={section}
-            ref={setRefFns.current![i]}
-            scaleTo={1.12}
-            onFocusChange={section === "sections" ? (f: boolean) => {
-              if (!f) setWheelActive(false);
-            } : undefined}
-            onPress={() => {
-              if (section === "sections") {
-                if (wheelActive) enterPage();
-                else openWheel();
-                return;
-              }
-              // v261: Home's icon while Home is already open takes focus to the slider's button
-              // (native requestFocus - JS focus() is unreliable on the TV).
-              if (section === "home" && active === "home" && homeEntry != null) {
-                NativeModules.KeyEventBridge?.focusView?.(homeEntry);
-                return;
-              }
-              onSelect(section);
+        {ITEMS.slice(0, SETTINGS_INDEX).map((_, i) => (
+          <View
+            key={ITEMS[i].section}
+            onLayout={(e) => {
+              iconY.current[i] = e.nativeEvent.layout.y + BTN / 2;
             }}
-            style={styles.btn}
-            // Explicit vertical routing instead of Android's geometric guess - the sidebar's
-            // 6 icons are close enough together that nearest-neighbor sometimes picked a
-            // non-adjacent one (reported as "up" from the 2nd icon landing on the last one).
-            // Clamped at both ends (self-reference) so up from the top / down from the bottom
-            // is a no-op instead of wrapping around.
-            nextFocusUp={i > 0 ? handleOf(i - 1) : handleOf(0)}
-            nextFocusDown={i < ITEMS.length - 1 ? handleOf(i + 1) : handleOf(ITEMS.length - 1)}
-            nextFocusRight={
-              section === "settings" && active === "settings"
-                ? settingsEntry ?? undefined
-                : active === "home"
-                  ? homeEntry ?? undefined
-                : active === "library"
-                  ? libraryEntry ?? undefined
-                : active === "sections"
-                  ? sectionsEntry ?? undefined
-                  : undefined
-            }
-            focusRadius={s(12)}
-            clipFocusOverflow
           >
-            {(focused: boolean) => (
-              // No focusShadowTight - btnFocused already turns this solid white, and a white
-              // glow behind an already-white fill is redundant at best (rendered as a visible
-              // hatch artifact on at least one real device).
-              <View
-                style={[
-                  styles.btnInner,
-                  active === section && !focused && styles.btnActiveInner,
-                  focused && styles.btnFocused,
-                ]}
-              >
-                <Icon size={s(21)} color={focused ? "#000" : active === section ? "#fff" : "rgba(255,255,255,0.55)"} strokeWidth={active === section || focused ? 2.3 : 2} />
-                {/* The open section: a short white line under its icon. */}
-                {active === section && !focused && <View style={styles.activeMark} />}
-              </View>
-            )}
-          </Focusable>
+            {renderItem(i)}
+          </View>
         ))}
       </View>
+      <View style={styles.settingsSlot}>{renderItem(SETTINGS_INDEX)}</View>
     </View>
   );
+}
+// The Settings icon's middle on screen (it sits at a fixed distance from the bottom).
+export function settingsIconY(): number {
+  return Dimensions.get("window").height - SETTINGS_BOTTOM - BTN / 2;
 }
 
 const styles = StyleSheet.create({
@@ -222,7 +278,8 @@ const styles = StyleSheet.create({
   // scale than the default (0.9) this was tuned against.
   logo: { position: "absolute", top: s(SIDEBAR_LOGO.top), left: s(LOGO_SLOT.left), width: s(LOGO_SLOT.width), alignItems: "flex-start" },
   iconsWrap: { flex: 1, alignItems: "center", justifyContent: "center", gap: s(16) },
-  btn: { width: s(46), height: s(46) },
+  btn: { width: BTN, height: BTN },
+  settingsSlot: { position: "absolute", bottom: SETTINGS_BOTTOM, left: 0, right: 0, alignItems: "center" },
   // A background from the first frame (transparent): one set only later drew square on Android.
   btnInner: {
     width: s(46),

@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, Image, ScrollView, StyleSheet, findNodeHandle, NativeEventEmitter, NativeModules, Linking, ActivityIndicator } from "react-native";
-import { Check, Settings as SettingsIcon, Captions, ChevronLeft, Download, RefreshCw, Clapperboard, UserRound, Trash2 } from "lucide-react-native";
+import { Check, Download, RefreshCw, Trash2 } from "lucide-react-native";
 import AccountPanel from "../components/AccountPanel";
 import Toggle from "../components/Toggle";
 import Focusable from "../components/Focusable";
@@ -9,7 +9,8 @@ import PageTitle from "../components/PageTitle";
 import { s, fs, UI_SCALE_OPTIONS } from "../scale";
 import { Lang, t } from "../i18n";
 import type { ContentLangPref } from "../contentLang";
-import { registerSettingsEntry, useSidebarHomeHandle } from "../focusRefs";
+import { registerSettingsEntry, useSidebarSettingsHandle } from "../focusRefs";
+import { SETTINGS_TABS, type SettingsTab } from "../settingsTabs";
 import { pushBackHandler } from "../backStack";
 import { fetchAppUpdate, AppUpdateInfo, fetchMoviesPage, posterUrl } from "../api";
 import LinearGradient from "react-native-linear-gradient";
@@ -32,9 +33,10 @@ import {
   SubtitleLanguage,
 } from "../subtitleSettings";
 
-type Tab = "system" | "content" | "subtitles" | "account";
 
 interface Props {
+  // v283: the part to show - picked from the list at the sidebar's Settings icon.
+  tab: SettingsTab;
   lang: Lang;
   onChangeLang: (lang: Lang) => void;
   contentLang: ContentLangPref;
@@ -102,7 +104,6 @@ function useHandleGroup<K extends string>(keys: readonly K[]) {
   };
 }
 
-const NAV_KEYS = ["system", "content", "subtitles", "account"] as const;
 const SYSTEM_KEYS = ["lang", "contentLang", "uiSize", "update"] as const;
 const CONTENT_KEYS = ["onlyAvailable", "familyFilter", "clearHistory"] as const;
 const SUBTITLE_KEYS = ["language", "font", "weight", "size", "color", "background"] as const;
@@ -111,8 +112,7 @@ const ACCOUNT_KEYS = ["first"] as const;
 // Two-pane layout (a fixed nav rail + a scrollable content panel) instead of pill tabs across
 // the top - closer to how an actual TV settings app (or System Preferences) is organized, and
 // gives the tab list room to grow past two entries without crowding a single row.
-export default function SettingsScreen({ lang, onChangeLang, contentLang, onChangeContentLang, subtitleSettings, onChangeSubtitleSettings, uiScale, onChangeUiScale, onlyAvailable, onChangeOnlyAvailable, familyFilter, onChangeFamilyFilter, onClearHistory, onBack, active }: Props) {
-  const [tab, setTab] = useState<Tab>("system");
+export default function SettingsScreen({ tab, lang, onChangeLang, contentLang, onChangeContentLang, subtitleSettings, onChangeSubtitleSettings, uiScale, onChangeUiScale, onlyAvailable, onChangeOnlyAvailable, familyFilter, onChangeFamilyFilter, onClearHistory, onBack, active }: Props) {
   // The subtitle preview sits on a real film still (a popular title's backdrop) - the bundled
   // picture stays as the fallback (offline, or if the fetch fails).
   const [previewUri, setPreviewUri] = useState<string | null>(null);
@@ -161,115 +161,46 @@ export default function SettingsScreen({ lang, onChangeLang, contentLang, onChan
     }, "SettingsScreen");
   }, [onBack, active]);
 
-  const homeHandle = useSidebarHomeHandle();
-  const nav = useHandleGroup(NAV_KEYS);
+  const sidebarSettings = useSidebarSettingsHandle();
   const system = useHandleGroup(SYSTEM_KEYS);
   const subtitle = useHandleGroup(SUBTITLE_KEYS);
   const content = useHandleGroup(CONTENT_KEYS);
   const accountRows = useHandleGroup(ACCOUNT_KEYS);
-  // RIGHT from the nav rail always lands on the open tab's first row (was left to Android's
-  // nearest-neighbor guess, which picked whichever row happened to sit level with the nav item).
-  const firstRowHandle =
-    tab === "system"
-      ? system.handleOf("lang")
-      : tab === "content"
-        ? content.handleOf("onlyAvailable")
-        : tab === "account"
-          ? accountRows.handleOf("first")
-          : subtitle.handleOf("language");
-  // RIGHT from the nav rail still landed on the System tab's last row (the available-titles toggle)
-  // on the TV, despite the explicit nextFocusRight. Backstop: a row other than the first that takes
-  // focus straight from the nav rail hands it on to the first row.
-  const systemNavRef = useRef((node: View | null) => {
-    nav.setRef("system")(node);
-    registerSettingsEntry(node);
-  }).current;
-  const navLeftAt = useRef(0);
-  const onNavFocusChange = (focused: boolean) => {
-    if (!focused) navLeftAt.current = Date.now();
-  };
-  const toFirstRowIfFromNav = (focused: boolean) => {
-    if (focused && Date.now() - navLeftAt.current < 400) {
-      navLeftAt.current = 0;
-      system.focus("lang");
-    }
-  };
-  const toFirstContentRowIfFromNav = (focused: boolean) => {
-    if (focused && Date.now() - navLeftAt.current < 400) {
-      navLeftAt.current = 0;
-      content.focus("onlyAvailable");
-    }
-  };
-
-  // Entering Settings always starts on the first tab with focus on it. This screen stays mounted
-  // (hidden) between visits, so the nav item's hasTVPreferredFocus only ever took effect on the
-  // very first one - later entries landed wherever Android's nearest-neighbor guess put focus
-  // coming from the sidebar (reported as starting on the second tab).
+  // The open part's first row: RIGHT from the sidebar lands there, and it takes focus whenever a
+  // part is opened (Settings stays mounted, hidden, between visits).
+  const firstRow = useCallback(() => {
+    if (tab === "system") return { handle: system.handleOf("lang"), focus: () => system.focus("lang") };
+    if (tab === "content") return { handle: content.handleOf("onlyAvailable"), focus: () => content.focus("onlyAvailable") };
+    if (tab === "account") return { handle: accountRows.handleOf("first"), focus: () => accountRows.focus("first") };
+    return { handle: subtitle.handleOf("language"), focus: () => subtitle.focus("language") };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
   useEffect(() => {
     if (!active) return;
-    setTab("system");
-    const timers = [60, 200, 450].map((ms) => setTimeout(() => nav.focus("system"), ms));
+    const timers = [80, 220, 480].map((ms) =>
+      setTimeout(() => {
+        const row = firstRow();
+        if (row.handle != null) registerSettingsEntry(row.handle);
+        if (ms === 80) row.focus();
+      }, ms)
+    );
     return () => timers.forEach(clearTimeout);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on entering (active -> true)
-  }, [active]);
+  }, [active, tab, firstRow]);
+  const tabInfo = SETTINGS_TABS.find((x) => x.key === tab) ?? SETTINGS_TABS[0];
+  const TabIcon = tabInfo.Icon;
 
   return (
     <View style={styles.root}>
-      <View style={styles.nav}>
-        <View style={styles.pageTitleRow}>
-          <PageTitle title={t("settings", lang)} offsetLeft={spacing.contentStart + s(24)} />
-        </View>
-        <NavItem
-          ref={systemNavRef}
-          label={t("settingsTabSystem", lang)}
-          Icon={SettingsIcon}
-          active={tab === "system"}
-          onPress={() => setTab("system")}
-          onFocusChange={onNavFocusChange}
-          hasTVPreferredFocus
-          nextFocusUp={nav.handleOf("system")}
-          nextFocusDown={nav.handleOf("content")}
-          nextFocusLeft={homeHandle ?? undefined}
-          nextFocusRight={firstRowHandle}
-        />
-        <NavItem
-          ref={nav.setRef("content")}
-          label={lang === "ar" ? "إعدادات المحتوى" : "Content Settings"}
-          Icon={Clapperboard}
-          active={tab === "content"}
-          onPress={() => setTab("content")}
-          onFocusChange={onNavFocusChange}
-          nextFocusUp={nav.handleOf("system")}
-          nextFocusDown={nav.handleOf("subtitles")}
-          nextFocusLeft={homeHandle ?? undefined}
-          nextFocusRight={firstRowHandle}
-        />
-        <NavItem
-          ref={nav.setRef("subtitles")}
-          label={t("settingsTabSubtitles", lang)}
-          Icon={Captions}
-          active={tab === "subtitles"}
-          onPress={() => setTab("subtitles")}
-          onFocusChange={onNavFocusChange}
-          nextFocusUp={nav.handleOf("content")}
-          nextFocusDown={nav.handleOf("account")}
-          nextFocusLeft={homeHandle ?? undefined}
-          nextFocusRight={firstRowHandle}
-        />
-        <NavItem
-          ref={nav.setRef("account")}
-          label={lang === "ar" ? "الحساب" : "Account"}
-          Icon={UserRound}
-          active={tab === "account"}
-          onPress={() => setTab("account")}
-          onFocusChange={onNavFocusChange}
-          nextFocusUp={nav.handleOf("subtitles")}
-          nextFocusDown={nav.handleOf("account")}
-          nextFocusLeft={homeHandle ?? undefined}
-          nextFocusRight={firstRowHandle}
-        />
+      {/* v283: no list of parts here any more - the page's name, and the part open beside it, stay
+          pinned on the logo's line. */}
+      <View style={styles.pageTitleRow}>
+        <PageTitle title={t("settings", lang)} offsetLeft={0}>
+          <View style={styles.tabTag}>
+            <TabIcon size={s(15)} color="#000" strokeWidth={2.4} />
+            <Text style={styles.tabTagText}>{lang === "ar" ? tabInfo.ar : tabInfo.en}</Text>
+          </View>
+        </PageTitle>
       </View>
-
       <View style={styles.panel}>
         {tab === "system" ? (
           <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -285,7 +216,7 @@ export default function SettingsScreen({ lang, onChangeLang, contentLang, onChan
                   onChange={onChangeLang}
                   nextFocusUp={system.handleOf("lang")}
                   nextFocusDown={system.handleOf("contentLang")}
-                  nextFocusLeft={nav.handleOf("system")}
+                  nextFocusLeft={sidebarSettings ?? undefined}
                 />
               </SettingsRow>
               {/* Titles, stories and episode names can be in another language than the menus. */}
@@ -304,7 +235,7 @@ export default function SettingsScreen({ lang, onChangeLang, contentLang, onChan
                   onChange={(key) => onChangeContentLang(key as ContentLangPref)}
                   nextFocusUp={system.handleOf("lang")}
                   nextFocusDown={system.handleOf("uiSize")}
-                  nextFocusLeft={nav.handleOf("system")}
+                  nextFocusLeft={sidebarSettings ?? undefined}
                 />
               </SettingsRow>
             </SettingsCard>
@@ -324,10 +255,9 @@ export default function SettingsScreen({ lang, onChangeLang, contentLang, onChan
                   valueLabel={`${Math.round(uiScale * 100)}%`}
                   confirm
                   labelFor={(i) => `${Math.round(UI_SCALE_OPTIONS[i] * 100)}%`}
-                  onFocusChange={toFirstRowIfFromNav}
                   nextFocusUp={system.handleOf("contentLang")}
                   nextFocusDown={system.handleOf("update")}
-                  nextFocusLeft={nav.handleOf("system")}
+                  nextFocusLeft={sidebarSettings ?? undefined}
                 />
               </SettingsRow>
             </SettingsCard>
@@ -340,16 +270,15 @@ export default function SettingsScreen({ lang, onChangeLang, contentLang, onChan
             <UpdateRow
               ref={system.setRef("update")}
               lang={lang}
-              onFocusChange={toFirstRowIfFromNav}
               nextFocusUp={system.handleOf("uiSize")}
               // Last row of this tab: down stays here (Android's own guess jumped out to the sidebar).
               nextFocusDown={system.handleOf("update")}
-              nextFocusLeft={nav.handleOf("system")}
+              nextFocusLeft={sidebarSettings ?? undefined}
             />
 
           </ScrollView>
         ) : tab === "account" ? (
-          <AccountPanel lang={lang} active={active} navHandle={nav.handleOf("account")} firstRowRef={accountRows.setRef("first")} />
+          <AccountPanel lang={lang} active={active} navHandle={sidebarSettings ?? undefined} firstRowRef={accountRows.setRef("first")} />
         ) : tab === "content" ? (
           <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
             <SettingsCard
@@ -365,10 +294,9 @@ export default function SettingsScreen({ lang, onChangeLang, contentLang, onChan
                   ref={content.setRef("onlyAvailable")}
                   value={onlyAvailable}
                   onChange={onChangeOnlyAvailable}
-                  onFocusChange={toFirstContentRowIfFromNav}
                   nextFocusUp={content.handleOf("onlyAvailable")}
                   nextFocusDown={content.handleOf("familyFilter")}
-                  nextFocusLeft={nav.handleOf("content")}
+                  nextFocusLeft={sidebarSettings ?? undefined}
                 />
               </SettingsRow>
             </SettingsCard>
@@ -386,10 +314,9 @@ export default function SettingsScreen({ lang, onChangeLang, contentLang, onChan
                   ref={content.setRef("familyFilter")}
                   value={familyFilter}
                   onChange={onChangeFamilyFilter}
-                  onFocusChange={toFirstContentRowIfFromNav}
                   nextFocusUp={content.handleOf("onlyAvailable")}
                   nextFocusDown={content.handleOf("clearHistory")}
-                  nextFocusLeft={nav.handleOf("content")}
+                  nextFocusLeft={sidebarSettings ?? undefined}
                 />
               </SettingsRow>
             </SettingsCard>
@@ -398,12 +325,11 @@ export default function SettingsScreen({ lang, onChangeLang, contentLang, onChan
               ref={content.setRef("clearHistory")}
               lang={lang}
               onConfirm={onClearHistory}
-              onFocusChange={toFirstContentRowIfFromNav}
               nextFocusUp={content.handleOf("familyFilter")}
               // Last row: down stays here (Android's own nearest-neighbor search jumped out to the
               // sidebar). Only LEFT leaves the panel.
               nextFocusDown={content.handleOf("clearHistory")}
-              nextFocusLeft={nav.handleOf("content")}
+              nextFocusLeft={sidebarSettings ?? undefined}
             />
           </ScrollView>
         ) : (
@@ -457,7 +383,7 @@ export default function SettingsScreen({ lang, onChangeLang, contentLang, onChan
                   onChange={(key) => patch({ language: key as SubtitleLanguage })}
                   nextFocusUp={subtitle.handleOf("language")}
                   nextFocusDown={subtitle.handleOf("font")}
-                  nextFocusLeft={nav.handleOf("subtitles")}
+                  nextFocusLeft={sidebarSettings ?? undefined}
                 />
               </SettingsRow>
 
@@ -471,7 +397,7 @@ export default function SettingsScreen({ lang, onChangeLang, contentLang, onChan
                   onChange={(key) => patch({ font: key as SubtitleFontKey, weight: resolveWeight(key as SubtitleFontKey, subtitleSettings.weight) })}
                   nextFocusUp={subtitle.handleOf("language")}
                   nextFocusDown={subtitle.handleOf("weight")}
-                  nextFocusLeft={nav.handleOf("subtitles")}
+                  nextFocusLeft={sidebarSettings ?? undefined}
                 />
               </SettingsRow>
 
@@ -489,7 +415,7 @@ export default function SettingsScreen({ lang, onChangeLang, contentLang, onChan
                   onChange={(key) => patch({ weight: key as SubtitleWeightKey })}
                   nextFocusUp={subtitle.handleOf("font")}
                   nextFocusDown={subtitle.handleOf("size")}
-                  nextFocusLeft={nav.handleOf("subtitles")}
+                  nextFocusLeft={sidebarSettings ?? undefined}
                 />
               </SettingsRow>
 
@@ -503,7 +429,7 @@ export default function SettingsScreen({ lang, onChangeLang, contentLang, onChan
                   valueLabel={lang === "ar" ? SUBTITLE_SIZES.find((sz) => sz.key === subtitleSettings.size)?.labelAr ?? "" : SUBTITLE_SIZES.find((sz) => sz.key === subtitleSettings.size)?.labelEn ?? ""}
                   nextFocusUp={subtitle.handleOf("weight")}
                   nextFocusDown={subtitle.handleOf("color")}
-                  nextFocusLeft={nav.handleOf("subtitles")}
+                  nextFocusLeft={sidebarSettings ?? undefined}
                 />
               </SettingsRow>
 
@@ -516,7 +442,7 @@ export default function SettingsScreen({ lang, onChangeLang, contentLang, onChan
                   lang={lang}
                   nextFocusUp={subtitle.handleOf("size")}
                   nextFocusDown={subtitle.handleOf("background")}
-                  nextFocusLeft={nav.handleOf("subtitles")}
+                  nextFocusLeft={sidebarSettings ?? undefined}
                 />
               </SettingsRow>
 
@@ -527,7 +453,7 @@ export default function SettingsScreen({ lang, onChangeLang, contentLang, onChan
                   onChange={(v) => patch({ background: v })}
                   nextFocusUp={subtitle.handleOf("color")}
                   nextFocusDown={subtitle.handleOf("background")}
-                  nextFocusLeft={nav.handleOf("subtitles")}
+                  nextFocusLeft={sidebarSettings ?? undefined}
                 />
               </SettingsRow>
             </SettingsCard>
@@ -538,62 +464,6 @@ export default function SettingsScreen({ lang, onChangeLang, contentLang, onChan
   );
 }
 
-const NavItem = React.forwardRef<
-  View,
-  {
-    label: string;
-    Icon: typeof SettingsIcon;
-    active: boolean;
-    onPress: () => void;
-    hasTVPreferredFocus?: boolean;
-    nextFocusUp?: number;
-    nextFocusDown?: number;
-    nextFocusLeft?: number;
-    nextFocusRight?: number;
-    onFocusChange?: (focused: boolean) => void;
-  }
->(function NavItem({ label, Icon, active, onPress, hasTVPreferredFocus, nextFocusUp, nextFocusDown, nextFocusLeft, nextFocusRight, onFocusChange }, ref) {
-  return (
-    <Focusable
-      ref={ref}
-      onPress={onPress}
-      onFocusChange={onFocusChange}
-      hasTVPreferredFocus={hasTVPreferredFocus}
-      nextFocusUp={nextFocusUp}
-      nextFocusDown={nextFocusDown}
-      nextFocusLeft={nextFocusLeft}
-      nextFocusRight={nextFocusRight}
-      scaleTo={1.02}
-      focusRadius={s(10)}
-      clipFocusOverflow
-    >
-      {(focused: boolean) => (
-        // No focusShadowTight here - navItemFocused already turns this solid white, so a white
-        // glow behind an already-white fill is invisible at best and, on at least one real
-        // device, rendered as a visible diagonal hatch artifact instead of a smooth glow
-        // (reported as "the highlight is a plain white square with straight edges"). The glow
-        // is only ever meaningful against a fill that *isn't* already the same color as it.
-        <View style={[styles.navItem, active && !focused && styles.navItemActive, focused && styles.navItemFocused]}>
-          {/* A leading accent bar instead of a filled pill for the active-but-unfocused state -
-              reads as "this is the open section" without competing visually with the white
-              filled state a focused row also uses. */}
-          <View style={[styles.navItemAccent, active && styles.navItemAccentActive]} />
-          <View style={[styles.navItemIconWrap, active && styles.navItemIconWrapActive, focused && styles.navItemIconWrapFocused]}>
-            <Icon size={s(17)} color={focused ? "#000" : active ? "#fff" : colors.textMuted} strokeWidth={2.1} />
-          </View>
-          <Text style={[styles.navItemText, active && styles.navItemTextActive, focused && styles.navItemTextFocused]} numberOfLines={1}>
-            {label}
-          </Text>
-          <ChevronLeft
-            size={s(15)}
-            color={focused ? "#000" : active ? "#fff" : "transparent"}
-            style={styles.navItemChevron}
-          />
-        </View>
-      )}
-    </Focusable>
-  );
-});
 
 type UpdateState = "idle" | "checking" | "upToDate" | "available" | "downloading" | "installPrompted" | "error";
 
@@ -1127,15 +997,7 @@ const PAGE_TITLE_ROW_H = fs(19) * 1.8;
 const styles = StyleSheet.create({
   // paddingTop lowered (was 40) - per explicit request, to match BrowseScreen's own headerRow
   // level (see its own comment) - keeps every sidebar-adjacent screen's title at the same height.
-  root: { flex: 1, flexDirection: "row", backgroundColor: colors.bg, paddingTop: ROOT_PADDING_TOP },
-  // Was 220 - with paddingLeft already eating spacing.contentStart (~94) to clear the sidebar,
-  // that left barely ~110 of real width for icon+label+chevron combined, so "إعدادات النظام"/
-  // "إعدادات الترجمة" (and their English equivalents) never actually fit and silently truncated
-  // to a couple of characters plus an ellipsis - reported as "dots right after the icon". Widened
-  // enough for the longer label ("Subtitle Settings"/"إعدادات الترجمة") to render on one full line
-  // with room to spare, in either language.
-  // Wider (was 370) so every section name fits on any screen, and a little further in from the sidebar.
-  nav: { width: s(440), paddingLeft: spacing.contentStart + s(24), paddingRight: s(24), gap: s(8) },
+  root: { flex: 1, backgroundColor: colors.bg, paddingTop: ROOT_PADDING_TOP },
   // Centered on the sidebar logo's vertical center (it used to sit above the logo, right under
   // root's paddingTop): the row's middle lands on logo top + half the logo's height.
   pageTitleRow: {
@@ -1144,41 +1006,14 @@ const styles = StyleSheet.create({
     marginBottom: s(12),
     justifyContent: "center",
   },
-  navItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: s(12),
-    paddingHorizontal: s(16),
-    paddingVertical: s(12),
-    borderRadius: s(12),
-    backgroundColor: "transparent",
-  },
-  navItemAccent: { width: s(3), height: s(18), borderRadius: 2, backgroundColor: "transparent" },
-  navItemAccentActive: { backgroundColor: "rgba(255,255,255,0.5)" },
-  navItemFocused: { backgroundColor: "#fff" },
-  navItemActive: { backgroundColor: colors.surfaceActive },
-  // A soft round backdrop behind the icon itself (was a bare icon floating in the row) - gives
-  // each tab a real anchor point instead of the label doing all the visual work, closer to how a
-  // real TV settings app (Android TV Settings, Apple TV) treats its own nav icons.
-  navItemIconWrap: {
-    width: s(34),
-    height: s(34),
-    borderRadius: s(10),
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.surface,
-  },
-  navItemIconWrapActive: { backgroundColor: colors.surfaceActive },
-  navItemIconWrapFocused: { backgroundColor: "transparent" },
-  navItemText: { flex: 1, color: colors.textMuted, fontSize: fs(14), lineHeight: fs(22), fontFamily: font.semiBold },
-  navItemTextActive: { color: "#fff" },
-  navItemTextFocused: { color: "#000" },
-  navItemChevron: { transform: [{ scaleX: -1 }] },
   // A visually distinct panel (not just the bare background) for the content side - this,
   // more than any individual control, is what separates "a screen with some settings on it"
   // from a page that reads as an actual settings app.
   // Back to the narrower content column of before v246 (the owner preferred it); the section menu keeps its wider size.
-  panel: { flex: 1, marginRight: s(40) },
+  panel: { flex: 1, marginRight: s(40), paddingLeft: spacing.contentStart + s(24) },
+  // The open part, beside the page's name.
+  tabTag: { flexDirection: "row", alignItems: "center", gap: s(7), height: s(30), paddingHorizontal: s(13), borderRadius: s(15), backgroundColor: "#fff" },
+  tabTagText: { color: "#000", fontSize: fs(14), fontFamily: font.bold, includeFontPadding: false },
   content: { paddingTop: s(40), paddingBottom: s(56), paddingHorizontal: s(8), maxWidth: s(860) },
   previewBox: { marginBottom: s(20) },
   // Taller (was s(84)) now that it shows a real still, with the line near the bottom the way the

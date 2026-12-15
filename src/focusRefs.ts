@@ -164,3 +164,27 @@ export function useSidebarSectionsHandle(): number | null {
   }, []);
   return sidebarSections.handle;
 }
+
+// v283: the sidebar's Settings icon - LEFT from the Settings page's rows goes back to it.
+const sidebarSettings: { handle: number | null } = { handle: null };
+const sidebarSettingsListeners = new Set<() => void>();
+export function registerSidebarSettings(instance: unknown) {
+  const handle = instance ? findNodeHandle(instance as any) ?? null : null;
+  if (handle === sidebarSettings.handle) return;
+  sidebarSettings.handle = handle;
+  sidebarSettingsListeners.forEach((fn) => fn());
+}
+export function useSidebarSettingsHandle(): number | null {
+  const [, rerender] = useState(0);
+  useEffect(() => {
+    const fn = () => rerender((t) => t + 1);
+    sidebarSettingsListeners.add(fn);
+    return () => {
+      sidebarSettingsListeners.delete(fn);
+    };
+  }, []);
+  return sidebarSettings.handle;
+}
+export function getSettingsEntryHandle(): number | null {
+  return settingsFocus.entryHandle;
+}
