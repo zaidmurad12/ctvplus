@@ -367,7 +367,19 @@ function titleSimilarity(left: string, right: string): number {
   return 1 - previous[right.length] / Math.max(left.length, right.length);
 }
 
+// A source entry that is only the trailer so far ("X - قريباً" / "X - Coming Soon").
+const SOURCE_SOON_END = /[-–—|:(]\s*(قريب(?:اً|ًا|ا)|coming\s*soon)[\s.!)]*$/i;
+const isTrailerEntry = (item: CinemanaSearchItem) =>
+  [item.en_title, item.ar_title].some((t) => !!t && SOURCE_SOON_END.test(String(t).trim()));
+
+// v277: a trailer entry scores a little lower, so once the sources list the full film next to it
+// (often with the same IMDb link, which alone scores 100) the full one is the one played.
 export function calculateMatchScore(tmdbMovie: Movie, cinemanaItem: CinemanaSearchItem): number {
+  const score = rawMatchScore(tmdbMovie, cinemanaItem);
+  return score > 0 && isTrailerEntry(cinemanaItem) ? score - 5 : score;
+}
+
+function rawMatchScore(tmdbMovie: Movie, cinemanaItem: CinemanaSearchItem): number {
   const tmdbType = tmdbMovie.type === "series" ? "series" : "movie";
   const cinemanaType = String(cinemanaItem.type ?? (String(cinemanaItem.kind) === "2" ? "series" : "movie")).toLowerCase().includes("series") ? "series" : "movie";
   if (tmdbType !== cinemanaType) return 0;
