@@ -264,8 +264,8 @@ export const ExpandedPanel = React.memo(function ExpandedPanel({
 // its name over a dark fade, and its kind and year underneath. Focus: the same white ring as every
 // other card (no scale - see MovieCard).
 export const WideCard = React.memo(
-  React.forwardRef<View, Omit<Props, "width" | "ringHidden"> & { width: number; height: number }>(function WideCard(
-    { movie, lang = "ar", onSelect, onFocusChange, nextFocusLeft, nextFocusRight, nextFocusUp, showImage = true, hasTVPreferredFocus, width, height, trapRight },
+  React.forwardRef<View, Omit<Props, "width"> & { width: number; height: number }>(function WideCard(
+    { movie, lang = "ar", onSelect, onFocusChange, nextFocusLeft, nextFocusRight, nextFocusUp, showImage = true, hasTVPreferredFocus, width, height, trapRight, ringHidden },
     ref
   ) {
     const clang = useContentLang();
@@ -290,7 +290,7 @@ export const WideCard = React.memo(
         {(focused: boolean) => (
           <>
             <View style={[wideStyles.frame, { height }]}>
-              <FocusRing visible={focused} radius={s(14)} />
+              <FocusRing visible={focused && !ringHidden} radius={s(14)} />
               <View style={wideStyles.clip}>
                 {showImage && (
                   <Image

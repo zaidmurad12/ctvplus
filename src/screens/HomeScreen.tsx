@@ -570,22 +570,43 @@ const CategoryRow = React.memo(function CategoryRow({
   }, [openIndex, animateOpen, startOpen, panelOpacity]);
   const panelMovie = panelIndex != null ? items[panelIndex] : undefined;
 
+  // v281: the selection outline stays put at the row's start (next to the sidebar) and the cards
+  // slide under it; only once the row can't scroll any further (its last cards) does the outline
+  // move right onto them. One outline per row, drawn over the strip - the cards' own rings are off.
+  const [focusIdx, setFocusIdx] = useState<number | null>(null);
+  const frameX = useRef(new Animated.Value(0)).current;
+  const contentW = useRef(0);
+  const viewW = useRef(0);
+  const step = wide ? WIDE_STEP : RAIL_STEP;
+  const followFocus = useCallback(
+    (index: number) => {
+      const target = index * step;
+      const maxX = Math.max(0, contentW.current - viewW.current);
+      const x = viewW.current > 0 ? Math.min(target, maxX) : target;
+      hScrollRef.current?.scrollTo({ x, animated: true });
+      Animated.timing(frameX, { toValue: target - x, duration: 260, easing: Easing.bezier(0.22, 1, 0.36, 1), useNativeDriver: true }).start();
+    },
+    [step, frameX]
+  );
+  const posterRingOpacity = useMemo(() => panelOpacity.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), [panelOpacity]);
+
   const handleCardFocusChange = useCallback(
     (index: number, focused: boolean) => {
       // Wide cards are already landscape - they never open into a panel.
       if (!wide) onCardOpenFocus(rowIndex, index, focused);
+      setFocusIdx((cur) => (focused ? index : cur === index ? null : cur));
       if (!focused) return;
       // One smooth, animated scroll that keeps the focused card at the row's start - in place of
       // Android's own instant jump to the focused child (scrollsChildToFocus is off below), the
       // same fix the vertical list already has; the jump-then-settle was what made moving along a
       // row feel choppy.
-      hScrollRef.current?.scrollTo({ x: Math.max(0, index * (wide ? WIDE_STEP : RAIL_STEP)), animated: true });
+      followFocus(index);
       onRowFocusChange(rowIndex, items[index]);
       if (index >= builtCardsRef.current - ROW_WINDOW_AHEAD) {
         setBuiltCards((n) => Math.min(items.length, n + ROW_WINDOW_STEP));
       }
     },
-    [onRowFocusChange, onCardOpenFocus, rowIndex, items, wide]
+    [onRowFocusChange, onCardOpenFocus, rowIndex, items, wide, followFocus]
   );
 
   const cardFocusHandlers = useMemo(
@@ -624,6 +645,12 @@ const CategoryRow = React.memo(function CategoryRow({
           contentContainerStyle={styles.recentStripContent}
           scrollsChildToFocus={false}
           style={detached && stripHeight.current > 0 ? styles.detachedStrip : undefined}
+          onLayout={(e) => {
+            viewW.current = e.nativeEvent.layout.width;
+          }}
+          onContentSizeChange={(w) => {
+            contentW.current = w;
+          }}
         >
           {items.slice(0, builtCards).map((movie, i) => (
             wide ? (
@@ -642,6 +669,7 @@ const CategoryRow = React.memo(function CategoryRow({
                 nextFocusLeft={i === 0 ? homeHandle ?? undefined : clamp.handleOf(i - 1)}
                 nextFocusRight={i === items.length - 1 && !hasMore ? clamp.clampRight() : i < builtCards - 1 || (hasMore && i === items.length - 1) ? clamp.handleOf(i + 1) : undefined}
                 trapRight={i === builtCards - 1 && !(hasMore && builtCards >= items.length)}
+                ringHidden
               />
             ) : (
             <Animated.View key={movie.id} style={{ transform: [{ translateX: shifts.current[i] }] }}>
@@ -655,7 +683,7 @@ const CategoryRow = React.memo(function CategoryRow({
               hasTVPreferredFocus={!!preferFirst && i === 0}
               nextFocusUp={upHandle}
               onFocusChange={cardFocusHandlers[i]}
-              ringHidden={panelIndex === i}
+              ringHidden
               // Explicit neighbours in this row only (first card: the sidebar) - never another row.
               nextFocusLeft={i === 0 ? homeHandle ?? undefined : clamp.handleOf(i - 1)}
               nextFocusRight={i === items.length - 1 && !hasMore ? clamp.clampRight() : i < builtCards - 1 || (hasMore && i === items.length - 1) ? clamp.handleOf(i + 1) : undefined}
@@ -671,7 +699,10 @@ const CategoryRow = React.memo(function CategoryRow({
             <Focusable
               ref={clamp.setRef(items.length)}
               onPress={handleOpenMore}
-              onFocusChange={(f) => f && hScrollRef.current?.scrollTo({ x: items.length * (wide ? WIDE_STEP : RAIL_STEP), animated: true })}
+              onFocusChange={(f) => {
+                setFocusIdx((cur) => (f ? items.length : cur === items.length ? null : cur));
+                if (f) followFocus(items.length);
+              }}
               nextFocusRight={clamp.clampRight()}
               style={wide ? styles.moreWide : styles.morePoster}
               scaleTo={1}
@@ -679,7 +710,6 @@ const CategoryRow = React.memo(function CategoryRow({
             >
               {(focused: boolean) => (
                 <View style={[styles.recentFrame, styles.moreFrame, wide && styles.moreFrameWide]}>
-                  <FocusRing visible={focused} radius={s(8)} />
                   <Text style={[styles.morePlus, focused && styles.moreTextFocused]}>+</Text>
                   <Text style={[styles.moreText, focused && styles.moreTextFocused]}>{lang === "ar" ? "عرض المزيد" : "View more"}</Text>
                 </View>
@@ -697,9 +727,30 @@ const CategoryRow = React.memo(function CategoryRow({
               top={RAIL_PAD_TOP}
               opacity={panelOpacity}
               onReady={startOpen}
+              ring={false}
             />
           )}
         </ScrollView>
+        {focusIdx != null && !detached && (
+          <Animated.View pointerEvents="none" style={[styles.frameSlot, { transform: [{ translateX: frameX }] }]}>
+            {wide ? (
+              <View style={{ width: WIDE_W, height: WIDE_H }}>
+                <FocusRing visible radius={s(14)} />
+              </View>
+            ) : (
+              <>
+                <Animated.View style={[styles.posterSlot, { opacity: panelIndex === focusIdx ? posterRingOpacity : 1 }]}>
+                  <FocusRing visible radius={s(8)} />
+                </Animated.View>
+                {panelIndex === focusIdx && (
+                  <Animated.View style={[styles.panelSlot, { opacity: panelOpacity }]}>
+                    <FocusRing visible radius={s(10)} />
+                  </Animated.View>
+                )}
+              </>
+            )}
+          </Animated.View>
+        )}
       </Animated.View>
     </Animated.View>
   );
@@ -728,6 +779,10 @@ const styles = StyleSheet.create({
   // just behind extra padding, so it can't paint through the sidebar's transparent gaps.
   detachedStrip: { display: "none" },
   railClip: { marginLeft: spacing.sidebarWidth, overflow: "hidden" },
+  // Where the row's first card sits inside railClip - the fixed outline's home (see followFocus).
+  frameSlot: { position: "absolute", left: spacing.contentStart - spacing.sidebarWidth + RAIL_CARD_MARGIN, top: RAIL_PAD_TOP },
+  posterSlot: { position: "absolute", left: 0, top: 0, width: RAIL_POSTER_W, height: RAIL_POSTER_H },
+  panelSlot: { position: "absolute", left: 0, top: 0, width: RAIL_PANEL_W, height: RAIL_POSTER_H },
   railTitle: { color: "#fff", fontSize: fs(20), fontFamily: font.bold, letterSpacing: 0.2 },
   // paddingLeft here is contentStart *minus* the sidebarWidth railClip's own marginLeft above
   // already accounts for - without it the first card sits flush against this box's own x=0 with
