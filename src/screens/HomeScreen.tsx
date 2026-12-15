@@ -537,9 +537,13 @@ const CategoryRow = React.memo(function CategoryRow({
   const viewW = useRef(0);
   const step = wide ? WIDE_STEP : RAIL_STEP;
   const cardCount = items.length + (hasMore ? 1 : 0);
+  // v284: the row focus is in is drawn ROW_GROW times bigger (wide rows never grow), so only
+  // viewW / ROW_GROW of the strip actually fits on screen - working with the full width pushed the
+  // last cards, and the outline with them, past the screen's edge.
+  const visibleW = useCallback(() => viewW.current / (wide ? 1 : ROW_GROW), [wide]);
   const maxScrollX = useCallback(
-    () => Math.max(0, spacing.contentStart - spacing.sidebarWidth + cardCount * step + STRIP_PAD_RIGHT - viewW.current),
-    [cardCount, step]
+    () => Math.max(0, spacing.contentStart - spacing.sidebarWidth + cardCount * step + STRIP_PAD_RIGHT - visibleW()),
+    [cardCount, step, visibleW]
   );
   // At the row's end (the outline has left its start) a card opens to the LEFT - the cards before it
   // slide left and everything after it, "View more" included, stays where it is.
@@ -557,7 +561,7 @@ const CategoryRow = React.memo(function CategoryRow({
         if ((shiftTargets.current[k] ?? 0) === to) return;
         shiftTargets.current[k] = to;
         anims.push(
-          Animated.timing(v, { toValue: to, duration: index == null ? 220 : 300, easing: Easing.bezier(0.22, 1, 0.36, 1), useNativeDriver: true })
+          Animated.timing(v, { toValue: to, duration: index == null ? 160 : 300, easing: Easing.bezier(0.22, 1, 0.36, 1), useNativeDriver: true })
         );
       });
       anims.push(Animated.timing(panelOpacity, { toValue: index == null ? 0 : 1, duration: index == null ? 140 : 240, useNativeDriver: true }));
@@ -594,11 +598,17 @@ const CategoryRow = React.memo(function CategoryRow({
   const followFocus = useCallback(
     (index: number) => {
       const target = index * step;
-      const x = viewW.current > 0 ? Math.min(target, maxScrollX()) : target;
+      let x = viewW.current > 0 ? Math.min(target, maxScrollX()) : target;
+      // Never let the outline (and the card under it) run past the screen's right edge.
+      if (viewW.current > 0) {
+        const cardW = wide ? WIDE_W : RAIL_POSTER_W;
+        const maxFrame = Math.max(0, visibleW() - (spacing.contentStart - spacing.sidebarWidth + RAIL_CARD_MARGIN) - cardW - s(12));
+        if (target - x > maxFrame) x = target - maxFrame;
+      }
       hScrollRef.current?.scrollTo({ x, animated: true });
       Animated.timing(frameX, { toValue: target - x, duration: 260, easing: Easing.bezier(0.22, 1, 0.36, 1), useNativeDriver: true }).start();
     },
-    [step, frameX, maxScrollX]
+    [step, frameX, maxScrollX, visibleW, wide]
   );
   const posterRingOpacity = useMemo(() => panelOpacity.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), [panelOpacity]);
 
