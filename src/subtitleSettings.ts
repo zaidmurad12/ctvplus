@@ -54,8 +54,6 @@ export const SUBTITLE_SIZES: { key: SubtitleSizeKey; fontSize: number; percent: 
   { key: "large", fontSize: 28, percent: 130, labelAr: "كبير", labelEn: "Large" },
 ];
 
-export const SUBTITLE_COLORS: string[] = ["#ffffff", "#f5c518", "#4ade80", "#38bdf8", "#f87171"];
-
 export type SubtitleLanguage = "ar" | "en";
 
 export interface SubtitleSettings {

@@ -22,21 +22,6 @@ export interface FocusScope {
 }
 export const FocusScopeContext = React.createContext<FocusScope | null>(null);
 
-export function restoreScopeFocus(scope: FocusScope): () => void {
-  let attempt = 0;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const tryFocus = () => {
-    attempt += 1;
-    const target = scope.last.current?.current ?? scope.fallback.current?.current;
-    (target as any)?.focus?.();
-    if (attempt < 4) timer = setTimeout(tryFocus, attempt * 120);
-  };
-  timer = setTimeout(tryFocus, 30);
-  return () => {
-    if (timer) clearTimeout(timer);
-  };
-}
-
 interface Props extends Omit<PressableProps, "children"> {
   scaleTo?: number;
   children: React.ReactNode | ((focused: boolean) => React.ReactNode);
@@ -83,7 +68,7 @@ const Focusable = React.forwardRef<View, Props>(function Focusable(
   const ownRef = useRef<View | null>(null);
   // Once covered, never asks for initial focus again: flipping hasTVPreferredFocus back on when
   // the cover lifts would make Android jump focus to it (Home's first card) instead of the card
-  // the viewer left from - restoreScopeFocus handles the return instead.
+  // the viewer left from - the scope's remembered card is focused instead.
   const everBlockedRef = useRef(false);
   if (blocked) everBlockedRef.current = true;
   if (scope && rest.hasTVPreferredFocus) scope.fallback.current = ownRef;

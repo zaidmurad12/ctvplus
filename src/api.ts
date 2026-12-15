@@ -194,6 +194,8 @@ interface SeasonSummaryDto {
   cast?: CastMemberDto[];
   director?: CastMemberDto | null;
   writer?: CastMemberDto | null;
+  // Only with /shows/:id?withEpisodes=1 (server v2026-12-15+).
+  episodes?: EpisodeSummaryDto[];
 }
 
 interface ShowDetailDto extends ShowSummaryDto {
@@ -1135,10 +1137,13 @@ export async function fetchShowDetail(id: string, playback?: PlaybackMapping, pl
   // used to leave every episode the winner didn't have stuck on "Coming Soon" even though the
   // other provider had it. Every matched source now gets tried, not just the first.
   let sources = playbackSources?.length ? playbackSources : playback ? [playback] : [];
+  // One request for the series with every season's episodes (v274) - it used to be fetched twice,
+  // plus one more request per season, each a few seconds against the free server.
+  let catalogShow: ApiEnvelope<ShowDetailDto> | undefined;
   if (!isCinemanaId(id)) {
     // Looked up even when sources were handed in: a show opened from Search arrives with automatic matches
     // already attached, and those must not override entries the admin pinned by hand.
-    const catalogShow = await apiGet<ShowDetailDto>(`/shows/${id}`);
+    catalogShow = await apiGet<ShowDetailDto>(`/shows/${id}?withEpisodes=1`);
     const pinned = catalogShow.data.sourceLinks?.length;
     if (pinned || !sources.length) {
       const show = { ...mapShowSummary(catalogShow.data), sourceLinks: catalogShow.data.sourceLinks, originalTitle: catalogShow.data.originalTitle ?? undefined };
@@ -1166,10 +1171,11 @@ export async function fetchShowDetail(id: string, playback?: PlaybackMapping, pl
       })),
     };
   }
-  const { data } = await apiGet<ShowDetailDto>(`/shows/${id}`);
+  const { data } = catalogShow ?? (await apiGet<ShowDetailDto>(`/shows/${id}?withEpisodes=1`));
   const seasons: Season[] = await Promise.all(
     data.seasons.map(async (s) => {
-      const detail = await fetchSeasonDetail(s.id);
+      // An older server sends no episodes with the series - then each season is asked for.
+      const detail = s.episodes ? { episodes: s.episodes } : await fetchSeasonDetail(s.id);
       return {
         id: s.id,
         number: s.seasonNumber,
@@ -1796,21 +1802,6 @@ export async function fetchMoviesPage(
 
 function browseCacheKey(type: string, limit: number, sort: string, availableOnly: boolean): string {
   return `${type}|${limit}|${sort}|${availableOnly ? 1 : 0}`;
-}
-
-// The first page as last received (see fetchMoviesPage), shown while the server answers; null when
-// there is none or a filter is set.
-export async function savedMoviesPage(
-  type: "movie" | "series",
-  limit: number,
-  sort: "newest" | "releaseDate" | "rating" | "popularity",
-  language: string | undefined,
-  genre: string | undefined,
-  availableOnly: boolean
-): Promise<MoviesPage | null> {
-  if (language || genre) return null;
-  const saved = await loadJson<Record<string, MoviesPage>>(storageKeys.browseCache, {});
-  return saved[browseCacheKey(type, limit, sort, availableOnly)] ?? null;
 }
 
 async function fetchMoviesPageFromServer(

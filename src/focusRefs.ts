@@ -107,9 +107,6 @@ export function registerHomeEntry(instance: unknown) {
   homeEntryFocus.handle = handle;
   homeEntryListeners.forEach((fn) => fn());
 }
-export function getHomeEntryHandle(): number | null {
-  return homeEntryFocus.handle;
-}
 export function useHomeEntryHandle(): number | null {
   const [, rerender] = useState(0);
   useEffect(() => {

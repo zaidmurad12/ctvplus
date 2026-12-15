@@ -9,6 +9,7 @@ import Focusable from "../components/Focusable";
 import FocusRing from "../components/FocusRing";
 import MovieCard from "../components/MovieCard";
 import ComingSoonBadge from "../components/ComingSoonBadge";
+import CrossfadeImage from "../components/CrossfadeImage";
 import { blackFade } from "../fades";
 import { button, colors, font, radius, spacing } from "../theme";
 import { s, fs } from "../scale";
@@ -627,19 +628,22 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
             they stayed decoded in memory for the whole film, part of what the TV's memory killer
             ended the app over mid-playback. The page itself stays built, so leaving the player
             is as quick as before; the pictures reload from the disk cache. */}
-        <Image
-          // A series shows the picked season's own landscape picture and poster when it has them.
-          source={covered ? undefined : { uri: posterUrl(activeSeason?.backdrop || movie.backdrop || movie.poster, "w1280") }}
+        {/* A series shows the picked season's own landscape picture and poster when it has them -
+            changing season crossfades to them (v274). */}
+        <CrossfadeImage
+          uri={covered ? undefined : posterUrl(activeSeason?.backdrop || movie.backdrop || movie.poster, "w1280")}
           style={styles.heroBackdrop}
-          resizeMode="cover"
-          fadeDuration={0}
         />
         {/* The slider's look (v272): the picture stays clear, with a light shade only on the text's
             side and at the bottom, where it melts into the page (was a dark veil over all of it). */}
         <LinearGradient colors={SIDE_SHADE.colors} locations={SIDE_SHADE.locations} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
         <LinearGradient colors={BOTTOM_SHADE.colors} locations={BOTTOM_SHADE.locations} style={StyleSheet.absoluteFill} />
 
-        <Image source={covered ? undefined : { uri: posterUrl(activeSeason?.poster || movie.poster || movie.backdrop, "w780") }} style={[styles.poster, movie.type === "series" && styles.posterSeries]} fadeDuration={0} />
+        <CrossfadeImage
+          uri={covered ? undefined : posterUrl(activeSeason?.poster || movie.poster || movie.backdrop, "w780")}
+          style={[styles.poster, movie.type === "series" && styles.posterSeries]}
+          radius={s(12)}
+        />
 
         <View style={[styles.infoCol, movie.type === "series" && styles.infoColSeries]}>
           {movie.logoUrl || movie.titleLogo ? (
