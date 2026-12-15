@@ -67,6 +67,13 @@ const RAIL_STEP = RAIL_POSTER_W + 2 * RAIL_CARD_MARGIN;
 const RAIL_PANEL_W = Math.round((RAIL_POSTER_H * 16) / 9);
 const RAIL_PAD_TOP = s(16);
 const RAIL_EXPAND_DELAY_MS = 420;
+// v279: the row focus is in grows (posters and the open landscape card alike), the rows below
+// sliding down to make room - native-driven transforms only (scale on the strip, translateY on the
+// rows below), so nothing is laid out again while it moves.
+const ROW_GROW = 1.32;
+const ROW_GROW_EXTRA = Math.round((ROW_HEIGHT - s(34)) * (ROW_GROW - 1));
+const ROW_GROW_MS = 320;
+const ROW_GROW_EASING = Easing.bezier(0.22, 1, 0.36, 1);
 // The first row (v255, Apple TV style): wide 16:9 cards drawn over the slider's faded bottom.
 const WIDE_W = s(330);
 const WIDE_H = Math.round((WIDE_W * 9) / 16);
@@ -336,6 +343,8 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
     );
   }
 
+  // The wide first row (on the slider's picture) never grows.
+  const grownRow = railRow >= 0 && !(railRow === 0 && hasHero) ? railRow : -1;
   return (
     <View style={styles.root}>
       {/* Root cause of the choppy vertical scrolling: on focus, Android's own ScrollView (RN's
@@ -344,7 +353,7 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
           scroll from that jumped position - a jump followed by a re-animation is exactly the stutter seen
           between rows. scrollsChildToFocus={false} removes the native jump so the one animated scroll is
           the only thing that moves. */}
-      <ScrollView ref={scrollRef} style={styles.rowsScroll} showsVerticalScrollIndicator={false} scrollsChildToFocus={false}>
+      <ScrollView ref={scrollRef} style={styles.rowsScroll} contentContainerStyle={styles.rowsContent} showsVerticalScrollIndicator={false} scrollsChildToFocus={false}>
         {hasHero && (
           <HomeHero
             movies={heroMovies}
@@ -386,6 +395,8 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
             upHandle={index === 0 ? heroButtonHandle : undefined}
             preferFirst={index === 0 && !hasHero}
             isCurrent={index === railRow}
+            grown={index === grownRow}
+            pushed={grownRow >= 0 && index > grownRow}
             // The first row sits on the slider's picture as wide cards (see FIRST_ROW_TOP).
             wide={index === 0 && hasHero}
             windowed
@@ -426,7 +437,11 @@ const CategoryRow = React.memo(function CategoryRow({
   wide = false,
   openIndex,
   onCardOpenFocus,
+  grown,
+  pushed,
 }: {
+  grown: boolean;
+  pushed: boolean;
   wide?: boolean;
   openIndex: number | null;
   onCardOpenFocus: (row: number, index: number, focused: boolean) => void;
@@ -461,6 +476,16 @@ const CategoryRow = React.memo(function CategoryRow({
   // the scroll position stay exactly where they were).
   const stripHeight = useRef(0);
   const hasMore = !!category;
+  const grow = useRef(new Animated.Value(grown ? 1 : 0)).current;
+  const push = useRef(new Animated.Value(pushed ? 1 : 0)).current;
+  useEffect(() => {
+    Animated.timing(grow, { toValue: grown ? 1 : 0, duration: ROW_GROW_MS, easing: ROW_GROW_EASING, useNativeDriver: true }).start();
+  }, [grown, grow]);
+  useEffect(() => {
+    Animated.timing(push, { toValue: pushed ? 1 : 0, duration: ROW_GROW_MS, easing: ROW_GROW_EASING, useNativeDriver: true }).start();
+  }, [pushed, push]);
+  const stripScale = useMemo(() => grow.interpolate({ inputRange: [0, 1], outputRange: [1, ROW_GROW] }), [grow]);
+  const rowShift = useMemo(() => push.interpolate({ inputRange: [0, 1], outputRange: [0, ROW_GROW_EXTRA] }), [push]);
   // The "View more" card counts as the row's last focus target, so the right-edge clamp lands on it.
   const clamp = useFocusClamp(items.length + (hasMore ? 1 : 0));
   const visibleImages = useProgressiveReveal(items.length);
@@ -580,14 +605,14 @@ const CategoryRow = React.memo(function CategoryRow({
   );
 
   return (
-    <View style={wide ? styles.wideRowBlock : styles.rowBlock} onLayout={(e) => onRowLayout(rowIndex, e)}>
+    <Animated.View style={[wide ? styles.wideRowBlock : styles.rowBlock, { transform: [{ translateY: rowShift }] }]} onLayout={(e) => onRowLayout(rowIndex, e)}>
       {/* Back to stacked (was side by side: title beside the strip) - per explicit follow-up
           request. */}
       <View style={styles.railTitleRow}>
         <Text style={styles.railTitle}>{title}</Text>
       </View>
-      <View
-        style={[styles.railClip, detached && stripHeight.current > 0 && { height: stripHeight.current }]}
+      <Animated.View
+        style={[styles.railClip, detached && stripHeight.current > 0 && { height: stripHeight.current }, { transformOrigin: "left top", transform: [{ scale: stripScale }] }]}
         onLayout={(e) => {
           if (!detached) stripHeight.current = e.nativeEvent.layout.height;
         }}
@@ -675,8 +700,8 @@ const CategoryRow = React.memo(function CategoryRow({
             />
           )}
         </ScrollView>
-      </View>
-    </View>
+      </Animated.View>
+    </Animated.View>
   );
 });
 
@@ -690,6 +715,8 @@ const styles = StyleSheet.create({
   // row's own real position is measured via its own onLayout (see rowOffsets/scrollToRow above),
   // not computed from this fixed height - ROW_HEIGHT is only for consistent visual sizing.
   rowsScroll: { flex: 1 },
+  // Room for the last row to grow into.
+  rowsContent: { paddingBottom: ROW_GROW_EXTRA },
   // Back to a plain column (was a row: title beside the strip) - per explicit follow-up request.
   rowBlock: { height: ROW_HEIGHT },
   // Pulled up from the bottom of the (full-screen) slider onto its picture - drawn after the
