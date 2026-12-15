@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator, Animated, Easing, findNodeHandle } from "react-native";
 import type { Category, Movie } from "../api";
-import { HOME_ROW_MAX_ITEMS } from "../api";
+import { COMING_SOON_CATEGORY_ID, HOME_ROW_MAX_ITEMS } from "../api";
 import Focusable from "../components/Focusable";
 import MovieCard, { ExpandedPanel, WideCard } from "../components/MovieCard";
 import FocusRing from "../components/FocusRing";
@@ -132,9 +132,11 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
   // an edge case (a totally empty catalog), not the normal shape, but one this screen's own props
   // still need to degrade into something rather than rendering nothing.
   const rows = useMemo(() => {
+    const soon = categories.find((c) => c.id === COMING_SOON_CATEGORY_ID);
     const recent = categories.find((c) => c.id === RECENT_CATEGORY_ID);
-    const rest = categories.filter((c) => c.id !== RECENT_CATEGORY_ID);
-    const ordered = recent ? [recent, ...rest] : rest;
+    const rest = categories.filter((c) => c.id !== RECENT_CATEGORY_ID && c.id !== COMING_SOON_CATEGORY_ID);
+    // v276: "Coming soon" sits above Newest.
+    const ordered = [...(soon ? [soon] : []), ...(recent ? [recent] : []), ...rest];
     if (!ordered.length && heroMovies.length) {
       return [
         {
@@ -147,9 +149,12 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
     }
     return ordered;
   }, [categories, heroMovies]);
-  // v275: "coming soon" titles (only a trailer so far) appear in the slider only, not in the rows.
+  // "Coming soon" titles (only a trailer so far) appear in the slider and their own row only.
   const rowItems = useMemo(
-    () => rows.map((cat) => (cat.items || []).filter((m) => !m.comingSoon).slice(0, ROW_MAX_ITEMS)),
+    () =>
+      rows.map((cat) =>
+        (cat.items || []).filter((m) => cat.id === COMING_SOON_CATEGORY_ID || !m.comingSoon).slice(0, ROW_MAX_ITEMS)
+      ),
     [rows]
   );
   // Built a few rows at a time: mounting every row's cards in one go took seconds on the TV, and

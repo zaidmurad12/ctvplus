@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator, NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 import type { Category, Movie } from "../api";
+import { COMING_SOON_CATEGORY_ID } from "../api";
 import OpenCardRow, { useOpenCell } from "../components/OpenCardRow";
 import { colors, font, SIDEBAR_LOGO, PAGE_TITLE_LEFT } from "../theme";
 import PageTitle from "../components/PageTitle";
@@ -86,7 +87,10 @@ export default function CategoryScreen({ category, lang, onSelectMovie, onBack }
   );
 
   // v275: "coming soon" titles are shown in Home's slider only.
-  const readyItems = useMemo(() => items.filter((m) => !m.comingSoon), [items]);
+  const readyItems = useMemo(
+    () => (category.id === COMING_SOON_CATEGORY_ID ? items : items.filter((m) => !m.comingSoon)),
+    [items, category.id]
+  );
   const shownItems = useAvailableOnly(readyItems);
   const rows = useMemo(() => {
     const out: Movie[][] = [];

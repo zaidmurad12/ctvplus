@@ -1671,6 +1671,10 @@ function sectionsToCategories(sections: HomeSectionDto[], builtIn: Record<string
 // `source: "cache"` builds Home from the answers saved by the last successful load instead of the
 // server (fails when there are none, or the available-only setting has changed since); the
 // "network" load saves its answers for that.
+// Home's row of titles that are only a trailer so far: shown first, above Newest, and the one row
+// that keeps "coming soon" titles (the others leave them out - see HomeScreen).
+export const COMING_SOON_CATEGORY_ID = "coming-soon";
+
 export async function fetchMovies(source: "network" | "cache" = "network"): Promise<MoviesResponse> {
   const received: Record<string, unknown> = {};
   let apiGet: <T>(path: string) => Promise<ApiEnvelope<T>>;
@@ -1689,7 +1693,7 @@ export async function fetchMovies(source: "network" | "cache" = "network"): Prom
       return body;
     };
   }
-  const [newestMoviesRes, newestShowsRes, popular, topRated, shows, featured, homeSections, bannerMovies, bannerShows] = await Promise.all([
+  const [newestMoviesRes, newestShowsRes, popular, topRated, shows, featured, homeSections, bannerMovies, bannerShows, soonMovies, soonShows] = await Promise.all([
     // "newest" sorts by when the title was added to the catalog, not its actual release date -
     // this rail is labeled "الأحدث" (newest releases) to the viewer, so it needs releaseDate
     // (desc) instead: a movie imported today but released years ago shouldn't show up here.
@@ -1710,7 +1714,18 @@ export async function fetchMovies(source: "network" | "cache" = "network"): Prom
     // not the "available only" setting is on.
     apiGet<MovieSummaryDto[]>("/movies?sort=releaseDate&limit=10&available=true").catch(() => ({ data: [] as MovieSummaryDto[] })),
     apiGet<ShowSummaryDto[]>("/shows?sort=releaseDate&limit=10&available=true").catch(() => ({ data: [] as ShowSummaryDto[] })),
+    // v276: the "coming soon" row above Newest - titles that are only a trailer on the sources so far.
+    apiGet<MovieSummaryDto[]>("/movies?comingSoon=true&sort=newest&limit=20").catch(() => ({ data: [] as MovieSummaryDto[] })),
+    apiGet<ShowSummaryDto[]>("/shows?comingSoon=true&sort=newest&limit=20").catch(() => ({ data: [] as ShowSummaryDto[] })),
   ]);
+  const comingSoonItems = [
+    ...soonMovies.data.map((m) => ({ date: newestDate(m), item: mapSummary(m) })),
+    ...soonShows.data.map((sh) => ({ date: newestDate(sh), item: mapShowSummary(sh) })),
+  ]
+    .filter((x) => x.item.comingSoon)
+    .sort((a, b) => new Date(b.date ?? 0).getTime() - new Date(a.date ?? 0).getTime())
+    .slice(0, 20)
+    .map((x) => x.item);
   const newestMovies = newestMoviesRes.data.map(mapSummary);
   // Merged by each DTO's own raw releaseDate (not yet collapsed down to Movie.year, which only
   // has year-granularity - too coarse to interleave two lists released in the same year) rather
@@ -1758,7 +1773,12 @@ export async function fetchMovies(source: "network" | "cache" = "network"): Prom
   return {
     hero: heroMovies[0],
     heroMovies,
-    categories: homeSections.length > 0 ? sectionsToCategories(homeSections, builtIn) : defaultCategories,
+    categories: [
+      ...(comingSoonItems.length > 0
+        ? [{ id: COMING_SOON_CATEGORY_ID, titleAr: "يعرض قريباً", titleEn: "Coming Soon", items: comingSoonItems }]
+        : []),
+      ...(homeSections.length > 0 ? sectionsToCategories(homeSections, builtIn) : defaultCategories),
+    ],
   };
 }
 
