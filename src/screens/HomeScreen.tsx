@@ -68,13 +68,8 @@ const RAIL_PANEL_W = Math.round((RAIL_POSTER_H * 16) / 9);
 const RAIL_PAD_TOP = s(16);
 const STRIP_PAD_RIGHT = s(24);
 const RAIL_EXPAND_DELAY_MS = 420;
-// v279: the row focus is in grows (posters and the open landscape card alike), the rows below
-// sliding down to make room - native-driven transforms only (scale on the strip, translateY on the
-// rows below), so nothing is laid out again while it moves.
-const ROW_GROW = 1.32;
-const ROW_GROW_EXTRA = Math.round((ROW_HEIGHT - s(34)) * (ROW_GROW - 1));
-const ROW_GROW_MS = 320;
-const ROW_GROW_EASING = Easing.bezier(0.22, 1, 0.36, 1);
+// v286: the focused row no longer grows (v279-v285) - scaling a whole row of pictures was heavy on
+// the TV, softened the posters, and its geometry is what sent the outline off screen.
 // The first row (v255, Apple TV style): wide 16:9 cards drawn over the slider's faded bottom.
 const WIDE_W = s(330);
 const WIDE_H = Math.round((WIDE_W * 9) / 16);
@@ -361,8 +356,6 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
     );
   }
 
-  // The wide first row (on the slider's picture) never grows.
-  const grownRow = railRow >= 0 && !(railRow === 0 && hasHero) ? railRow : -1;
   return (
     <View style={styles.root}>
       {/* Root cause of the choppy vertical scrolling: on focus, Android's own ScrollView (RN's
@@ -371,7 +364,7 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
           scroll from that jumped position - a jump followed by a re-animation is exactly the stutter seen
           between rows. scrollsChildToFocus={false} removes the native jump so the one animated scroll is
           the only thing that moves. */}
-      <ScrollView ref={scrollRef} style={styles.rowsScroll} contentContainerStyle={styles.rowsContent} showsVerticalScrollIndicator={false} scrollsChildToFocus={false}>
+      <ScrollView ref={scrollRef} style={styles.rowsScroll} showsVerticalScrollIndicator={false} scrollsChildToFocus={false}>
         {hasHero && (
           <HomeHero
             movies={heroMovies}
@@ -414,8 +407,6 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
             downHandle={rowFirstHandles[index + 1]}
             preferFirst={index === 0 && !hasHero}
             isCurrent={index === railRow}
-            grown={index === grownRow}
-            pushed={grownRow >= 0 && index > grownRow}
             // The first row sits on the slider's picture as wide cards (see FIRST_ROW_TOP).
             wide={index === 0 && hasHero}
             windowed
@@ -457,11 +448,7 @@ const CategoryRow = React.memo(function CategoryRow({
   wide = false,
   openIndex,
   onCardOpenFocus,
-  grown,
-  pushed,
 }: {
-  grown: boolean;
-  pushed: boolean;
   wide?: boolean;
   openIndex: number | null;
   onCardOpenFocus: (row: number, index: number, focused: boolean) => void;
@@ -498,23 +485,13 @@ const CategoryRow = React.memo(function CategoryRow({
   // the scroll position stay exactly where they were).
   const stripHeight = useRef(0);
   const hasMore = !!category;
-  const grow = useRef(new Animated.Value(grown ? 1 : 0)).current;
-  const push = useRef(new Animated.Value(pushed ? 1 : 0)).current;
-  useEffect(() => {
-    Animated.timing(grow, { toValue: grown ? 1 : 0, duration: ROW_GROW_MS, easing: ROW_GROW_EASING, useNativeDriver: true }).start();
-  }, [grown, grow]);
-  useEffect(() => {
-    Animated.timing(push, { toValue: pushed ? 1 : 0, duration: ROW_GROW_MS, easing: ROW_GROW_EASING, useNativeDriver: true }).start();
-  }, [pushed, push]);
-  const stripScale = useMemo(() => grow.interpolate({ inputRange: [0, 1], outputRange: [1, ROW_GROW] }), [grow]);
-  const rowShift = useMemo(() => push.interpolate({ inputRange: [0, 1], outputRange: [0, ROW_GROW_EXTRA] }), [push]);
   // The "View more" card counts as the row's last focus target, so the right-edge clamp lands on it.
   const clamp = useFocusClamp(items.length + (hasMore ? 1 : 0));
   const visibleImages = useProgressiveReveal(items.length);
   const handleOpenMore = useCallback(() => {
     if (category) onOpenCategory(category);
   }, [category, onOpenCategory]);
-  const hScrollRef = useRef<any>(null);
+  const stripX = useRef(new Animated.Value(0)).current;
   // On-device diagnostic (see HomeScreen's own debugPos comment) confirmed real focus landing on
   // *whichever card in a scrolled-away row currently sits leftmost on screen* when pressing left
   // from a different row's own real column 0 toward the sidebar - e.g. this row scrolled to show
@@ -531,8 +508,8 @@ const CategoryRow = React.memo(function CategoryRow({
   // but turns the failure mode from "jumps somewhere unrelated" into "one extra, predictable press
   // right next to where you're trying to go."
   useEffect(() => {
-    if (!isCurrent) hScrollRef.current?.scrollTo({ x: 0, animated: false });
-  }, [isCurrent]);
+    if (!isCurrent) stripX.setValue(0);
+  }, [isCurrent, stripX]);
   const windowStart = wide ? WIDE_WINDOW_START : ROW_WINDOW_START;
   const [builtCards, setBuiltCards] = useState(() => (windowed ? Math.min(items.length, windowStart) : items.length));
   useEffect(() => {
@@ -558,17 +535,30 @@ const CategoryRow = React.memo(function CategoryRow({
   const viewW = useRef(0);
   const step = wide ? WIDE_STEP : RAIL_STEP;
   const cardCount = items.length + (hasMore ? 1 : 0);
-  // v284: the row focus is in is drawn ROW_GROW times bigger (wide rows never grow), so only
-  // viewW / ROW_GROW of the strip actually fits on screen - working with the full width pushed the
-  // last cards, and the outline with them, past the screen's edge.
-  const visibleW = useCallback(() => viewW.current / (wide ? 1 : ROW_GROW), [wide]);
   const maxScrollX = useCallback(
-    () => Math.max(0, spacing.contentStart - spacing.sidebarWidth + cardCount * step + STRIP_PAD_RIGHT - visibleW()),
-    [cardCount, step, visibleW]
+    () => Math.max(0, spacing.contentStart - spacing.sidebarWidth + cardCount * step + STRIP_PAD_RIGHT - viewW.current),
+    [cardCount, step]
   );
-  // At the row's end (the outline has left its start) a card opens to the LEFT - the cards before it
-  // slide left and everything after it, "View more" included, stays where it is.
-  const opensLeft = useCallback((index: number) => viewW.current > 0 && index * step > maxScrollX(), [step, maxScrollX]);
+  // Where a card puts the strip (x) and the outline (frame, from the row's start) when it has focus:
+  // the card sits at the row's start while there is more row to come, after that the strip stops
+  // and the outline moves on.
+  const place = useCallback(
+    (index: number) => {
+      const target = index * step;
+      if (viewW.current <= 0) return { x: target, frame: 0 };
+      let x = Math.min(target, maxScrollX());
+      // Never let the outline (and the card under it) run past the screen's right edge.
+      const cardW = wide ? WIDE_W : RAIL_POSTER_W;
+      const maxFrame = Math.max(0, viewW.current - (spacing.contentStart - spacing.sidebarWidth + RAIL_CARD_MARGIN) - cardW - s(12));
+      if (target - x > maxFrame) x = target - maxFrame;
+      return { x, frame: target - x };
+    },
+    [step, maxScrollX, wide]
+  );
+  // At the row's end a card opens to the LEFT - the cards before it slide left and everything after
+  // it, "View more" included, stays where it is - but only when the outline has moved far enough
+  // from the row's start for the wider card to fit on that side; otherwise it opens to the right.
+  const opensLeft = useCallback((index: number) => place(index).frame >= RAIL_PANEL_W - RAIL_POSTER_W, [place]);
   const [panelLeft, setPanelLeft] = useState(false);
   // Where each card is headed, so only the ones that actually change get an animation.
   const shiftTargets = useRef<number[]>([]);
@@ -628,11 +618,9 @@ const CategoryRow = React.memo(function CategoryRow({
     if (focused) setRowFocused(true);
     else blurTimer.current = setTimeout(() => setRowFocused(false), 60);
   }, []);
+  const focusIdxRef = useRef<number | null>(null);
   const lastFrameX = useRef(0);
-  // Where the strip is meant to be. More cards are built every few presses (ROW_WINDOW_STEP), and
-  // that change in width stopped a slide still under way - the card was left outside the outline
-  // (reported on the 3rd card, then every 6 presses). The slide is finished once the width settles.
-  const wantScrollX = useRef(0);
+  const lastStripX = useRef(0);
 
   const frameX = useRef(new Animated.Value(0)).current;
   // A row focus has left slides back to its start (see hScrollRef's effect) - the outline too.
@@ -640,25 +628,21 @@ const CategoryRow = React.memo(function CategoryRow({
     if (isCurrent) return;
     frameX.setValue(0);
     lastFrameX.current = 0;
-    wantScrollX.current = 0;
+    lastStripX.current = 0;
   }, [isCurrent, frameX]);
   const followFocus = useCallback(
     (index: number) => {
-      const target = index * step;
-      let x = viewW.current > 0 ? Math.min(target, maxScrollX()) : target;
-      // Never let the outline (and the card under it) run past the screen's right edge.
-      if (viewW.current > 0) {
-        const cardW = wide ? WIDE_W : RAIL_POSTER_W;
-        const maxFrame = Math.max(0, visibleW() - (spacing.contentStart - spacing.sidebarWidth + RAIL_CARD_MARGIN) - cardW - s(12));
-        if (target - x > maxFrame) x = target - maxFrame;
-      }
-      wantScrollX.current = x;
-      hScrollRef.current?.scrollTo({ x, animated: true });
-      if (lastFrameX.current === target - x) return;
-      lastFrameX.current = target - x;
-      Animated.timing(frameX, { toValue: target - x, duration: 260, easing: Easing.bezier(0.22, 1, 0.36, 1), useNativeDriver: true }).start();
+      const { x, frame } = place(index);
+      if (lastFrameX.current === frame && lastStripX.current === x) return;
+      lastFrameX.current = frame;
+      lastStripX.current = x;
+      const ease = Easing.bezier(0.22, 1, 0.36, 1);
+      Animated.parallel([
+        Animated.timing(stripX, { toValue: -x, duration: 240, easing: ease, useNativeDriver: true }),
+        Animated.timing(frameX, { toValue: frame, duration: 240, easing: ease, useNativeDriver: true }),
+      ]).start();
     },
-    [step, frameX, maxScrollX, visibleW, wide]
+    [frameX, stripX, place]
   );
   const posterRingOpacity = useMemo(() => panelOpacity.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), [panelOpacity]);
 
@@ -667,6 +651,7 @@ const CategoryRow = React.memo(function CategoryRow({
       // Wide cards are already landscape - they never open into a panel.
       if (!wide) onCardOpenFocus(rowIndex, index, focused);
       noteFocus(focused);
+      if (focused) focusIdxRef.current = index;
       if (!focused) return;
       // One smooth, animated scroll that keeps the focused card at the row's start - in place of
       // Android's own instant jump to the focused child (scrollsChildToFocus is off below), the
@@ -698,31 +683,26 @@ const CategoryRow = React.memo(function CategoryRow({
   );
 
   return (
-    <Animated.View style={[wide ? styles.wideRowBlock : styles.rowBlock, { transform: [{ translateY: rowShift }] }]} onLayout={(e) => onRowLayout(rowIndex, e)}>
+    <View style={wide ? styles.wideRowBlock : styles.rowBlock} onLayout={(e) => onRowLayout(rowIndex, e)}>
       {/* Back to stacked (was side by side: title beside the strip) - per explicit follow-up
           request. */}
       <View style={styles.railTitleRow}>
         <Text style={styles.railTitle}>{title}</Text>
       </View>
-      <Animated.View
-        style={[styles.railClip, detached && stripHeight.current > 0 && { height: stripHeight.current }, { transformOrigin: "left top", transform: [{ scale: stripScale }] }]}
+      <View
+        style={[styles.railClip, detached && stripHeight.current > 0 && { height: stripHeight.current }]}
         onLayout={(e) => {
+          viewW.current = e.nativeEvent.layout.width;
           if (!detached) stripHeight.current = e.nativeEvent.layout.height;
         }}
       >
-        <ScrollView
-          ref={hScrollRef}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.recentStripContent}
-          scrollsChildToFocus={false}
-          style={detached && stripHeight.current > 0 ? styles.detachedStrip : undefined}
-          onLayout={(e) => {
-            viewW.current = e.nativeEvent.layout.width;
-          }}
-          onContentSizeChange={() => {
-            if (isCurrent) hScrollRef.current?.scrollTo({ x: wantScrollX.current, animated: true });
-          }}
+        {/* v286: the strip is a plain row moved by one native animation (stripX) - the same one that
+            places the outline - so the card under the outline and the outline itself can't drift apart.
+            (A horizontal ScrollView's own smooth scroll ran on its own clock, stopped short whenever
+            more cards were built, and clamped to what was built so far.) Every focus move in the row
+            is explicit (nextFocusLeft/Right/Up/Down), so nothing relies on a scroll container. */}
+        <Animated.View
+          style={[styles.recentStripContent, styles.strip, detached && stripHeight.current > 0 && styles.detachedStrip, { transform: [{ translateX: stripX }] }]}
         >
           {items.slice(0, builtCards).map((movie, i) => (
             wide ? (
@@ -777,6 +757,7 @@ const CategoryRow = React.memo(function CategoryRow({
               onPress={handleOpenMore}
               onFocusChange={(f) => {
                 noteFocus(f);
+                if (f) focusIdxRef.current = items.length;
                 if (f) followFocus(items.length);
               }}
               nextFocusRight={clamp.clampRight()}
@@ -806,7 +787,7 @@ const CategoryRow = React.memo(function CategoryRow({
               ring={false}
             />
           )}
-        </ScrollView>
+        </Animated.View>
         {rowFocused && !detached && (
           <Animated.View pointerEvents="none" style={[styles.frameSlot, { transform: [{ translateX: frameX }] }]}>
             {wide ? (
@@ -815,10 +796,10 @@ const CategoryRow = React.memo(function CategoryRow({
               </View>
             ) : (
               <>
-                <Animated.View style={[styles.posterSlot, { opacity: panelIndex != null ? posterRingOpacity : 1 }]}>
+                <Animated.View style={[styles.posterSlot, { opacity: panelIndex != null && panelIndex === focusIdxRef.current ? posterRingOpacity : 1 }]}>
                   <FocusRing visible radius={s(8)} />
                 </Animated.View>
-                {panelIndex != null && (
+                {panelIndex != null && panelIndex === focusIdxRef.current && (
                   <Animated.View style={[styles.panelSlot, panelLeft && styles.panelSlotLeft, { opacity: panelOpacity }]}>
                     <FocusRing visible radius={s(10)} />
                   </Animated.View>
@@ -827,8 +808,8 @@ const CategoryRow = React.memo(function CategoryRow({
             )}
           </Animated.View>
         )}
-      </Animated.View>
-    </Animated.View>
+      </View>
+    </View>
   );
 });
 
@@ -842,8 +823,6 @@ const styles = StyleSheet.create({
   // row's own real position is measured via its own onLayout (see rowOffsets/scrollToRow above),
   // not computed from this fixed height - ROW_HEIGHT is only for consistent visual sizing.
   rowsScroll: { flex: 1 },
-  // Room for the last row to grow into.
-  rowsContent: { paddingBottom: ROW_GROW_EXTRA },
   // Back to a plain column (was a row: title beside the strip) - per explicit follow-up request.
   rowBlock: { height: ROW_HEIGHT },
   // Pulled up from the bottom of the (full-screen) slider onto its picture - drawn after the
@@ -854,6 +833,8 @@ const styles = StyleSheet.create({
   // have carried further left than this is now outside the ScrollView's box entirely, not
   // just behind extra padding, so it can't paint through the sidebar's transparent gaps.
   detachedStrip: { display: "none" },
+  // Sized by its cards (wider than the screen), not stretched to railClip.
+  strip: { flexDirection: "row", alignSelf: "flex-start" },
   railClip: { marginLeft: spacing.sidebarWidth, overflow: "hidden" },
   // Where the row's first card sits inside railClip - the fixed outline's home (see followFocus).
   frameSlot: { position: "absolute", left: spacing.contentStart - spacing.sidebarWidth + RAIL_CARD_MARGIN, top: RAIL_PAD_TOP },
