@@ -9,7 +9,7 @@ import HomeHero, { HERO_HEIGHT, FIRST_ROW_TOP } from "../components/HomeHero";
 import { colors, font, spacing, SIDEBAR_LOGO } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, pickText } from "../i18n";
-import { useSidebarHomeHandle, registerHomeEntry } from "../focusRefs";
+import { useSidebarHomeHandle, registerHomeEntry, moreCardFocus } from "../focusRefs";
 import { useFocusClamp } from "../useFocusClamp";
 import { useProgressiveReveal } from "../useProgressiveReveal";
 
@@ -489,8 +489,12 @@ const CategoryRow = React.memo(function CategoryRow({
   const clamp = useFocusClamp(items.length + (hasMore ? 1 : 0));
   const visibleImages = useProgressiveReveal(items.length);
   const handleOpenMore = useCallback(() => {
-    if (category) onOpenCategory(category);
-  }, [category, onOpenCategory]);
+    if (!category) return;
+    // Back from the page returns focus here (see App's closeCategory).
+    moreCardFocus.handle = clamp.handleOf(items.length) ?? null;
+    onOpenCategory(category);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- clamp is stable
+  }, [category, onOpenCategory, items.length]);
   const stripX = useRef(new Animated.Value(0)).current;
   // On-device diagnostic (see HomeScreen's own debugPos comment) confirmed real focus landing on
   // *whichever card in a scrolled-away row currently sits leftmost on screen* when pressing left
@@ -766,7 +770,7 @@ const CategoryRow = React.memo(function CategoryRow({
               focusRadius={s(8)}
             >
               {(focused: boolean) => (
-                <View style={[styles.recentFrame, styles.moreFrame, wide && styles.moreFrameWide]}>
+                <View style={[styles.recentFrame, styles.moreFrame, wide && styles.moreFrameWide, focused && styles.moreFrameFocused]}>
                   <Text style={[styles.morePlus, focused && styles.moreTextFocused]}>+</Text>
                   <Text style={[styles.moreText, focused && styles.moreTextFocused]}>{lang === "ar" ? "عرض المزيد" : "View more"}</Text>
                 </View>
@@ -868,5 +872,7 @@ const styles = StyleSheet.create({
   moreFrame: { aspectRatio: 2 / 3, alignItems: "center", justifyContent: "center", gap: s(4), backgroundColor: "rgba(255,255,255,0.06)" },
   morePlus: { color: "rgba(255,255,255,0.8)", fontSize: fs(44), fontFamily: font.black, lineHeight: fs(50) },
   moreText: { color: "rgba(255,255,255,0.8)", fontSize: fs(16), fontFamily: font.bold },
-  moreTextFocused: { color: "#fff" },
+  // v287: the focused "View more" card turns white (dark text), like the sidebar's focused icon.
+  moreFrameFocused: { backgroundColor: "#fff", borderColor: "#fff" },
+  moreTextFocused: { color: "#000" },
 });

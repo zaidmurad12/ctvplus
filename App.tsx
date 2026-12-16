@@ -1,6 +1,7 @@
 import { syncLatestFromSources } from "./src/sourceSync";
 import React, { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, AppState, BackHandler, Image, NativeModules, findNodeHandle, StatusBar, Text, View, StyleSheet } from "react-native";
+import { moreCardFocus } from "./src/focusRefs";
 import type { SelectedPerson } from "./src/screens/PersonScreen";
 import type { Category } from "./src/api";
 import type { HomeScreenHandle } from "./src/screens/HomeScreen";
@@ -272,7 +273,13 @@ export default function App() {
   // than trusting BackHandler's add/remove to always be perfectly gapless under it, even without a
   // fully isolated repro of the underlying timing.
   const closePerson = useCallback(() => setSelectedPerson(null), []);
-  const closeCategory = useCallback(() => setSelectedCategory(null), []);
+  // v287: back from "View more" puts focus on the row's "View more" card it was opened from
+  // (Home shows again first, so the retries wait for it).
+  const closeCategory = useCallback(() => {
+    setSelectedCategory(null);
+    const tag = moreCardFocus.handle;
+    if (tag != null) [60, 200, 450].forEach((ms) => setTimeout(() => NativeModules.KeyEventBridge?.focusView?.(tag), ms));
+  }, []);
   // v278: the Sections page - films or series (switched from the wheel at the sidebar's icon), and
   // the genre opened from it. Closing a genre puts focus back on the tile it was opened from.
   const [sectionsKind, setSectionsKindState] = useState<SectionKind>("movie");
@@ -1027,6 +1034,7 @@ export default function App() {
                     settingsTab={settingsTab}
                     onSettingsTab={setSettingsTab}
                     onWheel={onWheel}
+                    homeCovered={!!selectedCategory}
                   />
                 </Suspense>
                 <View style={[StyleSheet.absoluteFill, (section !== "home" || !!selectedCategory) && styles.sectionHidden]}>

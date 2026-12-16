@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { View, Text, Image, StyleSheet, Animated } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
 import LogoImage from "./LogoImage";
@@ -198,6 +198,13 @@ export const ExpandedPanel = React.memo(function ExpandedPanel({
   ring?: boolean;
 }) {
   const clang = useContentLang();
+  // v287: the backdrop sometimes hadn't loaded when the card opened (the opening waits 600 ms at
+  // most), or never did (a dead link) - the card opened empty. The card's own poster, already
+  // loaded at that size, now sits under it, and stays if the backdrop fails.
+  const [backdropFailed, setBackdropFailed] = useState(false);
+  useEffect(() => setBackdropFailed(false), [movie.id]);
+  const poster = movie.poster || movie.backdrop;
+  const backdrop = movie.backdrop && !backdropFailed ? movie.backdrop : null;
   return (
     <Animated.View
       pointerEvents="none"
@@ -205,15 +212,31 @@ export const ExpandedPanel = React.memo(function ExpandedPanel({
     >
       <FocusRing visible={ring} radius={s(10)} />
       <View style={styles.panelClip}>
-        <Image
-          source={{ uri: posterUrl(movie.backdrop || movie.poster, "w780") }}
-          style={styles.panelImage}
-          resizeMode="cover"
-          resizeMethod="resize"
-          fadeDuration={0}
-          onLoad={onReady}
-          onError={onReady}
-        />
+        {!!poster && (
+          <Image
+            source={{ uri: posterUrl(poster, "w342") }}
+            style={styles.panelImage}
+            resizeMode="cover"
+            resizeMethod="resize"
+            fadeDuration={0}
+            onLoad={backdrop ? undefined : onReady}
+            onError={backdrop ? undefined : onReady}
+          />
+        )}
+        {!!backdrop && (
+          <Image
+            source={{ uri: posterUrl(backdrop, "w780") }}
+            style={styles.panelImage}
+            resizeMode="cover"
+            resizeMethod="resize"
+            fadeDuration={0}
+            onLoad={onReady}
+            onError={() => {
+              setBackdropFailed(true);
+              onReady?.();
+            }}
+          />
+        )}
         <LinearGradient
           colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.35)", "rgba(0,0,0,0.92)"]}
           locations={[0, 0.45, 1]}

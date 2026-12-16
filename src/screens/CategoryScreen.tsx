@@ -6,7 +6,7 @@ import OpenCardRow, { useOpenCell } from "../components/OpenCardRow";
 import { colors, font, SIDEBAR_LOGO, PAGE_TITLE_LEFT } from "../theme";
 import PageTitle from "../components/PageTitle";
 import { GRID_START, NUM_COLUMNS, CARD_WIDTH_FILL } from "../gridLayout";
-import { useSidebarHomeHandle } from "../focusRefs";
+import { useSidebarHomeHandle, registerCategoryEntry } from "../focusRefs";
 import { s, fs } from "../scale";
 import { Lang, pickText } from "../i18n";
 import { pushBackHandler } from "../backStack";
@@ -74,7 +74,7 @@ export default function CategoryScreen({ category, lang, onSelectMovie, onBack }
     lastScrolledRow.current = row;
     setFocusedRow(row);
     const y = rowOffsets.current[row];
-    if (y != null) gridScrollRef.current?.scrollTo({ y: Math.max(0, y - ROW_GAP), animated: true });
+    if (y != null) gridScrollRef.current?.scrollTo({ y: Math.max(0, y - s(10)), animated: true });
   }, []);
   const onRowLayout = useCallback((rowIndex: number, e: { nativeEvent: { layout: { y: number } } }) => {
     rowOffsets.current[rowIndex] = e.nativeEvent.layout.y;
@@ -116,21 +116,31 @@ export default function CategoryScreen({ category, lang, onSelectMovie, onBack }
     setRenderedRowCount((n) => (n < rows.length ? n + ROWS_PER_BATCH : n));
   }, [rows.length]);
 
+  // RIGHT from the sidebar lands on the first title (see Sidebar's homeCovered).
+  const onCardRef = useCallback((index: number, node: View | null) => {
+    if (index === 0) registerCategoryEntry(node);
+  }, []);
+  useEffect(() => () => registerCategoryEntry(null), []);
+
   const { openCell, onCardFocus } = useOpenCell();
+  // v287: the title stays pinned on the logo's line and only the grid under it scrolls - the
+  // titles used to scroll up to the top of the screen, over where the logo sits.
   return (
     <View style={styles.root}>
+      <View style={styles.header}>
+        <PageTitle title={pickText(category.titleAr, category.titleEn, lang)} offsetLeft={PAGE_TITLE_LEFT}>
+          <Text style={styles.count}>{lang === "ar" ? `${readyItems.length} عمل` : `${readyItems.length} titles`}</Text>
+          {loading && <ActivityIndicator color="#fff" size="small" />}
+        </PageTitle>
+      </View>
       <ScrollView
         ref={gridScrollRef}
+        style={styles.grid}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         onScroll={onGridScroll}
         scrollEventThrottle={100}
       >
-        <View style={styles.header}>
-          <PageTitle title={pickText(category.titleAr, category.titleEn, lang)} offsetLeft={PAGE_TITLE_LEFT} />
-          <Text style={styles.count}>{lang === "ar" ? `${readyItems.length} عمل` : `${readyItems.length} titles`}</Text>
-          {loading && <ActivityIndicator color="#fff" size="small" />}
-        </View>
         {renderedRows.map((rowItems, rowIndex) => (
           <Row
             key={rowIndex}
@@ -145,6 +155,7 @@ export default function CategoryScreen({ category, lang, onSelectMovie, onBack }
             revealImages={Math.abs(rowIndex - focusedRow) <= IMAGE_REVEAL_RADIUS}
             firstRow={rowIndex === 0}
             homeHandle={homeHandle}
+            cardRef={rowIndex === 0 ? onCardRef : undefined}
           />
         ))}
       </ScrollView>
@@ -164,7 +175,9 @@ const Row = React.memo(function Row({
   homeHandle,
   openCol,
   onCardFocus,
+  cardRef,
 }: {
+  cardRef?: (index: number, node: View | null) => void;
   // The open card in this row (see OpenCardRow), and the screen-wide handler that opens it.
   openCol: number | null;
   onCardFocus: (row: number, col: number, focused: boolean) => void;
@@ -193,6 +206,7 @@ const Row = React.memo(function Row({
         showImage={revealImages}
         preferFirst={firstRow}
         firstCardLeft={homeHandle ?? undefined}
+        cardRef={cardRef}
       />
     </View>
   );
@@ -204,17 +218,17 @@ const HEADER_H = s(64);
 // on the sidebar logo, same title size.
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg, paddingLeft: GRID_START },
-  listContent: { paddingLeft: s(4), paddingRight: s(24), paddingBottom: s(40), paddingTop: s(14) },
+  // Pinned on the logo's line, same as a genre's page (GenreScreen).
   header: {
     flexDirection: "row",
     alignItems: "center",
-    gap: s(10),
     height: HEADER_H,
     marginTop: s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height / 2 - HEADER_H / 2,
-    marginBottom: s(10),
-    // Clear of the logo on this line (the page itself starts at GRID_START).
     marginLeft: Math.max(0, PAGE_TITLE_LEFT - GRID_START),
+    marginRight: s(32),
   },
-  count: { color: colors.textSecondary, fontSize: fs(13), fontFamily: font.bold, marginLeft: s(8) },
+  grid: { flex: 1 },
+  listContent: { paddingLeft: s(4), paddingRight: s(24), paddingBottom: s(40), paddingTop: s(14) },
+  count: { color: colors.textMuted, fontSize: fs(13), fontFamily: font.bold },
   row: { flexDirection: "row", marginBottom: ROW_GAP },
 });

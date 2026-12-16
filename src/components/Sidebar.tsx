@@ -11,6 +11,7 @@ import {
   registerSidebarSettings,
   useLibraryEntryHandle,
   useHomeEntryHandle,
+  useCategoryEntryHandle,
   useSectionsEntryHandle,
   useSettingsEntryHandle,
   getSectionsEntryHandle,
@@ -58,9 +59,11 @@ interface Props {
   onSettingsTab: (t: SettingsTab) => void;
   // What the pop-out list shows (kind null = closed).
   onWheel: (state: WheelState) => void;
+  // v287: a home row's "View more" page is open over Home.
+  homeCovered?: boolean;
 }
 
-export default function Sidebar({ active, lang, onSelect, sectionsKind, onSectionsKind, settingsTab, onSettingsTab, onWheel }: Props) {
+export default function Sidebar({ active, lang, onSelect, sectionsKind, onSectionsKind, settingsTab, onSettingsTab, onWheel, homeCovered = false }: Props) {
   const itemRefs = useRef<Array<View | null>>([]);
   // Refs aren't known until after the first mount, so nextFocusUp/Down (which need a real
   // node handle, not a ref object) can't be set on that first render - this just forces one
@@ -89,6 +92,7 @@ export default function Sidebar({ active, lang, onSelect, sectionsKind, onSectio
   const settingsEntry = useSettingsEntryHandle();
   const libraryEntry = useLibraryEntryHandle();
   const homeEntry = useHomeEntryHandle();
+  const categoryEntry = useCategoryEntryHandle();
   const sectionsEntry = useSectionsEntryHandle();
 
   // Where each icon's middle sits on screen (the list is centred on it).
@@ -193,6 +197,13 @@ export default function Sidebar({ active, lang, onSelect, sectionsKind, onSectio
           // v261: Home's icon while Home is already open takes focus to the slider's button
           // (native requestFocus - JS focus() is unreliable on the TV).
           if (section === "home" && active === "home" && homeEntry != null) {
+            // v287: with "View more" open, Home's slider is hidden under it - focusing it lost
+            // control. Close the page first (onSelect), then go to the slider once Home shows.
+            if (homeCovered) {
+              onSelect("home");
+              [80, 250, 500].forEach((ms) => setTimeout(() => NativeModules.KeyEventBridge?.focusView?.(homeEntry), ms));
+              return;
+            }
             NativeModules.KeyEventBridge?.focusView?.(homeEntry);
             return;
           }
@@ -206,7 +217,7 @@ export default function Sidebar({ active, lang, onSelect, sectionsKind, onSectio
           active === "settings"
             ? settingsEntry ?? undefined
             : active === "home"
-              ? homeEntry ?? undefined
+              ? (homeCovered ? categoryEntry : homeEntry) ?? undefined
               : active === "library"
                 ? libraryEntry ?? undefined
                 : active === "sections"

@@ -119,6 +119,30 @@ export function useHomeEntryHandle(): number | null {
   return homeEntryFocus.handle;
 }
 
+// v287: a home row's "View more" page covers Home while it's open - RIGHT from the sidebar lands on
+// its first title (Home's own slider button is hidden under it then, and focusing it lost control).
+const categoryEntryFocus: { handle: number | null } = { handle: null };
+const categoryEntryListeners = new Set<() => void>();
+export function registerCategoryEntry(instance: unknown) {
+  const handle = instance ? findNodeHandle(instance as any) ?? null : null;
+  if (handle === categoryEntryFocus.handle) return;
+  categoryEntryFocus.handle = handle;
+  categoryEntryListeners.forEach((fn) => fn());
+}
+export function useCategoryEntryHandle(): number | null {
+  const [, rerender] = useState(0);
+  useEffect(() => {
+    const fn = () => rerender((t) => t + 1);
+    categoryEntryListeners.add(fn);
+    return () => {
+      categoryEntryListeners.delete(fn);
+    };
+  }, []);
+  return categoryEntryFocus.handle;
+}
+// The "View more" card the page was opened from - closing the page puts focus back on it.
+export const moreCardFocus: { handle: number | null } = { handle: null };
+
 // v278: the Sections page's first tile (or, on a genre's page, its first language chip) - RIGHT
 // from the sidebar lands there while Sections is open.
 const sectionsFocus: { entryHandle: number | null } = { entryHandle: null };
