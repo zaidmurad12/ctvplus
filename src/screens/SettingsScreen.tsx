@@ -112,7 +112,7 @@ const ACCOUNT_KEYS = ["first"] as const;
 // Two-pane layout (a fixed nav rail + a scrollable content panel) instead of pill tabs across
 // the top - closer to how an actual TV settings app (or System Preferences) is organized, and
 // gives the tab list room to grow past two entries without crowding a single row.
-export default function SettingsScreen({ tab, lang, onChangeLang, contentLang, onChangeContentLang, subtitleSettings, onChangeSubtitleSettings, uiScale, onChangeUiScale, onlyAvailable, onChangeOnlyAvailable, familyFilter, onChangeFamilyFilter, onClearHistory, onBack, active }: Props) {
+function SettingsScreen({ tab, lang, onChangeLang, contentLang, onChangeContentLang, subtitleSettings, onChangeSubtitleSettings, uiScale, onChangeUiScale, onlyAvailable, onChangeOnlyAvailable, familyFilter, onChangeFamilyFilter, onClearHistory, onBack, active }: Props) {
   // The subtitle preview sits on a real film still (a popular title's backdrop) - the bundled
   // picture stays as the fallback (offline, or if the fetch fails).
   const [previewUri, setPreviewUri] = useState<string | null>(null);
@@ -1158,3 +1158,7 @@ const styles = StyleSheet.create({
   progressFill: { height: "100%", borderRadius: 2, backgroundColor: colors.accentRed },
   uiScaleNote: { color: colors.textFaint, fontSize: fs(12), lineHeight: fs(19), fontFamily: font.regular, marginTop: -s(8), marginBottom: s(18), paddingHorizontal: s(8) },
 });
+
+// v288: App re-renders on every app-level change (a sidebar list move, a page switch) - memo keeps
+// this screen (often mounted but hidden) out of it unless its own props changed.
+export default React.memo(SettingsScreen);

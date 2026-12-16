@@ -31,7 +31,7 @@ interface Props {
   onBack: () => void;
 }
 
-export default function GenreScreen({ genre, kind, lang, onSelectMovie, onBack }: Props) {
+function GenreScreen({ genre, kind, lang, onSelectMovie, onBack }: Props) {
   const ar = lang === "ar";
   const availableOnly = useContext(OnlyAvailableContext);
   const [language, setLanguage] = useState("all");
@@ -291,3 +291,7 @@ const styles = StyleSheet.create({
   empty: { color: colors.textMuted, fontSize: fs(15), fontFamily: font.semiBold, marginTop: s(30) },
   row: { flexDirection: "row", marginBottom: ROW_GAP },
 });
+
+// v288: App re-renders on every app-level change (a sidebar list move, a page switch) - memo keeps
+// this screen (often mounted but hidden) out of it unless its own props changed.
+export default React.memo(GenreScreen);

@@ -32,7 +32,7 @@ interface Props {
 // The "View more" screen behind a home row: every title in that list, as a grid. Built exactly like
 // PersonScreen's filmography grid - a plain ScrollView of measured rows, a scrollTo that follows focus,
 // and no interception of the D-pad at all.
-export default function CategoryScreen({ category, lang, onSelectMovie, onBack }: Props) {
+function CategoryScreen({ category, lang, onSelectMovie, onBack }: Props) {
   // A row that already carries all its items shows them at once; a built-in row starts from the head it
   // already has and swaps in the fuller list once that arrives.
   const [items, setItems] = useState<Movie[]>(category.items);
@@ -232,3 +232,7 @@ const styles = StyleSheet.create({
   count: { color: colors.textMuted, fontSize: fs(13), fontFamily: font.bold },
   row: { flexDirection: "row", marginBottom: ROW_GAP },
 });
+
+// v288: App re-renders on every app-level change (a sidebar list move, a page switch) - memo keeps
+// this screen (often mounted but hidden) out of it unless its own props changed.
+export default React.memo(CategoryScreen);

@@ -5,6 +5,7 @@ import type { Movie } from "../api";
 import { searchMovies } from "../api";
 import MovieCard, { CARD_TOTAL_WIDTH } from "../components/MovieCard";
 import VirtualKeyboard from "../components/VirtualKeyboard";
+import PageTitle from "../components/PageTitle";
 import Focusable from "../components/Focusable";
 import { SIDEBAR_LOGO, button, colors, font, radius, spacing } from "../theme";
 import { s, fs } from "../scale";
@@ -50,7 +51,7 @@ interface Props {
 // Side-by-side layout (keyboard fixed on one side, results scrolling beside it) instead of
 // everything stacked in one column - the keyboard and search bar stay in place; only the
 // results themselves ever scroll, in their own FlatList, not the page as a whole.
-export default function SearchScreen({ lang, onSelect }: Props) {
+function SearchScreen({ lang, onSelect }: Props) {
   const [query, setQuery] = useState("");
   // Stable, so the memoized keyboard doesn't re-render on every key press.
   const typeChar = useCallback((ch: string) => setQuery((q) => q + ch), []);
@@ -161,6 +162,10 @@ export default function SearchScreen({ lang, onSelect }: Props) {
 
   return (
     <View style={styles.root}>
+      {/* v288: the page's name on the logo's line, like every other page (it had none). */}
+      <View style={styles.header} pointerEvents="none">
+        <PageTitle title={lang === "ar" ? "البحث" : "Search"} />
+      </View>
       <View style={styles.topRow}>
       <View style={styles.searchBar}>
         <SearchIcon size={s(22)} color={colors.textMuted} />
@@ -290,6 +295,14 @@ const styles = StyleSheet.create({
   // level (see its own comment) - keeps every sidebar-adjacent screen's title at the same height.
   // Starts below the logo's line (its field and buttons used to sit right on it).
   root: { flex: 1, backgroundColor: colors.bg, paddingLeft: spacing.contentStart, paddingTop: s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height + s(18) },
+  header: {
+    position: "absolute",
+    left: 0,
+    top: s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height / 2 - s(32),
+    height: s(64),
+    flexDirection: "row",
+    alignItems: "center",
+  },
   searchBar: {
     flexDirection: "row",
     alignItems: "center",
@@ -339,3 +352,7 @@ const styles = StyleSheet.create({
   gridLoading: { opacity: 0.55 },
   row: { flexDirection: "row", marginBottom: ROW_GAP },
 });
+
+// v288: App re-renders on every app-level change (a sidebar list move, a page switch) - memo keeps
+// this screen (often mounted but hidden) out of it unless its own props changed.
+export default React.memo(SearchScreen);

@@ -53,8 +53,9 @@ function useGenrePosters(kind: SectionKind, genres: Genre[], availableOnly: bool
 // tinted by its colours. Focus is the same white ring
 // the title cards use, and nothing grows (scaleTo 1), like them.
 
-const COLUMNS = 6;
-const GAP = s(18);
+// v288: seven to a row (smaller tiles, per request) - the 20 genres fill exactly three rows.
+const COLUMNS = 7;
+const GAP = s(16);
 // Room kept clear at the screen's right edge (v282: the tiles came too close to it).
 const EDGE = s(76);
 const RADIUS = s(18);
@@ -70,7 +71,7 @@ interface Props {
   covered: boolean;
 }
 
-export default function SectionsScreen({ kind, lang, onOpenGenre, onTileFocus, covered }: Props) {
+function SectionsScreen({ kind, lang, onOpenGenre, onTileFocus, covered }: Props) {
   const genres = useMemo(() => genresFor(kind), [kind]);
   const posters = useGenrePosters(kind, genres, useContext(OnlyAvailableContext));
   const sidebarHandle = useSidebarSectionsHandle();
@@ -215,5 +216,9 @@ const styles = StyleSheet.create({
   tileInner: { flex: 1, borderRadius: RADIUS, overflow: "hidden", backgroundColor: "#111" },
   ring: { position: "absolute", borderWidth: s(2), borderColor: "rgba(255,255,255,0.2)" },
   center: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center", paddingHorizontal: s(8) },
-  main: { marginTop: s(12), color: "#fff", fontSize: fs(18), fontFamily: font.extraBold, includeFontPadding: false },
+  main: { marginTop: s(10), color: "#fff", fontSize: fs(16), fontFamily: font.extraBold, includeFontPadding: false },
 });
+
+// v288: App re-renders on every app-level change (a sidebar list move, a page switch) - memo keeps
+// this screen (often mounted but hidden) out of it unless its own props changed.
+export default React.memo(SectionsScreen);

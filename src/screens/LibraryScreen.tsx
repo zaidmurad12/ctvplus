@@ -50,7 +50,7 @@ interface ContinueItem {
 const CONTINUE_W = s(340);
 
 // The library: what you were watching (with how far you got), your favourites, and your history.
-export default function LibraryScreen({ lang, watchLater, history, lastEpisodes, active, onSelect, onRemoveFromHistory, onRemoveFromList }: Props) {
+function LibraryScreen({ lang, watchLater, history, lastEpisodes, active, onSelect, onRemoveFromHistory, onRemoveFromList }: Props) {
   // Edit mode: pressing a card removes it instead of opening it. Turned off on leaving the page
   // and once there is nothing left to remove.
   const [editing, setEditing] = useState(false);
@@ -500,3 +500,7 @@ const styles = StyleSheet.create({
   emptyText: { color: "#fff", fontSize: fs(14), fontFamily: font.semiBold },
   emptyHint: { color: colors.textMuted, fontSize: fs(12.5), fontFamily: font.regular },
 });
+
+// v288: App re-renders on every app-level change (a sidebar list move, a page switch) - memo keeps
+// this screen (often mounted but hidden) out of it unless its own props changed.
+export default React.memo(LibraryScreen);

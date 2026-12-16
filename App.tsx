@@ -273,6 +273,8 @@ export default function App() {
   // than trusting BackHandler's add/remove to always be perfectly gapless under it, even without a
   // fully isolated repro of the underlying timing.
   const closePerson = useCallback(() => setSelectedPerson(null), []);
+  // Stable, so the memoized SettingsScreen isn't re-rendered by every App render.
+  const goHome = useCallback(() => setSection("home"), []);
   // v287: back from "View more" puts focus on the row's "View more" card it was opened from
   // (Home shows again first, so the retries wait for it).
   const closeCategory = useCallback(() => {
@@ -1114,7 +1116,7 @@ export default function App() {
                       familyFilter={familyFilter}
                       onChangeFamilyFilter={setFamilyFilter}
                       onClearHistory={clearHistory}
-                      onBack={() => setSection("home")}
+                      onBack={goHome}
                       // See SettingsScreen's own comment on why this - not just being mounted -
                       // is what its back-handler push has to be gated on: it stays mounted
                       // (hidden) through every play/exit cycle regardless of section, per this

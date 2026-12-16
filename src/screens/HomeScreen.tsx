@@ -418,7 +418,8 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
   );
 });
 
-export default HomeScreen;
+// v288: kept out of App's re-renders unless its own props changed (it stays mounted under every page).
+export default React.memo(HomeScreen);
 
 // One category's own row - a real component (not inlined in HomeScreen's own .map()) so
 // React.memo has stable props to compare (a full re-render audit this app relied on elsewhere
