@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator, Animated, Easing, findNodeHandle } from "react-native";
+import LinearGradient from "react-native-linear-gradient";
 import type { Category, Movie } from "../api";
 import { COMING_SOON_CATEGORY_ID, HOME_ROW_MAX_ITEMS } from "../api";
 import Focusable from "../components/Focusable";
@@ -79,6 +80,14 @@ const WIDE_ROW_HEIGHT = s(304);
 // Where a row's title lands when focus moves into it: just under the logo line, with the bottom of
 // the row above still showing - the slider has scrolled away by then.
 const ROW_TOP_INSET = s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height + s(34);
+// v290: once focus is in the rows, the screen's top edge (the logo's line, above where a focused
+// row's title lands) is painted over in the background colour, fading out just above that title -
+// posters of the rows scrolled up no longer show half-cut behind the logo. Only the edge is covered:
+// at the last rows (where the list can't scroll further) the rows above stay visible. (v289 hid every
+// row above the focused one instead, which left the screen black at the bottom of the list.)
+const TOP_EDGE_HEIGHT = ROW_TOP_INSET - s(6);
+const TOP_EDGE_COLORS = [colors.bg, colors.bg, "rgba(0,0,0,0)"];
+const TOP_EDGE_STOPS = [0, 0.72, 1];
 // Debounce for committing the current row (image reveal) after focus settles - see onRowFocusChange.
 const ROW_SETTLE_MS = 320;
 
@@ -407,9 +416,6 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
             downHandle={rowFirstHandles[index + 1]}
             preferFirst={index === 0 && !hasHero}
             isCurrent={index === railRow}
-            // v289: rows focus has moved below are hidden - scrolled up, they used to linger at the top
-            // of the screen and slip behind the logo. They show again as soon as focus comes back up.
-            scrolledPast={railRow >= 0 && index < railRow}
             // The first row sits on the slider's picture as wide cards (see FIRST_ROW_TOP).
             wide={index === 0 && hasHero}
             windowed
@@ -417,6 +423,9 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
           />
         ))}
       </ScrollView>
+      {railRow >= 0 && (
+        <LinearGradient pointerEvents="none" colors={TOP_EDGE_COLORS} locations={TOP_EDGE_STOPS} style={styles.topEdge} />
+      )}
     </View>
   );
 });
@@ -450,14 +459,11 @@ const CategoryRow = React.memo(function CategoryRow({
   detached,
   windowed,
   wide = false,
-  scrolledPast = false,
   openIndex,
   onCardOpenFocus,
 }: {
   wide?: boolean;
-  // Above the focused row (see HomeScreen): drawn fully transparent - Android skips drawing an
-  // alpha-0 view, so this costs nothing (no animated layer, see ctv-tv-performance lessons).
-  scrolledPast?: boolean;
+
   openIndex: number | null;
   onCardOpenFocus: (row: number, index: number, focused: boolean) => void;
   title: string;
@@ -696,7 +702,7 @@ const CategoryRow = React.memo(function CategoryRow({
 
   return (
     <View
-      style={[wide ? styles.wideRowBlock : styles.rowBlock, scrolledPast && styles.scrolledPast]}
+      style={wide ? styles.wideRowBlock : styles.rowBlock}
       onLayout={(e) => onRowLayout(rowIndex, e)}
     >
       {/* Back to stacked (was side by side: title beside the strip) - per explicit follow-up
@@ -842,7 +848,8 @@ const styles = StyleSheet.create({
   rowBlock: { height: ROW_HEIGHT },
   // Pulled up from the bottom of the (full-screen) slider onto its picture - drawn after the
   // slider, so it paints on top of it without any zIndex.
-  scrolledPast: { opacity: 0 },
+  // v290: the strip at the top of the screen (the logo's line) - see the TOP_EDGE comment.
+  topEdge: { position: "absolute", top: 0, left: 0, right: 0, height: TOP_EDGE_HEIGHT },
   wideRowBlock: { height: WIDE_ROW_HEIGHT, marginTop: FIRST_ROW_TOP - HERO_HEIGHT },
   railTitleRow: { flexDirection: "row", alignItems: "center", gap: s(8), marginLeft: spacing.contentStart, marginBottom: s(6) },
   // Starts exactly where the sidebar's own column ends - anything a horizontal scroll would
