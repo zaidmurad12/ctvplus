@@ -407,6 +407,9 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
             downHandle={rowFirstHandles[index + 1]}
             preferFirst={index === 0 && !hasHero}
             isCurrent={index === railRow}
+            // v289: rows focus has moved below are hidden - scrolled up, they used to linger at the top
+            // of the screen and slip behind the logo. They show again as soon as focus comes back up.
+            scrolledPast={railRow >= 0 && index < railRow}
             // The first row sits on the slider's picture as wide cards (see FIRST_ROW_TOP).
             wide={index === 0 && hasHero}
             windowed
@@ -447,10 +450,14 @@ const CategoryRow = React.memo(function CategoryRow({
   detached,
   windowed,
   wide = false,
+  scrolledPast = false,
   openIndex,
   onCardOpenFocus,
 }: {
   wide?: boolean;
+  // Above the focused row (see HomeScreen): drawn fully transparent - Android skips drawing an
+  // alpha-0 view, so this costs nothing (no animated layer, see ctv-tv-performance lessons).
+  scrolledPast?: boolean;
   openIndex: number | null;
   onCardOpenFocus: (row: number, index: number, focused: boolean) => void;
   title: string;
@@ -688,7 +695,10 @@ const CategoryRow = React.memo(function CategoryRow({
   );
 
   return (
-    <View style={wide ? styles.wideRowBlock : styles.rowBlock} onLayout={(e) => onRowLayout(rowIndex, e)}>
+    <View
+      style={[wide ? styles.wideRowBlock : styles.rowBlock, scrolledPast && styles.scrolledPast]}
+      onLayout={(e) => onRowLayout(rowIndex, e)}
+    >
       {/* Back to stacked (was side by side: title beside the strip) - per explicit follow-up
           request. */}
       <View style={styles.railTitleRow}>
@@ -832,6 +842,7 @@ const styles = StyleSheet.create({
   rowBlock: { height: ROW_HEIGHT },
   // Pulled up from the bottom of the (full-screen) slider onto its picture - drawn after the
   // slider, so it paints on top of it without any zIndex.
+  scrolledPast: { opacity: 0 },
   wideRowBlock: { height: WIDE_ROW_HEIGHT, marginTop: FIRST_ROW_TOP - HERO_HEIGHT },
   railTitleRow: { flexDirection: "row", alignItems: "center", gap: s(8), marginLeft: spacing.contentStart, marginBottom: s(6) },
   // Starts exactly where the sidebar's own column ends - anything a horizontal scroll would
