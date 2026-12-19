@@ -1,5 +1,5 @@
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Dimensions, Image, ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef } from "react";
+import { Dimensions, ScrollView, StyleSheet, Text, View } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
 import Focusable from "../components/Focusable";
 import FocusRing from "../components/FocusRing";
@@ -9,48 +9,12 @@ import { GRID_START } from "../gridLayout";
 import { registerSectionsEntry, useSidebarSectionsHandle } from "../focusRefs";
 import { s, fs } from "../scale";
 import type { Lang } from "../i18n";
-import { genresFor, genreQuery, type Genre, type SectionKind } from "../genres";
-import { fetchMoviesPage, posterUrl } from "../api";
-import { OnlyAvailableContext } from "../availability";
-
-// Each tile's background: the poster of the genre's newest title, under the genre's own colours.
-// Fetched once per kind/genre for the life of the app, a few at a time.
-const posterCache = new Map<string, string | null>();
-function useGenrePosters(kind: SectionKind, genres: Genre[], availableOnly: boolean): Record<string, string | null> {
-  const keyOf = useCallback((g: Genre) => `${kind}|${g.key}|${availableOnly ? 1 : 0}`, [kind, availableOnly]);
-  const [, bump] = useState(0);
-  useEffect(() => {
-    let cancelled = false;
-    const todo = genres.filter((g) => !posterCache.has(keyOf(g)));
-    let next = 0;
-    const worker = async () => {
-      while (!cancelled && next < todo.length) {
-        const g = todo[next++];
-        try {
-          const res = await fetchMoviesPage(kind, 1, 3, "releaseDate", undefined, genreQuery(g, kind), availableOnly);
-          const m = res.items.find((x) => !x.comingSoon && (x.poster || x.backdrop));
-          posterCache.set(keyOf(g), m ? posterUrl(m.poster || m.backdrop, "w342") : null);
-        } catch {
-          // Left out of the cache: tried again next time the page opens.
-        }
-        if (!cancelled) bump((n) => n + 1);
-      }
-    };
-    Promise.all([worker(), worker(), worker()]);
-    return () => {
-      cancelled = true;
-    };
-  }, [kind, genres, availableOnly, keyOf]);
-  const out: Record<string, string | null> = {};
-  for (const g of genres) out[g.key] = posterCache.get(keyOf(g)) ?? null;
-  return out;
-}
+import { genresFor, type Genre, type SectionKind } from "../genres";
 
 // v278: the Sections page - one coloured tile per genre, for films or series (picked from the wheel at
 // the sidebar's Sections icon, see SectionsWheel). OK on a tile opens that genre (GenreScreen).
 // v280: square tiles, six to a row - the genre's colours run corner to corner, two soft circles for
-// depth, its icon in the middle and the name under it. Behind it all, the genre's newest poster,
-// tinted by its colours. Focus is the same white ring
+// depth, its icon in the middle and the name under it. (v292: the newest-poster background was removed.) Focus is the same white ring
 // the title cards use, and nothing grows (scaleTo 1), like them.
 
 // v288: seven to a row (smaller tiles, per request) - the 20 genres fill exactly three rows.
@@ -76,7 +40,6 @@ interface Props {
 
 function SectionsScreen({ kind, lang, onOpenGenre, onTileFocus, covered }: Props) {
   const genres = useMemo(() => genresFor(kind), [kind]);
-  const posters = useGenrePosters(kind, genres, useContext(OnlyAvailableContext));
   const sidebarHandle = useSidebarSectionsHandle();
   const tile = Math.floor(((Dimensions.get("window").width - GRID_START - EDGE - s(8) - GAP * (COLUMNS - 1)) / COLUMNS) * TILE_SCALE);
   const scrollRef = useRef<any>(null);
@@ -114,7 +77,6 @@ function SectionsScreen({ kind, lang, onOpenGenre, onTileFocus, covered }: Props
             genre={g}
             lang={lang}
             size={tile}
-            poster={posters[g.key]}
             tileRef={i === 0 ? setFirstTile : undefined}
             leftHandle={i % COLUMNS === 0 ? sidebarHandle ?? undefined : undefined}
             onFocusRow={(tag) => onRowFocus(Math.floor(i / COLUMNS), tag)}
@@ -130,7 +92,6 @@ const GenreTile = React.memo(function GenreTile({
   genre,
   lang,
   size,
-  poster,
   tileRef,
   leftHandle,
   onFocusRow,
@@ -139,7 +100,6 @@ const GenreTile = React.memo(function GenreTile({
   genre: Genre;
   lang: Lang;
   size: number;
-  poster: string | null;
   tileRef?: (node: any) => void;
   leftHandle?: number;
   onFocusRow: (tag: number) => void;
@@ -147,7 +107,7 @@ const GenreTile = React.memo(function GenreTile({
 }) {
   const { Icon } = genre;
   const main = lang === "ar" ? genre.ar : genre.en;
-  const iconSize = Math.round(size * 0.34);
+  const iconSize = Math.round(size * 0.3);
   return (
     <Focusable
       ref={tileRef}
@@ -160,26 +120,28 @@ const GenreTile = React.memo(function GenreTile({
     >
       {(focused: boolean) => (
         <View style={styles.fill}>
+          {/* v292: no poster behind it any more - the genre's own colours only: bright in the
+              top corner, deep at the bottom, a soft sheen over the top half and a large faint copy
+              of the icon in the corner. */}
           <View style={styles.tileInner}>
-            {!!poster && <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} resizeMode="cover" resizeMethod="resize" fadeDuration={0} />}
-            {/* The genre's colours over the poster - strong enough that the colour leads, the poster
-                only showing through. */}
             <LinearGradient
-              colors={[`${genre.glow}B3`, `${genre.mid}D9`, `${genre.deep}F2`]}
-              locations={[0, 0.5, 1]}
+              colors={[genre.glow, genre.mid, genre.deep]}
+              locations={[0, 0.48, 1]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={StyleSheet.absoluteFill}
             />
-            {/* A ring off the top-right corner for depth. */}
-            <View
-              style={[
-                styles.ring,
-                { width: size * 1.05, height: size * 1.05, borderRadius: size, top: -size * 0.42, right: -size * 0.42 },
-              ]}
+            <LinearGradient
+              colors={["rgba(255,255,255,0.22)", "rgba(255,255,255,0)"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 0, y: 0.55 }}
+              style={StyleSheet.absoluteFill}
             />
+            <View style={[styles.watermark, { right: -size * 0.14, bottom: -size * 0.14 }]}>
+              <Icon size={Math.round(size * 0.62)} color="rgba(255,255,255,0.13)" strokeWidth={1.6} />
+            </View>
             <View style={styles.center}>
-              <Icon size={iconSize} color="#fff" strokeWidth={1.8} />
+              <Icon size={iconSize} color="#fff" strokeWidth={2} />
               <Text style={styles.main} numberOfLines={1}>
                 {main}
               </Text>
@@ -217,9 +179,18 @@ const styles = StyleSheet.create({
   },
   fill: { flex: 1 },
   tileInner: { flex: 1, borderRadius: RADIUS, overflow: "hidden", backgroundColor: "#111" },
-  ring: { position: "absolute", borderWidth: s(2), borderColor: "rgba(255,255,255,0.2)" },
+  watermark: { position: "absolute" },
   center: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center", paddingHorizontal: s(8) },
-  main: { marginTop: s(8), color: "#fff", fontSize: fs(15), fontFamily: font.extraBold, includeFontPadding: false },
+  main: {
+    marginTop: s(8),
+    color: "#fff",
+    fontSize: fs(15),
+    fontFamily: font.extraBold,
+    includeFontPadding: false,
+    textShadowColor: "rgba(0,0,0,0.3)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
+  },
 });
 
 // v288: App re-renders on every app-level change (a sidebar list move, a page switch) - memo keeps

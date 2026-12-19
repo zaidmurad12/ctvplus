@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { Globe, Delete, ChevronLeft, ChevronRight } from "lucide-react-native";
 import Focusable from "./Focusable";
-import { font } from "../theme";
+import { font, radius } from "../theme";
 import { s, fs } from "../scale";
 
 // Nine keys per row, every row full (no short last row), with the digits on top. Letters are in plain
@@ -70,15 +70,12 @@ const AR_FLAT = AR_LOGICAL_ROWS.flat();
 const EN_FLAT = EN_ROWS.flat();
 const SYMBOL_FLAT = SYMBOL_ROWS.flat();
 
-// Three separate bordered grids with a gap between them - digits on top, letters in the middle, the
-// control row (symbols / language / space / delete) at the bottom. Only the keyboard's OUTER corners
-// are rounded (the top corners of the digit grid at 1 and 0, the bottom corners of the control grid);
-// the letter grid stays square.
-const BLOCK_GAP = s(10);
+// Three groups - digits on top, letters in the middle, the control row (symbols / language / space /
+// delete) at the bottom - on one rounded panel.
 // Each key is its own rounded tile inside a cell the same size the grid cells used to be - the
 // small gutter comes out of the cell, so the keyboard keeps exactly its old footprint.
-const KEY_GUTTER = s(2.5);
-const KEY_RADIUS = s(8);
+const KEY_GUTTER = s(3);
+const KEY_RADIUS = radius.button;
 // Key heights (were 40 / 48) - a little taller for easier reading and aiming.
 const KEY_H = s(46);
 const KEY_H_TALL = s(52);
@@ -293,7 +290,7 @@ function Key({
           >
             {Icon ? (
               <View style={styles.iconKey}>
-                <Icon size={s(22)} strokeWidth={2} color={focused ? "#000" : tone === "control" ? "#a1a1aa" : "#fff"} />
+                <Icon size={s(22)} strokeWidth={2} color={focused ? "#000" : tone === "control" ? "#d4d4d8" : "#fff"} />
                 {!!label && <Text style={[styles.iconKeyLabel, focused && styles.keyTextFocused]}>{label}</Text>}
               </View>
             ) : (
@@ -325,16 +322,16 @@ const styles = StyleSheet.create({
   // rgba (see theme.ts on why).
   panel: {
     marginTop: s(18),
-    gap: BLOCK_GAP,
-    padding: s(10),
-    borderRadius: s(22),
+    gap: s(6),
+    padding: s(9),
+    borderRadius: s(20),
     backgroundColor: "#111113",
     borderWidth: 1,
     borderColor: "#1d1d21",
   },
   block: {},
-  blockTop: { borderBottomWidth: 1, borderBottomColor: "#1f1f23", paddingBottom: s(6) },
-  blockBottom: { paddingTop: s(2) },
+  blockTop: {},
+  blockBottom: {},
   row: { flexDirection: "row" },
   padCell: { flexGrow: 1, flexBasis: 0, height: KEY_H },
   noRight: {},
@@ -346,24 +343,26 @@ const styles = StyleSheet.create({
   // darker bottom edge that gives each key a little depth without any shadow/GPU layer.
   key: {
     flex: 1,
-    borderRadius: s(10),
+    // v292: every key is a rounded tile with the app's button radius (radius.button), filled from
+    // the first frame so its corners stay round when focus turns it white. Three solid tones keep
+    // digits, letters and the control keys apart.
+    borderRadius: KEY_RADIUS,
     alignItems: "center",
     justifyContent: "center",
-    // A (transparent) fill from the first frame keeps the corners round when focus turns it white.
-    backgroundColor: "rgba(255,255,255,0)",
+    backgroundColor: "#1f1f23",
   },
-  keyDigit: {},
-  keyControl: { backgroundColor: "#222226" },
+  keyDigit: { backgroundColor: "#18181b" },
+  keyControl: { backgroundColor: "#2c2c31" },
   keyFocused: { backgroundColor: "#fff" },
-  keyTextControl: { color: "#a1a1aa" },
+  keyTextControl: { color: "#d4d4d8" },
   // No font padding and vertically centred - the glyph sits in the middle of the key, not high in it.
-  keyText: { color: "#d9d9de", fontSize: fs(14), fontFamily: font.bold, includeFontPadding: false, textAlignVertical: "center", textAlign: "center" },
+  keyText: { color: "#ececf0", fontSize: fs(14), fontFamily: font.bold, includeFontPadding: false, textAlignVertical: "center", textAlign: "center" },
   keyTextLarge: { fontSize: fs(17) },
   keyTextLatin: { fontSize: fs(20) },
-  keyTextDigit: { fontSize: fs(17), color: "#8f8f97" },
+  keyTextDigit: { fontSize: fs(17), color: "#a1a1aa" },
   // Arabic glyphs are drawn lower/smaller than Latin ones at the same size - brought up to read about the same.
   keyTextArabic: { fontSize: fs(19) },
   keyTextFocused: { color: "#000" },
   iconKey: { flexDirection: "row", alignItems: "center", gap: s(6) },
-  iconKeyLabel: { color: "#a1a1aa", fontSize: fs(13), fontFamily: font.bold, includeFontPadding: false },
+  iconKeyLabel: { color: "#d4d4d8", fontSize: fs(13), fontFamily: font.bold, includeFontPadding: false },
 });

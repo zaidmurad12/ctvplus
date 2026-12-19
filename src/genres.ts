@@ -40,25 +40,25 @@ export interface Genre {
 }
 
 export const GENRES: Genre[] = [
-  { key: "action", ar: "أكشن", en: "Action", movie: "Action", tv: "Action & Adventure", Icon: Zap, deep: "#3b0808", mid: "#b91c1c", glow: "#fb923c" },
-  { key: "drama", ar: "دراما", en: "Drama", movie: "Drama", tv: "Drama", Icon: Drama, deep: "#0a1633", mid: "#2563eb", glow: "#93c5fd" },
-  { key: "comedy", ar: "كوميديا", en: "Comedy", movie: "Comedy", tv: "Comedy", Icon: PartyPopper, deep: "#3a1d04", mid: "#c2410c", glow: "#fde047" },
-  { key: "crime", ar: "جريمة", en: "Crime", movie: "Crime", tv: "Crime", Icon: Search, deep: "#0f172a", mid: "#3b5b8c", glow: "#7dd3fc" },
-  { key: "thriller", ar: "تشويق", en: "Thriller", movie: "Thriller", tv: null, Icon: HeartPulse, deep: "#2b0a0a", mid: "#dc2626", glow: "#fda4af" },
-  { key: "horror", ar: "رعب", en: "Horror", movie: "Horror", tv: null, Icon: Ghost, deep: "#0a0a0a", mid: "#991b1b", glow: "#f87171" },
-  { key: "mystery", ar: "غموض", en: "Mystery", movie: "Mystery", tv: "Mystery", Icon: Eye, deep: "#1e1b4b", mid: "#4f46e5", glow: "#c7d2fe" },
-  { key: "scifi", ar: "خيال علمي", en: "Sci-Fi", movie: "Science Fiction", tv: "Sci-Fi & Fantasy", Icon: Rocket, deep: "#042f2e", mid: "#0d9488", glow: "#67e8f9" },
-  { key: "fantasy", ar: "فانتازيا", en: "Fantasy", movie: "Fantasy", tv: null, Icon: WandSparkles, deep: "#1f0a2e", mid: "#7e22ce", glow: "#e9d5ff" },
-  { key: "adventure", ar: "مغامرة", en: "Adventure", movie: "Adventure", tv: null, Icon: Compass, deep: "#052e16", mid: "#16a34a", glow: "#bbf7d0" },
-  { key: "animation", ar: "رسوم متحركة", en: "Animation", movie: "Animation", tv: "Animation", Icon: Sparkles, deep: "#1e0b4b", mid: "#6d28d9", glow: "#f0abfc" },
-  { key: "family", ar: "عائلي", en: "Family", movie: "Family", tv: "Family", Icon: Users, deep: "#062636", mid: "#0e7490", glow: "#5eead4" },
-  { key: "kids", ar: "أطفال", en: "Kids", movie: null, tv: "Kids", Icon: Baby, deep: "#082f49", mid: "#0284c7", glow: "#fef08a" },
-  { key: "romance", ar: "رومانسي", en: "Romance", movie: "Romance", tv: null, Icon: Heart, deep: "#3b0430", mid: "#be185d", glow: "#f9a8d4" },
-  { key: "history", ar: "تاريخي", en: "History", movie: "History", tv: null, Icon: Landmark, deep: "#241104", mid: "#92400e", glow: "#fcd34d" },
-  { key: "war", ar: "حرب", en: "War", movie: "War", tv: "War & Politics", Icon: Swords, deep: "#1a2e05", mid: "#65a30d", glow: "#ecfccb" },
-  { key: "documentary", ar: "وثائقي", en: "Documentary", movie: "Documentary", tv: "Documentary", Icon: Video, deep: "#1c1917", mid: "#b45309", glow: "#fde68a" },
-  { key: "music", ar: "موسيقى", en: "Music", movie: "Music", tv: null, Icon: Music, deep: "#2a0a1f", mid: "#a21caf", glow: "#f5d0fe" },
-  { key: "western", ar: "الغرب الأمريكي", en: "Western", movie: "Western", tv: "Western", Icon: Mountain, deep: "#2a1606", mid: "#a16207", glow: "#fed7aa" },
+  { key: "action", ar: "أكشن", en: "Action", movie: "Action", tv: "Action & Adventure", Icon: Zap, deep: "#8f1420", mid: "#f0442c", glow: "#ff8a5c" },
+  { key: "drama", ar: "دراما", en: "Drama", movie: "Drama", tv: "Drama", Icon: Drama, deep: "#14286e", mid: "#2f6bf0", glow: "#7ab8ff" },
+  { key: "comedy", ar: "كوميديا", en: "Comedy", movie: "Comedy", tv: "Comedy", Icon: PartyPopper, deep: "#a34a06", mid: "#f59e0b", glow: "#ffd65a" },
+  { key: "crime", ar: "جريمة", en: "Crime", movie: "Crime", tv: "Crime", Icon: Search, deep: "#18263d", mid: "#3f5f86", glow: "#8fb3d9" },
+  { key: "thriller", ar: "تشويق", en: "Thriller", movie: "Thriller", tv: null, Icon: HeartPulse, deep: "#6b0f24", mid: "#e11d48", glow: "#ff8fa0" },
+  { key: "horror", ar: "رعب", en: "Horror", movie: "Horror", tv: null, Icon: Ghost, deep: "#1a0606", mid: "#8b1414", glow: "#ff6b6b" },
+  { key: "mystery", ar: "غموض", en: "Mystery", movie: "Mystery", tv: "Mystery", Icon: Eye, deep: "#23205e", mid: "#5b5bd6", glow: "#a5a8ff" },
+  { key: "scifi", ar: "خيال علمي", en: "Sci-Fi", movie: "Science Fiction", tv: "Sci-Fi & Fantasy", Icon: Rocket, deep: "#064e4b", mid: "#0ea5a4", glow: "#6ef0e0" },
+  { key: "fantasy", ar: "فانتازيا", en: "Fantasy", movie: "Fantasy", tv: null, Icon: WandSparkles, deep: "#3b1366", mid: "#8b3fd9", glow: "#d8a8ff" },
+  { key: "adventure", ar: "مغامرة", en: "Adventure", movie: "Adventure", tv: null, Icon: Compass, deep: "#0b4a2a", mid: "#22a55a", glow: "#9ef0a8" },
+  { key: "animation", ar: "رسوم متحركة", en: "Animation", movie: "Animation", tv: "Animation", Icon: Sparkles, deep: "#4c1d95", mid: "#c049e0", glow: "#ffb3ef" },
+  { key: "family", ar: "عائلي", en: "Family", movie: "Family", tv: "Family", Icon: Users, deep: "#0b4f63", mid: "#14a3a0", glow: "#8ff0dc" },
+  { key: "kids", ar: "أطفال", en: "Kids", movie: null, tv: "Kids", Icon: Baby, deep: "#0b5aa6", mid: "#38bdf8", glow: "#ffe58a" },
+  { key: "romance", ar: "رومانسي", en: "Romance", movie: "Romance", tv: null, Icon: Heart, deep: "#7a1240", mid: "#e2468f", glow: "#ffadd4" },
+  { key: "history", ar: "تاريخي", en: "History", movie: "History", tv: null, Icon: Landmark, deep: "#5a3410", mid: "#b7791f", glow: "#f5cf86" },
+  { key: "war", ar: "حرب", en: "War", movie: "War", tv: "War & Politics", Icon: Swords, deep: "#2b3b12", mid: "#6b8f2a", glow: "#c8e29a" },
+  { key: "documentary", ar: "وثائقي", en: "Documentary", movie: "Documentary", tv: "Documentary", Icon: Video, deep: "#4a3520", mid: "#c08a3e", glow: "#f3d9a4" },
+  { key: "music", ar: "موسيقى", en: "Music", movie: "Music", tv: null, Icon: Music, deep: "#5b0f6b", mid: "#c026d3", glow: "#f7a8ff" },
+  { key: "western", ar: "الغرب الأمريكي", en: "Western", movie: "Western", tv: "Western", Icon: Mountain, deep: "#5c2c0d", mid: "#d0762a", glow: "#ffc78f" },
 ];
 
 // v280: "All" - every title of the kind, whatever its genre (asks the server for no genre).
@@ -69,9 +69,9 @@ export const ALL_GENRE: Genre = {
   movie: null,
   tv: null,
   Icon: LayoutGrid,
-  deep: "#1e1b4b",
-  mid: "#7c3aed",
-  glow: "#f472b6",
+  deep: "#312e81",
+  mid: "#8b5cf6",
+  glow: "#ff9bd2",
 };
 
 export function genresFor(kind: SectionKind): Genre[] {
