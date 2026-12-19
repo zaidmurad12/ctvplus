@@ -58,7 +58,10 @@ const COLUMNS = 7;
 const GAP = s(16);
 // Room kept clear at the screen's right edge (v282: the tiles came too close to it).
 const EDGE = s(76);
-const RADIUS = s(18);
+const RADIUS = s(16);
+// v291: tiles a little smaller again (per request) - still seven to a row, the spare width left at
+// the row's end.
+const TILE_SCALE = 0.86;
 
 interface Props {
   kind: SectionKind;
@@ -75,7 +78,7 @@ function SectionsScreen({ kind, lang, onOpenGenre, onTileFocus, covered }: Props
   const genres = useMemo(() => genresFor(kind), [kind]);
   const posters = useGenrePosters(kind, genres, useContext(OnlyAvailableContext));
   const sidebarHandle = useSidebarSectionsHandle();
-  const tile = Math.floor((Dimensions.get("window").width - GRID_START - EDGE - s(8) - GAP * (COLUMNS - 1)) / COLUMNS);
+  const tile = Math.floor(((Dimensions.get("window").width - GRID_START - EDGE - s(8) - GAP * (COLUMNS - 1)) / COLUMNS) * TILE_SCALE);
   const scrollRef = useRef<any>(null);
   const firstTile = useRef<any>(null);
   const setFirstTile = useCallback((node: any) => {
@@ -104,7 +107,7 @@ function SectionsScreen({ kind, lang, onOpenGenre, onTileFocus, covered }: Props
           <Text style={styles.kind}>{kindLabel}</Text>
         </PageTitle>
       </View>
-      <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={styles.grid} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={[styles.grid, { width: s(8) + COLUMNS * tile + GAP * (COLUMNS - 1) + EDGE + 1 }]} showsVerticalScrollIndicator={false}>
         {genres.map((g, i) => (
           <GenreTile
             key={`${kind}-${g.key}`}
@@ -216,7 +219,7 @@ const styles = StyleSheet.create({
   tileInner: { flex: 1, borderRadius: RADIUS, overflow: "hidden", backgroundColor: "#111" },
   ring: { position: "absolute", borderWidth: s(2), borderColor: "rgba(255,255,255,0.2)" },
   center: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, alignItems: "center", justifyContent: "center", paddingHorizontal: s(8) },
-  main: { marginTop: s(10), color: "#fff", fontSize: fs(16), fontFamily: font.extraBold, includeFontPadding: false },
+  main: { marginTop: s(8), color: "#fff", fontSize: fs(15), fontFamily: font.extraBold, includeFontPadding: false },
 });
 
 // v288: App re-renders on every app-level change (a sidebar list move, a page switch) - memo keeps

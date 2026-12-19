@@ -86,8 +86,8 @@ android {
         // same-versionCode APK as "nothing to update" and silently keep the old app installed,
         // which was indistinguishable from "the fix didn't work" from the outside. Bump this on
         // every release build going forward so a reinstall is unambiguous.
-        versionCode 290
-        versionName "1.63.1-top-edge"
+        versionCode 291
+        versionName "1.64.0-search-style"
     }
     signingConfigs {
         debug {

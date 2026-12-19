@@ -172,7 +172,9 @@ function VirtualKeyboard({ onKey, onBackspace, onSpace, columns = COLUMNS, mode 
           )}
           {!showSymbols && (
             <Key
-              label=""
+              // The language the key switches TO, next to the globe (Apple TV shows the globe alone,
+              // which left it unclear what pressing it would do).
+              label={kbLang === "ar" ? "EN" : "ع"}
               icon={Globe}
               flexGrow={1}
               tall
@@ -317,12 +319,22 @@ function Key({
 }
 
 const styles = StyleSheet.create({
-  panel: { marginTop: s(20), gap: BLOCK_GAP },
-  // Design "simple" (chosen by the owner): plain characters, no key tiles or panels - the focused key is
-  // a white rounded square. A thin line under the digits and above the bottom row separates them.
+  // v291 (Apple TV style): the keys sit on one rounded dark panel, like the tvOS keyboard. The letters
+  // stay plain characters (the owner's "simple" design) - the focused key is a white rounded square;
+  // only the control keys (symbols / language / space / delete) get soft chip fills. Solid colours, not
+  // rgba (see theme.ts on why).
+  panel: {
+    marginTop: s(18),
+    gap: BLOCK_GAP,
+    padding: s(10),
+    borderRadius: s(22),
+    backgroundColor: "#111113",
+    borderWidth: 1,
+    borderColor: "#1d1d21",
+  },
   block: {},
-  blockTop: { borderBottomWidth: 1, borderBottomColor: "#222226", paddingBottom: s(6) },
-  blockBottom: { borderTopWidth: 1, borderTopColor: "#222226", paddingTop: s(6) },
+  blockTop: { borderBottomWidth: 1, borderBottomColor: "#1f1f23", paddingBottom: s(6) },
+  blockBottom: { paddingTop: s(2) },
   row: { flexDirection: "row" },
   padCell: { flexGrow: 1, flexBasis: 0, height: KEY_H },
   noRight: {},
@@ -337,9 +349,11 @@ const styles = StyleSheet.create({
     borderRadius: s(10),
     alignItems: "center",
     justifyContent: "center",
+    // A (transparent) fill from the first frame keeps the corners round when focus turns it white.
+    backgroundColor: "rgba(255,255,255,0)",
   },
   keyDigit: {},
-  keyControl: {},
+  keyControl: { backgroundColor: "#222226" },
   keyFocused: { backgroundColor: "#fff" },
   keyTextControl: { color: "#a1a1aa" },
   // No font padding and vertically centred - the glyph sits in the middle of the key, not high in it.
@@ -351,5 +365,5 @@ const styles = StyleSheet.create({
   keyTextArabic: { fontSize: fs(19) },
   keyTextFocused: { color: "#000" },
   iconKey: { flexDirection: "row", alignItems: "center", gap: s(6) },
-  iconKeyLabel: { color: "#fff", fontSize: fs(13), fontFamily: font.bold },
+  iconKeyLabel: { color: "#a1a1aa", fontSize: fs(13), fontFamily: font.bold, includeFontPadding: false },
 });

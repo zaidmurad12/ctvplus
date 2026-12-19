@@ -1,6 +1,6 @@
 import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, TextInput, ScrollView, Dimensions, ActivityIndicator, StyleSheet, NativeModules, NativeEventEmitter } from "react-native";
-import { Search as SearchIcon, LayoutGrid, Film, Tv } from "lucide-react-native";
+import { View, Text, ScrollView, Dimensions, ActivityIndicator, StyleSheet, NativeModules, NativeEventEmitter } from "react-native";
+import { Search as SearchIcon, LayoutGrid, Film, Tv, SearchX } from "lucide-react-native";
 import type { Movie } from "../api";
 import { searchMovies } from "../api";
 import MovieCard, { CARD_TOTAL_WIDTH } from "../components/MovieCard";
@@ -167,22 +167,23 @@ function SearchScreen({ lang, onSelect }: Props) {
         <PageTitle title={lang === "ar" ? "البحث" : "Search"} />
       </View>
       <View style={styles.topRow}>
+      {/* v291 (Apple TV style): a filled rounded field. The in-app VirtualKeyboard drives `query`
+          (the OS keyboard has no dependable Arabic/remote layout), so this is a plain display of it:
+          the typed text (its end stays in view when long) and a caret after it. */}
       <View style={styles.searchBar}>
-        <SearchIcon size={s(22)} color={colors.textMuted} />
-        {/* showSoftInputOnFocus=false: this used to bring up the OS's own on-screen keyboard,
-            which has no guaranteed Arabic layout (or a remote-friendly one) on every TV box.
-            The custom VirtualKeyboard below drives `query` directly instead - this TextInput
-            is now just a styled display of it (with a real blinking caret), not an editable
-            field the system keyboard attaches to. */}
-        <TextInput
-          value={query}
-          editable={false}
-          showSoftInputOnFocus={false}
-          placeholder={t("searchPlaceholder", lang)}
-          placeholderTextColor={colors.textFaint}
-          // The "search for a film or series" hint in a lighter weight; what's typed stays bold.
-          style={[styles.input, !query && styles.inputPlaceholder]}
-        />
+        <SearchIcon size={s(20)} color={query ? "#fff" : colors.textMuted} strokeWidth={2.4} />
+        <View style={styles.inputLine}>
+          {query ? (
+            <Text style={styles.input} numberOfLines={1} ellipsizeMode="head">
+              {query}
+            </Text>
+          ) : (
+            <Text style={[styles.input, styles.inputPlaceholder]} numberOfLines={1}>
+              {t("searchPlaceholder", lang)}
+            </Text>
+          )}
+          {!!query && <View style={styles.caret} />}
+        </View>
       </View>
         {/* v261: one segmented control - icon + name + how many results of that kind. */}
         <View style={styles.filterRow}>
@@ -228,14 +229,30 @@ function SearchScreen({ lang, onSelect }: Props) {
 
           {!loading && query.trim().length === 0 && (
             <View style={styles.centerBox}>
+              <View style={styles.hintBadge}>
+                <SearchIcon size={s(30)} color={colors.textSecondary} strokeWidth={2} />
+              </View>
+              <Text style={styles.hintTitle}>{lang === "ar" ? "ابحث في CTV Plus" : "Search CTV Plus"}</Text>
               <Text style={styles.hintText}>{t("searchHint", lang)}</Text>
             </View>
           )}
 
           {!loading && query.trim().length > 0 && filtered.length === 0 && (
             <View style={styles.centerBox}>
-              <Text style={styles.hintText}>{t("searchEmpty", lang)}</Text>
+              <View style={styles.hintBadge}>
+                <SearchX size={s(30)} color={colors.textSecondary} strokeWidth={2} />
+              </View>
+              <Text style={styles.hintTitle}>{t("searchEmpty", lang)}</Text>
+              <Text style={styles.hintText}>
+                {lang === "ar" ? "جرّب اسماً آخر أو اكتبه بالإنجليزية" : "Try another name, or type it in Arabic"}
+              </Text>
             </View>
+          )}
+
+          {filtered.length > 0 && (
+            <Text style={styles.resultsTitle}>
+              {lang === "ar" ? "أفضل النتائج" : "Top results"}
+            </Text>
           )}
 
           {filtered.length > 0 && (
@@ -307,17 +324,19 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: s(12),
-    // No fill: just a dark-gray outline.
-    borderRadius: radius.button,
-    paddingHorizontal: s(14),
-    paddingVertical: s(11),
+    borderRadius: radius.button + s(2),
+    paddingHorizontal: s(16),
+    height: s(52),
     width: SEARCH_BAR_WIDTH,
+    backgroundColor: "#1c1c1f",
     borderWidth: 1,
-    borderColor: "#2a2a2a",
+    borderColor: "#26262b",
   },
+  inputLine: { flex: 1, flexDirection: "row", alignItems: "center" },
   // Bigger per request - easier to read what's been typed from the couch.
-  input: { flex: 1, color: "#fff", fontSize: fs(20), fontFamily: font.bold, padding: 0 },
-  inputPlaceholder: { fontFamily: font.regular },
+  input: { flexShrink: 1, color: "#fff", fontSize: fs(20), fontFamily: font.bold, padding: 0, includeFontPadding: false },
+  inputPlaceholder: { fontFamily: font.regular, color: colors.textFaint, fontSize: fs(17) },
+  caret: { width: s(2), height: fs(24), marginLeft: s(3), borderRadius: s(1), backgroundColor: "#ffffff" },
   // The keyboard column has a fixed width and never scrolls; only resultsCol's own FlatList
   // does - flex:1 on this row plus flex:1 on resultsCol is what lets that FlatList size itself
   // to (and scroll within) the remaining space instead of pushing the whole page taller.
@@ -346,8 +365,19 @@ const styles = StyleSheet.create({
   filterPillTextFocused: { color: "#000" },
   filterCount: { color: colors.textMuted, fontSize: fs(11.5), fontFamily: font.regular, includeFontPadding: false },
   filterCountFocused: { color: "rgba(0,0,0,0.55)" },
-  centerBox: { marginTop: s(60), alignItems: "center", gap: s(10) },
-  hintText: { color: colors.textFaint, fontSize: fs(14), fontFamily: font.semiBold },
+  centerBox: { marginTop: s(70), alignItems: "center", gap: s(8) },
+  hintBadge: {
+    width: s(72),
+    height: s(72),
+    borderRadius: s(36),
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#1c1c1f",
+    marginBottom: s(8),
+  },
+  hintTitle: { color: "#fff", fontSize: fs(19), fontFamily: font.bold, includeFontPadding: false },
+  hintText: { color: colors.textFaint, fontSize: fs(14), fontFamily: font.semiBold, includeFontPadding: false },
+  resultsTitle: { color: "#fff", fontSize: fs(17), fontFamily: font.bold, includeFontPadding: false, marginTop: s(2), marginLeft: s(4) },
   grid: { paddingLeft: s(4), paddingBottom: s(40), paddingTop: s(14) },
   gridLoading: { opacity: 0.55 },
   row: { flexDirection: "row", marginBottom: ROW_GAP },
