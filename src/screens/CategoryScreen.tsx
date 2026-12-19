@@ -79,9 +79,14 @@ function CategoryScreen({ category, lang, onSelectMovie, onBack }: Props) {
   const onRowLayout = useCallback((rowIndex: number, e: { nativeEvent: { layout: { y: number } } }) => {
     rowOffsets.current[rowIndex] = e.nativeEvent.layout.y;
   }, []);
+  // v291: more rows are also built when focus reaches the last two built rows. Growing only from the
+  // scroll event stopped at 6 rows (48 titles) on the TV - a 100-title list showed 48.
+  const growNearRef = useRef<(row: number) => void>(() => {});
   const handleCardFocusChange = useCallback(
     (rowIndex: number, focused: boolean) => {
-      if (focused) scrollToRow(rowIndex);
+      if (!focused) return;
+      scrollToRow(rowIndex);
+      growNearRef.current(rowIndex);
     },
     [scrollToRow]
   );
@@ -110,6 +115,11 @@ function CategoryScreen({ category, lang, onSelectMovie, onBack }: Props) {
     setRenderedRowCount(INITIAL_ROWS);
   }, [category.id]);
   const renderedRows = rows.length > renderedRowCount ? rows.slice(0, renderedRowCount) : rows;
+  growNearRef.current = (row: number) => {
+    if (row >= renderedRowCount - 2 && renderedRowCount < rows.length) {
+      setRenderedRowCount((n) => (row >= n - 2 && n < rows.length ? n + ROWS_PER_BATCH : n));
+    }
+  };
   const onGridScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
     if (contentOffset.y + layoutMeasurement.height < contentSize.height - SCROLL_END_THRESHOLD) return;

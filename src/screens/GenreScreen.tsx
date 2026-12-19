@@ -100,11 +100,16 @@ function GenreScreen({ genre, kind, lang, onSelectMovie, onBack }: Props) {
   const onRowLayout = useCallback((rowIndex: number, e: { nativeEvent: { layout: { y: number } } }) => {
     rowOffsets.current[rowIndex] = e.nativeEvent.layout.y;
   }, []);
+  // v291: the next page is also asked for when focus reaches the last two rows - the scroll event
+  // alone did not always fire at the end on the TV, so a long genre could stop early.
+  const rowCountRef = useRef(0);
   const handleCardFocusChange = useCallback(
     (rowIndex: number, focused: boolean) => {
-      if (focused) scrollToRow(rowIndex);
+      if (!focused) return;
+      scrollToRow(rowIndex);
+      if (rowIndex >= rowCountRef.current - 2) loadMore();
     },
-    [scrollToRow]
+    [scrollToRow, loadMore]
   );
   const onCardRef = useCallback((index: number, node: View | null) => {
     if (index !== 0) return;
@@ -119,6 +124,7 @@ function GenreScreen({ genre, kind, lang, onSelectMovie, onBack }: Props) {
     for (let i = 0; i < shownItems.length; i += NUM_COLUMNS) out.push(shownItems.slice(i, i + NUM_COLUMNS));
     return out;
   }, [shownItems]);
+  rowCountRef.current = rows.length;
 
   const onGridScroll = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
