@@ -718,12 +718,23 @@ const ClearHistoryRow = React.forwardRef<
 // referenced subtitle-settings design), then each individual setting as its own row below,
 // separated by a hairline divider instead of every control living in its own boxed section.
 function SettingsCard({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
-  const rows = React.Children.toArray(children);
+  let rows = React.Children.toArray(children);
+  // v297: a first row without its own label (the app language, the UI size, the content toggles)
+  // puts its control on the card title's line, at the far side - not on a line of its own under it.
+  let headerControl: React.ReactNode = null;
+  const first = rows[0];
+  if (React.isValidElement<{ title?: string; children: React.ReactNode }>(first) && first.type === SettingsRow && !first.props.title) {
+    headerControl = first.props.children;
+    rows = rows.slice(1);
+  }
   return (
     <View style={styles.card}>
-      <View style={styles.cardHeader}>
-        <Text style={styles.cardTitle}>{title}</Text>
-        {!!description && <Text style={styles.cardDescription}>{description}</Text>}
+      <View style={[styles.cardHeader, headerControl != null && styles.cardHeaderWithControl, rows.length === 0 && styles.cardHeaderOnly]}>
+        <View style={styles.cardHeaderText}>
+          <Text style={styles.cardTitle}>{title}</Text>
+          {!!description && <Text style={styles.cardDescription}>{description}</Text>}
+        </View>
+        {headerControl != null && <View style={styles.settingsRowControl}>{headerControl}</View>}
       </View>
       {rows.map((row, i) => (
         <View key={i} style={[styles.settingsRow, i === rows.length - 1 && styles.settingsRowLast]}>
@@ -1066,7 +1077,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: s(28),
     marginBottom: s(18),
   },
-  cardHeader: { marginBottom: s(8), gap: s(4) },
+  cardHeader: { marginBottom: s(8) },
+  cardHeaderText: { flex: 1, gap: s(4) },
+  cardHeaderWithControl: { flexDirection: "row", alignItems: "center", gap: s(28) },
+  cardHeaderOnly: { marginBottom: 0 },
   cardTitle: { color: "#fff", fontSize: fs(16.5), lineHeight: fs(26), fontFamily: font.semiBold },
   cardDescription: { color: colors.textMuted, fontSize: fs(12.5), lineHeight: fs(21), fontFamily: font.regular },
   // One row per individual setting - title+description on one side, its control on the other,

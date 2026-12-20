@@ -86,8 +86,8 @@ android {
         // same-versionCode APK as "nothing to update" and silently keep the old app installed,
         // which was indistinguishable from "the fix didn't work" from the outside. Bump this on
         // every release build going forward so a reinstall is unambiguous.
-        versionCode 296
-        versionName "1.65.3-bright-genres"
+        versionCode 297
+        versionName "1.65.4-settings-inline"
     }
     signingConfigs {
         debug {
