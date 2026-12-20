@@ -132,6 +132,12 @@ const GenreTile = React.memo(function GenreTile({
               end={{ x: ar ? 0 : 1, y: 1 }}
               style={StyleSheet.absoluteFill}
             />
+            <LinearGradient
+              colors={[`${genre.accent}e6`, `${genre.accent}00`]}
+              start={{ x: ar ? 0 : 1, y: 1 }}
+              end={{ x: 0.5, y: 0.35 }}
+              style={StyleSheet.absoluteFill}
+            />
             <View style={styles.center}>
               <Icon size={Math.round(size * 0.3)} color="#fff" strokeWidth={2} />
               <Text style={styles.main} numberOfLines={2}>
@@ -180,9 +186,9 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontFamily: font.extraBold,
     includeFontPadding: false,
-    textShadowColor: "rgba(0,0,0,0.3)",
+    textShadowColor: "rgba(0,0,0,0.45)",
     textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 4,
+    textShadowRadius: 6,
   },
 });
 
