@@ -1,49 +1,56 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Movie } from "./api";
-import { fetchSeasonPosters } from "./api";
+import { fetchSeasonArt } from "./api";
 import { loadJson, saveJson, storageKeys } from "./storage";
 
-// v293: the Library shows a series at the season it was left on - that season's own poster instead of
-// the series' first one. Series id -> season number -> poster path, kept on the TV: filled whenever a
-// series' details page loads (it has every season already), and asked from the server (one light
-// /shows/:id, no episodes) only for a series the Library shows that isn't known yet.
-type SeasonPosters = Record<string, Record<number, string>>;
+// The Library shows a series at the season it was left on: that season's own poster (My List) and its
+// wide picture (continue watching, v294) instead of the series' own. Series id -> season number ->
+// pictures, kept on the TV: filled whenever a series' details page loads (it has every season
+// already), and asked from the server (one light /shows/:id, no episodes) only for a series the
+// Library shows that isn't known yet.
+export interface SeasonPictures {
+  poster?: string;
+  backdrop?: string;
+}
+type SeasonArtMap = Record<string, Record<number, SeasonPictures>>;
 
-let cache: SeasonPosters | null = null;
-let loading: Promise<SeasonPosters> | null = null;
+let cache: SeasonArtMap | null = null;
+let loading: Promise<SeasonArtMap> | null = null;
 const inFlight = new Set<string>();
 // Asked once per app run at most when the server can't answer (e.g. a source-only series).
 const failed = new Set<string>();
 const listeners = new Set<() => void>();
 
-function load(): Promise<SeasonPosters> {
+function load(): Promise<SeasonArtMap> {
   if (cache) return Promise.resolve(cache);
-  if (!loading) loading = loadJson<SeasonPosters>(storageKeys.seasonPosters, {}).then((map) => (cache = cache ?? map ?? {}));
+  if (!loading) loading = loadJson<SeasonArtMap>(storageKeys.seasonArt, {}).then((map) => (cache = cache ?? map ?? {}));
   return loading;
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
-function store(showId: string, posters: Record<number, string>): void {
+function store(showId: string, pictures: Record<number, SeasonPictures>): void {
   load().then((map) => {
-    map[showId] = posters;
+    map[showId] = pictures;
     listeners.forEach((fn) => fn());
     // Several series can arrive together - one write for all of them.
     if (saveTimer) clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => saveJson(storageKeys.seasonPosters, map), 1500);
+    saveTimer = setTimeout(() => saveJson(storageKeys.seasonArt, map), 1500);
   });
 }
 
 // Called by the details page once a series' seasons are in.
 export function rememberSeasonArt(movie: Movie): void {
   if (movie.type !== "series" || !movie.seasons?.length) return;
-  const posters: Record<number, string> = {};
-  for (const season of movie.seasons) if (season.poster) posters[season.number] = season.poster;
-  store(movie.id, posters);
+  const pictures: Record<number, SeasonPictures> = {};
+  for (const season of movie.seasons) {
+    if (season.poster || season.backdrop) pictures[season.number] = { poster: season.poster, backdrop: season.backdrop };
+  }
+  store(movie.id, pictures);
 }
 
-// The poster of each listed series at its season (`seasons`: series id -> season number). A series
-// with no poster for that season keeps its own (not in the returned map).
-export function useSeasonPosters(seasons: Record<string, number>): Record<string, string> {
+// The pictures of each listed series at its season (`seasons`: series id -> season number). A series
+// with none for that season keeps its own (not in the returned map).
+export function useSeasonArt(seasons: Record<string, number>): Record<string, SeasonPictures> {
   const [tick, setTick] = useState(0);
   useEffect(() => {
     const bump = () => setTick((n) => n + 1);
@@ -55,8 +62,8 @@ export function useSeasonPosters(seasons: Record<string, number>): Record<string
       for (const id of Object.keys(seasons)) {
         if (map[id] || inFlight.has(id) || failed.has(id)) continue;
         inFlight.add(id);
-        fetchSeasonPosters(id)
-          .then((posters) => store(id, posters))
+        fetchSeasonArt(id)
+          .then((pictures) => store(id, pictures))
           .catch(() => failed.add(id))
           .finally(() => inFlight.delete(id));
       }
@@ -67,11 +74,11 @@ export function useSeasonPosters(seasons: Record<string, number>): Record<string
     };
   }, [seasons]);
   return useMemo(() => {
-    const out: Record<string, string> = {};
+    const out: Record<string, SeasonPictures> = {};
     if (cache) {
       for (const [id, number] of Object.entries(seasons)) {
-        const poster = cache[id]?.[number];
-        if (poster) out[id] = poster;
+        const pictures = cache[id]?.[number];
+        if (pictures) out[id] = pictures;
       }
     }
     return out;

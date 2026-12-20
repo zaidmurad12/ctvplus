@@ -4,6 +4,7 @@ import LinearGradient from "react-native-linear-gradient";
 import { Plus, History, Play, Pencil, Check, X } from "lucide-react-native";
 import type { Movie } from "../api";
 import { posterUrl } from "../api";
+import LogoImage from "../components/LogoImage";
 import OpenCardRow, { useOpenCell } from "../components/OpenCardRow";
 import Focusable from "../components/Focusable";
 import FocusRing from "../components/FocusRing";
@@ -13,7 +14,7 @@ import PageTitle from "../components/PageTitle";
 import { s, fs } from "../scale";
 import { Lang, pickText, t } from "../i18n";
 import { loadWatchProgressMap, type WatchProgressEntry } from "../watchProgress";
-import { useSeasonPosters } from "../seasonArt";
+import { useSeasonArt } from "../seasonArt";
 import { useSidebarHomeHandle, registerLibraryEntry } from "../focusRefs";
 import { useContentLang } from "../contentLang";
 
@@ -39,11 +40,7 @@ interface ContinueItem {
   episode?: number;
 }
 
-// v293: "continue watching" cards are posters - the poster of the season reached for a series. A
-// little narrower than My List's, so the row stays about as tall as the old wide cards and the page
-// (which doesn't scroll) still fits both rows.
-const CONTINUE_W = s(140);
-const CONTINUE_RADIUS = s(8);
+const CONTINUE_W = s(340);
 
 // The library: what you were watching (with how far you got), your favourites, and your history.
 function LibraryScreen({ lang, watchLater, history, lastEpisodes, active, onSelect, onRemoveFromHistory, onRemoveFromList }: Props) {
@@ -104,12 +101,12 @@ function LibraryScreen({ lang, watchLater, history, lastEpisodes, active, onSele
     for (const item of continueItems) if (item.movie.type === "series" && item.season != null && item.season > 0) out[item.movie.id] = item.season;
     return out;
   }, [watchLater, continueItems, lastEpisodes]);
-  const seasonPosters = useSeasonPosters(seasonOf);
+  const seasonArt = useSeasonArt(seasonOf);
   // My List with each series showing its season's poster. The pages opened from here still get the
   // saved title itself (selectSaved), so the season picture never replaces the series' own.
   const listItems = useMemo(
-    () => watchLater.map((m) => (seasonPosters[m.id] ? { ...m, poster: seasonPosters[m.id] } : m)),
-    [watchLater, seasonPosters]
+    () => watchLater.map((m) => (seasonArt[m.id]?.poster ? { ...m, poster: seasonArt[m.id].poster } : m)),
+    [watchLater, seasonArt]
   );
   const savedById = useMemo(() => new Map(watchLater.map((m) => [m.id, m])), [watchLater]);
 
@@ -229,9 +226,9 @@ function LibraryScreen({ lang, watchLater, history, lastEpisodes, active, onSele
         <View style={styles.railBlock}>
           <RailTitle title={ar ? "متابعة المشاهدة" : "Continue watching"} count={continueItems.length} />
           <View style={styles.railClip}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.railContent, styles.continueRailContent]}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.railContent}>
               {continueItems.map((item) => (
-                <ContinueCard key={item.movie.id} item={item} poster={seasonPosters[item.movie.id]} lang={lang} onSelect={editing ? removeContinue : onSelect} editing={editing} upHandle={editHandle} last={item === continueItems[continueItems.length - 1]} leftHandle={item === continueItems[0] ? homeHandle : undefined} setRef={item === continueItems[0] ? setFirstContinue : undefined} downHandle={favouriteHandle} />
+                <ContinueCard key={item.movie.id} item={item} backdrop={seasonArt[item.movie.id]?.backdrop} lang={lang} onSelect={editing ? removeContinue : onSelect} editing={editing} upHandle={editHandle} last={item === continueItems[continueItems.length - 1]} leftHandle={item === continueItems[0] ? homeHandle : undefined} setRef={item === continueItems[0] ? setFirstContinue : undefined} downHandle={favouriteHandle} />
               ))}
             </ScrollView>
           </View>
@@ -268,9 +265,9 @@ function RailTitle({ title, count }: { title: string; count: number }) {
 
 const ContinueCard = React.memo(function ContinueCard({
   item,
-  poster,
   lang,
   onSelect,
+  backdrop,
   last,
   leftHandle,
   setRef,
@@ -284,16 +281,17 @@ const ContinueCard = React.memo(function ContinueCard({
   setRef?: (node: View | null) => void;
   leftHandle?: number;
   item: ContinueItem;
-  // The poster of the season reached (series), when known.
-  poster?: string;
   lang: Lang;
   onSelect: (movie: Movie) => void;
+  // The wide picture of the season reached (series), when known.
+  backdrop?: string;
   last?: boolean;
 }) {
   const clang = useContentLang();
   const { movie, fraction, remainingMin, season, episode } = item;
   const ar = lang === "ar";
-  const where = season != null && episode != null ? (ar ? `م${season} • ح${episode}` : `S${season} • E${episode}`) : null;
+  const where =
+    season != null && episode != null ? (ar ? `الموسم ${season} • الحلقة ${episode}` : `Season ${season} • Episode ${episode}`) : null;
   const left =
     fraction != null && fraction >= 0.98
       ? ar ? "شوهدت" : "Watched"
@@ -301,16 +299,17 @@ const ContinueCard = React.memo(function ContinueCard({
         ? ar ? `متبقي ${remainingMin} د` : `${remainingMin} min left`
         : null;
   return (
-    <Focusable ref={setRef} nextFocusDown={downHandle} nextFocusUp={upHandle} onPress={() => onSelect(movie)} trapRight={last} nextFocusLeft={leftHandle} style={styles.continueCard} scaleTo={1} focusRadius={CONTINUE_RADIUS}>
+    <Focusable ref={setRef} nextFocusDown={downHandle} nextFocusUp={upHandle} onPress={() => onSelect(movie)} trapRight={last} nextFocusLeft={leftHandle} style={styles.continueCard} scaleTo={1} focusRadius={s(12)}>
       {(focused: boolean) => (
         <View>
           <View style={styles.continueFrame}>
-            <FocusRing visible={focused} radius={CONTINUE_RADIUS} />
+            <FocusRing visible={focused} radius={s(12)} />
             <View style={styles.continueClip}>
-              <Image source={{ uri: posterUrl(poster || movie.poster || movie.backdrop, "w342") }} style={styles.continueImage} fadeDuration={0} resizeMethod="resize" />
+              <Image source={{ uri: posterUrl(backdrop || movie.backdrop || movie.poster, "w342") }} style={styles.continueImage} fadeDuration={0} resizeMethod="resize" />
               <LinearGradient
-                colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.85)"]}
-                style={styles.continueScrim}
+                colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.25)", "rgba(0,0,0,0.85)"]}
+                locations={[0, 0.45, 1]}
+                style={StyleSheet.absoluteFill}
                 pointerEvents="none"
               />
               {editing ? (
@@ -322,11 +321,13 @@ const ContinueCard = React.memo(function ContinueCard({
                   <Play size={s(18)} color="#000" fill="#000" />
                 </View>
               ) : null}
-              {!!where && (
-                <View style={styles.wherePill} pointerEvents="none">
-                  <Text style={styles.whereText}>{where}</Text>
-                </View>
-              )}
+              <View style={styles.continueInfo} pointerEvents="none">
+                {movie.logoUrl || movie.titleLogo ? (
+                  <LogoImage uri={posterUrl(movie.logoUrl || movie.titleLogo, "w342")} height={s(34)} maxWidth={s(200)} />
+                ) : (
+                  <Text numberOfLines={1} style={styles.continueTitle}>{pickText(movie.titleAr, movie.titleEn, clang)}</Text>
+                )}
+              </View>
               {fraction != null && (
                 <View style={styles.progressTrack}>
                   <View style={[styles.progressFill, { width: `${Math.max(3, Math.round(fraction * 100))}%` }]} />
@@ -334,10 +335,11 @@ const ContinueCard = React.memo(function ContinueCard({
               )}
             </View>
           </View>
-          {/* One line under the poster: the time left, or the name when there is none. */}
-          <Text numberOfLines={1} style={[left ? styles.continueLeft : styles.continueTitle, focused && styles.textFocused]}>
-            {left ?? pickText(movie.titleAr, movie.titleEn, clang)}
-          </Text>
+          <View style={styles.continueMetaRow}>
+            {!!where && <Text numberOfLines={1} style={[styles.continueWhere, focused && styles.textFocused]}>{where}</Text>}
+            {!!where && !!left && <View style={styles.metaDot} />}
+            {!!left && <Text numberOfLines={1} style={styles.continueLeft}>{left}</Text>}
+          </View>
         </View>
       )}
     </Focusable>
@@ -448,40 +450,28 @@ const styles = StyleSheet.create({
   railContent: { paddingLeft: spacing.contentStart - spacing.sidebarWidth, paddingRight: s(24), paddingVertical: s(16) },
   // Continue watching
   continueCard: { width: CONTINUE_W, marginHorizontal: s(8) },
-  continueFrame: { width: "100%", aspectRatio: 2 / 3, borderRadius: CONTINUE_RADIUS, backgroundColor: colors.cardBg },
-  continueClip: { flex: 1, borderRadius: CONTINUE_RADIUS, overflow: "hidden" },
+  continueFrame: { width: "100%", aspectRatio: 16 / 9, borderRadius: s(12), backgroundColor: colors.cardBg },
+  continueClip: { flex: 1, borderRadius: s(12), overflow: "hidden" },
   continueImage: { width: "100%", height: "100%" },
-  continueScrim: { position: "absolute", left: 0, right: 0, bottom: 0, height: "38%" },
   continuePlay: {
     position: "absolute",
-    top: s(10),
-    right: s(10),
-    width: s(34),
-    height: s(34),
-    borderRadius: s(17),
+    top: s(12),
+    right: s(12),
+    width: s(36),
+    height: s(36),
+    borderRadius: s(18),
     backgroundColor: "#fff",
     alignItems: "center",
     justifyContent: "center",
   },
-  // Which season/episode, on the poster's foot just above the progress line.
-  wherePill: {
-    position: "absolute",
-    left: s(8),
-    bottom: s(12),
-    paddingHorizontal: s(9),
-    height: s(24),
-    borderRadius: s(12),
-    justifyContent: "center",
-    backgroundColor: "rgba(0,0,0,0.6)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.25)",
-  },
-  whereText: { color: "#fff", fontSize: fs(12), fontFamily: font.bold, includeFontPadding: false },
+  continueInfo: { position: "absolute", left: s(14), right: s(14), bottom: s(16) },
+  continueTitle: { color: "#fff", fontSize: fs(20), fontFamily: font.bold, textTransform: "uppercase" },
   progressTrack: { position: "absolute", left: 0, right: 0, bottom: 0, height: s(4), backgroundColor: "rgba(255,255,255,0.22)" },
   progressFill: { height: "100%", backgroundColor: "#fff" },
-  continueRailContent: { paddingVertical: s(12) },
-  continueTitle: { color: colors.textSecondary, fontSize: fs(13.5), fontFamily: font.semiBold, marginTop: s(9), paddingHorizontal: s(2), includeFontPadding: false },
-  continueLeft: { color: colors.textMuted, fontSize: fs(13), fontFamily: font.semiBold, marginTop: s(9), paddingHorizontal: s(2), includeFontPadding: false },
+  continueMetaRow: { flexDirection: "row", alignItems: "center", gap: s(8), marginTop: s(10), paddingHorizontal: s(2) },
+  continueWhere: { color: colors.textSecondary, fontSize: fs(13), fontFamily: font.semiBold },
+  continueLeft: { color: colors.textMuted, fontSize: fs(12.5), fontFamily: font.regular },
+  metaDot: { width: s(3), height: s(3), borderRadius: s(2), backgroundColor: colors.textFaint },
   textFocused: { color: "#fff" },
   // Empty state
   empty: {

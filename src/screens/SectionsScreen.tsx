@@ -15,7 +15,7 @@ import { genresFor, type Genre, type SectionKind } from "../genres";
 // the sidebar's Sections icon, see SectionsWheel). OK on a tile opens that genre (GenreScreen).
 // v280: square tiles, six to a row - the genre's colours run corner to corner, two soft circles for
 // depth, its icon in the middle and the name under it. (v292: the newest-poster background was removed;
-// v293: icon badge at the top, name at the bottom.) Focus is the same white ring
+// v294: icon alone in the middle, name under it.) Focus is the same white ring
 // the title cards use, and nothing grows (scaleTo 1), like them.
 
 // v288: seven to a row (smaller tiles, per request) - the 20 genres fill exactly three rows.
@@ -109,7 +109,6 @@ const GenreTile = React.memo(function GenreTile({
   const { Icon } = genre;
   const ar = lang === "ar";
   const main = ar ? genre.ar : genre.en;
-  const badge = Math.round(size * 0.36);
   return (
     <Focusable
       ref={tileRef}
@@ -122,9 +121,8 @@ const GenreTile = React.memo(function GenreTile({
     >
       {(focused: boolean) => (
         <View style={styles.fill}>
-          {/* v293: one diagonal gradient in the genre's colours; the icon sits in a glass circle at
-              the top, the name at the bottom on the reading side (right in Arabic), and a large faint
-              copy of the icon leans out of the opposite corner. */}
+          {/* v294: the genre's colours, its icon alone in the middle (no circle, no faint copy behind)
+              and the name under it. */}
           <View style={styles.tileInner}>
             <LinearGradient
               colors={[genre.glow, genre.mid, genre.deep]}
@@ -133,15 +131,12 @@ const GenreTile = React.memo(function GenreTile({
               end={{ x: ar ? 0 : 1, y: 1 }}
               style={StyleSheet.absoluteFill}
             />
-            <View style={[styles.watermark, ar ? { left: -size * 0.16 } : { right: -size * 0.16 }, { bottom: -size * 0.12 }]}>
-              <Icon size={Math.round(size * 0.7)} color="rgba(255,255,255,0.14)" strokeWidth={1.5} />
+            <View style={styles.center}>
+              <Icon size={Math.round(size * 0.3)} color="#fff" strokeWidth={2} />
+              <Text style={styles.main} numberOfLines={2}>
+                {main}
+              </Text>
             </View>
-            <View style={[styles.badge, ar ? styles.badgeAr : styles.badgeEn, { width: badge, height: badge, borderRadius: badge / 2 }]}>
-              <Icon size={Math.round(badge * 0.52)} color="#fff" strokeWidth={2.2} />
-            </View>
-            <Text style={[styles.main, ar ? styles.mainAr : styles.mainEn]} numberOfLines={2}>
-              {main}
-            </Text>
           </View>
           {/* The same ring the title cards show - outside the tile, so it isn't clipped. */}
           <FocusRing visible={focused} radius={RADIUS} />
@@ -175,34 +170,19 @@ const styles = StyleSheet.create({
   },
   fill: { flex: 1 },
   tileInner: { flex: 1, borderRadius: RADIUS, overflow: "hidden", backgroundColor: "#111" },
-  watermark: { position: "absolute" },
-  badge: {
-    position: "absolute",
-    top: s(12),
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.2)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.3)",
-  },
-  badgeAr: { right: s(12) },
-  badgeEn: { left: s(12) },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: s(8) },
   main: {
-    position: "absolute",
-    bottom: s(12),
-    left: s(12),
-    right: s(12),
+    marginTop: s(10),
     color: "#fff",
-    fontSize: fs(16),
-    lineHeight: fs(20),
+    fontSize: fs(15),
+    lineHeight: fs(19),
+    textAlign: "center",
     fontFamily: font.extraBold,
     includeFontPadding: false,
-    textShadowColor: "rgba(0,0,0,0.35)",
+    textShadowColor: "rgba(0,0,0,0.3)",
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 4,
   },
-  mainAr: { textAlign: "right", writingDirection: "rtl" },
-  mainEn: { textAlign: "left" },
 });
 
 // v288: App re-renders on every app-level change (a sidebar list move, a page switch) - memo keeps

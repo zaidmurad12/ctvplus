@@ -1271,13 +1271,15 @@ export async function fetchShowDetail(id: string, playback?: PlaybackMapping, pl
 // own entry for that specific episode was dead/empty. Same "try the next source if this one
 // yields nothing" fallback fetchCeeMoviePlayback/fetchCinemanaMoviePlayback already use for
 // movies - a source is skipped, not trusted blindly, when it actually has nothing to play.
-// v293: just the poster of each season of a series (one light request, no episodes) - the Library's
+// Just the pictures of each season of a series (one light request, no episodes) - the Library's
 // season pictures (see seasonArt.ts).
-export async function fetchSeasonPosters(showId: string): Promise<Record<number, string>> {
+export async function fetchSeasonArt(showId: string): Promise<Record<number, { poster?: string; backdrop?: string }>> {
   if (isCinemanaId(showId)) return {};
   const { data } = await apiGet<ShowDetailDto>(`/shows/${showId}`);
-  const out: Record<number, string> = {};
-  for (const season of data.seasons ?? []) if (season.poster) out[season.seasonNumber] = season.poster;
+  const out: Record<number, { poster?: string; backdrop?: string }> = {};
+  for (const season of data.seasons ?? []) {
+    if (season.poster || season.backdrop) out[season.seasonNumber] = { poster: season.poster ?? undefined, backdrop: season.backdrop ?? undefined };
+  }
   return out;
 }
 

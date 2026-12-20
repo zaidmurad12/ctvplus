@@ -36,8 +36,8 @@ const KEYS = {
   lastEpisodes: "cinemana.lastEpisodes",
   // Settings > family viewing: skip the scenes the source marks (see api.ts mapCinemanaSkips). On by default.
   familyFilter: "cinemana.familyFilter",
-  // Series id -> season number -> that season's poster (see seasonArt.ts).
-  seasonPosters: "ctv.seasonPosters",
+  // Series id -> season number -> that season's poster and wide picture (see seasonArt.ts).
+  seasonArt: "ctv.seasonArt",
   // Settings > Account: the app's own account session (token + username, never the PIN) - see
   // viewerAccount.ts and accountSync.ts.
   viewerAccount: "ctv.viewerAccount",

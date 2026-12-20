@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { Globe, Delete, ChevronLeft, ChevronRight, Space, Eraser } from "lucide-react-native";
 import Focusable from "./Focusable";
-import { font, radius } from "../theme";
+import { font } from "../theme";
 import { s, fs } from "../scale";
 
 // Nine keys per row, every row full (no short last row), with the digits on top. Letters are in plain
@@ -69,17 +69,20 @@ function chunk<T>(list: T[], size: number): T[][] {
   return out;
 }
 const AR_FLAT = AR_LOGICAL_ROWS.flat();
-const EN_FLAT = EN_ROWS.flat();
+// v294: the search keyboard shows English in small letters (what it types anyway).
+const EN_ROWS_LOWER: string[][] = EN_ROWS.map((row) => row.map((k) => k.toLowerCase()));
+const EN_FLAT = EN_ROWS_LOWER.flat();
 const SYMBOL_FLAT = SYMBOL_ROWS.flat();
 
 // v293: three groups on one rounded panel - the digits on a slimmer row of their own, a hairline,
 // the letters, and the control row (symbols / language / space / delete / clear) whose keys carry an
 // icon and a word. Each key is its own rounded tile; the small gutter comes out of its cell.
 const KEY_GUTTER = s(3);
-const KEY_RADIUS = radius.button;
-const KEY_H = s(46);
-const KEY_H_DIGIT = s(40);
-const KEY_H_TALL = s(52);
+// v294: less rounded (was radius.button s(12)) and shorter keys, so the panel reads wider than tall.
+const KEY_RADIUS = s(6);
+const KEY_H = s(40);
+const KEY_H_DIGIT = s(34);
+const KEY_H_TALL = s(44);
 
 // The system's own on-screen keyboard is what a focused TextInput would normally bring up -
 // built as a real in-app D-pad-navigable keyboard instead so both Arabic and English are
@@ -110,7 +113,7 @@ function VirtualKeyboard({ onKey, onBackspace, onSpace, columns = COLUMNS, mode 
       const letters = EN_ROWS.map((row) => row.filter((k) => k !== "TH"));
       return caps ? letters : letters.map((row) => row.map((k) => k.toLowerCase()));
     }
-    if (columns === COLUMNS) return showSymbols ? SYMBOL_ROWS : kbLang === "ar" ? AR_ROWS : EN_ROWS;
+    if (columns === COLUMNS) return showSymbols ? SYMBOL_ROWS : kbLang === "ar" ? AR_ROWS : EN_ROWS_LOWER;
     if (showSymbols) return chunk(SYMBOL_FLAT, columns);
     // Arabic rows read right-to-left, so each wrapped row is mirrored like the 9-wide ones.
     return kbLang === "ar" ? chunk(AR_FLAT, columns).map((r) => [...r].reverse()) : chunk(EN_FLAT, columns);
@@ -118,7 +121,7 @@ function VirtualKeyboard({ onKey, onBackspace, onSpace, columns = COLUMNS, mode 
   // The full-width keyboard keeps all ten digits on one row (as it always had); only the narrow one wraps.
   const numberRows = React.useMemo(() => (columns >= COLUMNS ? [NUMBER_ROW] : chunk(NUMBER_ROW, columns)), [columns]);
   const rtl = !showSymbols && kbLang === "ar";
-  const preferredKey = showSymbols ? "." : kbLang === "ar" ? "ا" : login && !caps ? "a" : "A";
+  const preferredKey = showSymbols ? "." : kbLang === "ar" ? "ا" : login && caps ? "A" : "a";
   // The English keys are drawn in capitals but typed as lowercase (search is case-insensitive); the
   // sign-in keyboard types exactly what it shows.
   // The capital key covers ONE letter, then the keys go back to small letters.
@@ -130,9 +133,10 @@ function VirtualKeyboard({ onKey, onBackspace, onSpace, columns = COLUMNS, mode 
   const loginControls = login ? 1 + (!showSymbols && kbLang === "en" ? 1 : 0) + (!showSymbols ? 1 : 0) + 1 + 2 + 1 : 0;
 
   const ar = kbLang === "ar";
-  // Search's control row: symbols 1.5, language 2, delete 1.25, clear 1.25 - space takes the rest.
+  // Search's control row: symbols 1.5, language 1 (the globe alone), delete 1.25, clear 1.25 - space
+  // takes the rest.
   const clearKey = !login && !!onClear;
-  const searchSpace = columns - 1.5 - (showSymbols ? 0 : 2) - 1.25 - (clearKey ? 1.25 : 0);
+  const searchSpace = columns - 1.5 - (showSymbols ? 0 : 1) - 1.25 - (clearKey ? 1.25 : 0);
 
   return (
     <View style={styles.panel}>
@@ -170,10 +174,10 @@ function VirtualKeyboard({ onKey, onBackspace, onSpace, columns = COLUMNS, mode 
         )}
         {!showSymbols && (
           <Key
-            // The language the key switches TO, next to the globe.
-            label={login ? (ar ? "EN" : "ع") : ar ? "English" : "عربي"}
+            // Search: the globe alone (v294); sign-in: the language it switches TO next to it.
+            label={login ? (ar ? "EN" : "ع") : ""}
             icon={Globe}
-            flexGrow={login ? 1 : 2}
+            flexGrow={1}
             tall
             tone="control"
             onPress={() => setKbLang((l) => (l === "ar" ? "en" : "ar"))}
@@ -289,9 +293,9 @@ function Key({
 const styles = StyleSheet.create({
   // One deep panel with a faint edge; solid colours, not rgba (see theme.ts on why).
   panel: {
-    marginTop: s(18),
+    marginTop: s(14),
     padding: s(10),
-    borderRadius: s(22),
+    borderRadius: s(12),
     backgroundColor: "#0e0e11",
     borderWidth: 1,
     borderColor: "#1c1c21",

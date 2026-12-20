@@ -182,7 +182,7 @@ function SearchScreen({ lang, onSelect }: Props) {
           says how many titles were found at its far end. */}
       <View style={[styles.searchBar, !!query && styles.searchBarActive]}>
         <View style={[styles.searchIconDisc, !!query && styles.searchIconDiscActive]}>
-          <SearchIcon size={s(17)} color={query ? "#000" : colors.textMuted} strokeWidth={2.6} />
+          <SearchIcon size={s(15)} color={query ? "#000" : colors.textMuted} strokeWidth={2.6} />
         </View>
         <View style={styles.inputLine}>
           {query ? (
@@ -211,7 +211,7 @@ function SearchScreen({ lang, onSelect }: Props) {
             const count = counts[k];
             const selected = typeFilter === k;
             return (
-              <Focusable key={k} onPress={() => setTypeFilter(k)} scaleTo={1} focusRadius={s(11)} clipFocusOverflow>
+              <Focusable key={k} onPress={() => setTypeFilter(k)} scaleTo={1} focusRadius={s(7)} clipFocusOverflow>
                 {(focused: boolean) => (
                   <View style={[styles.filterPill, selected && styles.filterPillActive, focused && styles.filterPillFocused]}>
                     <Icon size={s(15)} color={focused ? "#000" : selected ? "#fff" : colors.textMuted} strokeWidth={2.2} />
@@ -343,17 +343,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: s(12),
-    borderRadius: s(18),
+    borderRadius: s(10),
     paddingLeft: s(8),
     paddingRight: s(18),
-    height: s(56),
+    height: s(48),
     width: SEARCH_BAR_WIDTH,
     backgroundColor: "#16161a",
     borderWidth: 1,
     borderColor: "#25252b",
   },
   searchBarActive: { backgroundColor: "#1c1c21", borderColor: "#4a4a52" },
-  searchIconDisc: { width: s(40), height: s(40), borderRadius: s(20), alignItems: "center", justifyContent: "center", backgroundColor: "#24242a" },
+  searchIconDisc: { width: s(32), height: s(32), borderRadius: s(16), alignItems: "center", justifyContent: "center", backgroundColor: "#24242a" },
   searchIconDiscActive: { backgroundColor: "#fff" },
   resultCount: { color: colors.textMuted, fontSize: fs(13), fontFamily: font.semiBold, includeFontPadding: false },
   inputLine: { flex: 1, flexDirection: "row", alignItems: "center" },
@@ -365,7 +365,7 @@ const styles = StyleSheet.create({
   // does - flex:1 on this row plus flex:1 on resultsCol is what lets that FlatList size itself
   // to (and scroll within) the remaining space instead of pushing the whole page taller.
   // gap on each side of the divider - together the same space the two columns had before.
-  body: { flex: 1, flexDirection: "row", marginTop: s(28), gap: GRID_GAP },
+  body: { flex: 1, flexDirection: "row", marginTop: s(8), gap: GRID_GAP },
   divider: { width: 1, backgroundColor: "#222226" },
   keyboardCol: { width: KEYBOARD_COL_WIDTH },
   resultsCol: { flex: 1, paddingRight: GRID_END_PADDING },
@@ -375,13 +375,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: s(4),
     marginLeft: GRID_GAP * 2,
-    padding: s(5),
-    borderRadius: s(16),
+    padding: s(4),
+    borderRadius: s(10),
     backgroundColor: "#111114",
     borderWidth: 1,
     borderColor: "#1f1f25",
   },
-  filterPill: { flexDirection: "row", alignItems: "center", gap: s(8), paddingHorizontal: s(18), height: s(42), borderRadius: s(11), backgroundColor: "rgba(255,255,255,0)" },
+  filterPill: { flexDirection: "row", alignItems: "center", gap: s(8), paddingHorizontal: s(18), height: s(38), borderRadius: s(7), backgroundColor: "rgba(255,255,255,0)" },
   filterPillActive: { backgroundColor: "#2e2e35" },
   filterPillFocused: { backgroundColor: button.focused },
   filterPillText: { color: colors.textMuted, fontSize: fs(13), fontFamily: font.semiBold, includeFontPadding: false },
@@ -389,7 +389,7 @@ const styles = StyleSheet.create({
   filterPillTextFocused: { color: "#000" },
   filterCount: { color: colors.textMuted, fontSize: fs(11.5), fontFamily: font.regular, includeFontPadding: false },
   filterCountFocused: { color: "rgba(0,0,0,0.55)" },
-  centerBox: { marginTop: s(70), alignItems: "center", gap: s(8) },
+  centerBox: { marginTop: s(60), alignItems: "center", gap: s(8) },
   hintBadge: {
     width: s(72),
     height: s(72),
