@@ -26,7 +26,8 @@ const EDGE = s(76);
 const RADIUS = s(16);
 // v291: tiles a little smaller again (per request) - still seven to a row, the spare width left at
 // the row's end.
-const TILE_SCALE = 0.86;
+// v295: a little bigger again (was 0.86).
+const TILE_SCALE = 0.95;
 
 interface Props {
   kind: SectionKind;
@@ -126,7 +127,7 @@ const GenreTile = React.memo(function GenreTile({
           <View style={styles.tileInner}>
             <LinearGradient
               colors={[genre.glow, genre.mid, genre.deep]}
-              locations={[0, 0.45, 1]}
+              locations={[0, 0.5, 1]}
               start={{ x: ar ? 1 : 0, y: 0 }}
               end={{ x: ar ? 0 : 1, y: 1 }}
               style={StyleSheet.absoluteFill}

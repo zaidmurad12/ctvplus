@@ -739,11 +739,15 @@ function SettingsCard({ title, description, children }: { title: string; descrip
 function SettingsRow({ title, description, children }: { title?: string; description?: string; children: React.ReactNode }) {
   return (
     <>
-      {!!title && (
+      {/* v294: a row without its own label still pushes its control to the row's far side, so every
+          control on the page lines up on the same side (they used to sit left when unlabelled). */}
+      {title ? (
         <View style={styles.settingsRowText}>
           <Text style={styles.settingsRowTitle}>{title}</Text>
           {!!description && <Text style={styles.settingsRowDesc}>{description}</Text>}
         </View>
+      ) : (
+        <View style={styles.settingsRowText} />
       )}
       <View style={styles.settingsRowControl}>{children}</View>
     </>

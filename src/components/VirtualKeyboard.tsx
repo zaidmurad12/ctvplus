@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { View, Text, StyleSheet } from "react-native";
-import { Globe, Delete, ChevronLeft, ChevronRight, Space, Eraser } from "lucide-react-native";
+import { Globe, Delete, ChevronLeft, ChevronRight } from "lucide-react-native";
 import Focusable from "./Focusable";
 import { font } from "../theme";
 import { s, fs } from "../scale";
@@ -59,8 +59,6 @@ interface Props {
   mode?: "search" | "login";
   // Login mode: move the text cursor one character (-1 left / +1 right).
   onCursor?: (step: -1 | 1) => void;
-  // Search: empties the whole query in one press (a "clear" key next to delete).
-  onClear?: () => void;
 }
 
 function chunk<T>(list: T[], size: number): T[][] {
@@ -75,8 +73,7 @@ const EN_FLAT = EN_ROWS_LOWER.flat();
 const SYMBOL_FLAT = SYMBOL_ROWS.flat();
 
 // v293: three groups on one rounded panel - the digits on a slimmer row of their own, a hairline,
-// the letters, and the control row (symbols / language / space / delete / clear) whose keys carry an
-// icon and a word. Each key is its own rounded tile; the small gutter comes out of its cell.
+// the letters, and the control row (symbols / language / space / delete). Each key is its own rounded tile; the small gutter comes out of its cell.
 const KEY_GUTTER = s(3);
 // v294: less rounded (was radius.button s(12)) and shorter keys, so the panel reads wider than tall.
 const KEY_RADIUS = s(6);
@@ -93,7 +90,7 @@ const KEY_H_TALL = s(44);
 // preferred focus, pulling focus back to it mid-typing ("control lost while typing").
 export default React.memo(VirtualKeyboard);
 
-function VirtualKeyboard({ onKey, onBackspace, onSpace, columns = COLUMNS, mode = "search", onCursor, onClear }: Props) {
+function VirtualKeyboard({ onKey, onBackspace, onSpace, columns = COLUMNS, mode = "search", onCursor }: Props) {
   const login = mode === "login";
   const [kbLang, setKbLang] = useState<"ar" | "en">(login ? "en" : "ar");
   const [showSymbols, setShowSymbols] = useState(false);
@@ -133,10 +130,8 @@ function VirtualKeyboard({ onKey, onBackspace, onSpace, columns = COLUMNS, mode 
   const loginControls = login ? 1 + (!showSymbols && kbLang === "en" ? 1 : 0) + (!showSymbols ? 1 : 0) + 1 + 2 + 1 : 0;
 
   const ar = kbLang === "ar";
-  // Search's control row: symbols 1.5, language 1 (the globe alone), delete 1.25, clear 1.25 - space
-  // takes the rest.
-  const clearKey = !login && !!onClear;
-  const searchSpace = columns - 1.5 - (showSymbols ? 0 : 1) - 1.25 - (clearKey ? 1.25 : 0);
+  // Search's control row: symbols 1.5, language 1 (the globe alone), delete 1.5 - space takes the rest.
+  const searchSpace = columns - 1.5 - (showSymbols ? 0 : 1) - 1.5;
 
   return (
     <View style={styles.panel}>
@@ -188,14 +183,12 @@ function VirtualKeyboard({ onKey, onBackspace, onSpace, columns = COLUMNS, mode 
         {login && <Key label="" icon={ChevronRight} flexGrow={1} tall tone="control" onPress={() => onCursor?.(1)} />}
         <Key
           label={ar ? "مسافة" : "Space"}
-          icon={Space}
           flexGrow={login ? Math.max(1, columns - loginControls) : searchSpace}
           tall
           tone="control"
           onPress={onSpace}
         />
-        <Key label="" icon={Delete} flexGrow={login ? 1 : 1.25} tall tone="control" onPress={onBackspace} />
-        {clearKey && <Key label="" icon={Eraser} flexGrow={1.25} tall tone="control" onPress={onClear!} />}
+        <Key label="" icon={Delete} flexGrow={login ? 1 : 1.5} tall tone="control" onPress={onBackspace} />
       </View>
     </View>
   );

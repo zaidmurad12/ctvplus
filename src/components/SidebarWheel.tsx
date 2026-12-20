@@ -1,14 +1,15 @@
 import React, { useEffect, useRef } from "react";
-import { Animated, Easing, StyleSheet, Text, View } from "react-native";
-import { ChevronDown, ChevronUp, type LucideIcon } from "lucide-react-native";
+import { Animated, Dimensions, Easing, StyleSheet, Text, View } from "react-native";
+import { type LucideIcon } from "lucide-react-native";
 import { font } from "../theme";
 import { s, fs } from "../scale";
 
-// A short list popping out of a sidebar icon - the same look as the player's settings wheel
-// (PlayerMenu): the option it is on is a white card (with a small tip pointing back at the icon),
-// the others fainter pills above and below it. Sections (Films / Series, v278) and Settings (its
-// parts, v283) both use it. Opened with OK on the icon; Sidebar takes the keys. Nothing in here is
-// focusable, and every view keeps its background for good (only opacity / position change).
+// A short list popping out of a sidebar icon - Sections (Films / Series) and Settings (its parts) both
+// use it. Opened with OK on the icon; Sidebar takes the keys. Nothing in here is focusable, and every
+// view keeps its background for good (only opacity / position change).
+// v295: one dark floating panel holding every option (there are at most four), with a white highlight
+// that slides to the picked one and a small tip pointing back at the icon - it used to be a white card
+// with fainter loose pills above and below it.
 
 export interface WheelOption {
   key: string;
@@ -20,77 +21,57 @@ interface Props {
   visible: boolean;
   options: WheelOption[];
   index: number;
-  // The icon's vertical middle on screen - the white card is centred on it.
+  // The icon's vertical middle on screen - the panel is centred on it (kept on screen).
   anchorY: number;
 }
 
-const CARD_H = s(58);
-const CARD_W = s(250);
-const PILL_H = s(42);
-const PILL_GAP = s(8);
+const PANEL_W = s(250);
+const ROW_H = s(46);
+const PAD = s(6);
+const EDGE = s(16);
 
 export default function SidebarWheel({ visible, options, index, anchorY }: Props) {
   const appear = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.timing(appear, { toValue: visible ? 1 : 0, duration: visible ? 170 : 120, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
   }, [visible, appear]);
-  // Moving to the next option slides the card in from the side it came from.
-  const slide = useRef(new Animated.Value(0)).current;
-  const lastIndex = useRef(index);
+  // The highlight glides to the picked row.
+  const highlightY = useRef(new Animated.Value(index * ROW_H)).current;
   useEffect(() => {
-    if (lastIndex.current === index) return;
-    slide.setValue(index > lastIndex.current ? s(14) : -s(14));
-    lastIndex.current = index;
-    Animated.timing(slide, { toValue: 0, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-  }, [index, slide]);
+    Animated.timing(highlightY, { toValue: index * ROW_H, duration: 180, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [index, highlightY]);
 
-  const current = options[index];
-  if (!current) return null;
-  const Current = current.Icon;
+  if (!options[index]) return null;
+  const panelH = options.length * ROW_H + PAD * 2;
+  const screenH = Dimensions.get("window").height;
+  const top = Math.max(EDGE, Math.min(screenH - EDGE - panelH, anchorY - panelH / 2));
+  // The tip stays on the icon's line even when the panel had to shift to stay on screen.
+  const tipTop = Math.max(s(14), Math.min(panelH - s(28), anchorY - top - s(7)));
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       {/* The page behind dims while the list is open. */}
       <Animated.View style={[styles.dim, { opacity: appear.interpolate({ inputRange: [0, 1], outputRange: [0, 0.6] }) }]} />
       <Animated.View
         style={[
-          styles.anchor,
-          { top: anchorY - CARD_H / 2 },
+          styles.panel,
+          { top, height: panelH },
           { opacity: appear, transform: [{ translateX: appear.interpolate({ inputRange: [0, 1], outputRange: [-s(12), 0] }) }] },
         ]}
       >
+        <View style={[styles.tip, { top: tipTop }]} />
+        <Animated.View style={[styles.highlight, { transform: [{ translateY: highlightY }] }]} />
         {options.map((o, j) => {
-          const d = j - index;
-          if (d === 0 || Math.abs(d) > 2) return null;
-          const far = Math.abs(d) === 2;
+          const on = j === index;
           const Icon = o.Icon;
-          const offset = CARD_H / 2 + PILL_GAP + (Math.abs(d) - 1) * (PILL_H + PILL_GAP);
           return (
-            <View
-              key={o.key}
-              style={[
-                styles.side,
-                far && styles.sideFar,
-                d < 0 ? { bottom: offset + (far ? PILL_H * 0.1 : 0) + CARD_H / 2 } : { top: offset + CARD_H / 2 },
-              ]}
-            >
-              <Icon size={s(15)} color="#fff" strokeWidth={2.2} />
-              <Text style={styles.sideText} numberOfLines={1}>
+            <View key={o.key} style={styles.row}>
+              <Icon size={s(18)} color={on ? "#000" : "#a1a1aa"} strokeWidth={2.2} />
+              <Text style={[styles.label, on && styles.labelOn]} numberOfLines={1}>
                 {o.label}
               </Text>
             </View>
           );
         })}
-        <Animated.View style={[styles.card, { transform: [{ translateY: slide }] }]}>
-          <View style={styles.tip} />
-          <Current size={s(22)} color="#000" strokeWidth={2.2} />
-          <Text style={styles.cardText} numberOfLines={1}>
-            {current.label}
-          </Text>
-          <View style={styles.arrows}>
-            <ChevronUp size={s(14)} color="#000" strokeWidth={3} style={index === 0 ? styles.off : undefined} />
-            <ChevronDown size={s(14)} color="#000" strokeWidth={3} style={index === options.length - 1 ? styles.off : undefined} />
-          </View>
-        </Animated.View>
       </Animated.View>
     </View>
   );
@@ -98,35 +79,31 @@ export default function SidebarWheel({ visible, options, index, anchorY }: Props
 
 const styles = StyleSheet.create({
   dim: { position: "absolute", left: s(88), right: 0, top: 0, bottom: 0, backgroundColor: "#000" },
-  anchor: { position: "absolute", left: s(78), width: CARD_W, height: CARD_H },
-  card: {
-    width: CARD_W,
-    height: CARD_H,
-    borderRadius: s(16),
-    backgroundColor: "#fff",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: s(11),
-    paddingHorizontal: s(16),
-  },
-  // The little tip pointing back at the icon.
-  tip: { position: "absolute", left: -s(6), top: CARD_H / 2 - s(7), width: s(14), height: s(14), backgroundColor: "#fff", borderRadius: s(2), transform: [{ rotate: "45deg" }] },
-  cardText: { flex: 1, color: "#000", fontSize: fs(17), fontFamily: font.extraBold, includeFontPadding: false },
-  arrows: { alignItems: "center", marginVertical: -s(2) },
-  off: { opacity: 0.25 },
-  side: {
+  panel: {
     position: "absolute",
-    left: s(10),
-    width: CARD_W - s(34),
-    height: PILL_H,
-    borderRadius: s(12),
-    backgroundColor: "rgba(20,20,22,0.85)",
-    opacity: 0.85,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: s(9),
-    paddingHorizontal: s(14),
+    left: s(80),
+    width: PANEL_W,
+    padding: PAD,
+    borderRadius: s(16),
+    backgroundColor: "#16161a",
+    borderWidth: 1,
+    borderColor: "#2a2a30",
   },
-  sideFar: { left: s(22), width: CARD_W - s(58), height: PILL_H * 0.82, opacity: 0.5 },
-  sideText: { flex: 1, color: "#fff", fontSize: fs(14), fontFamily: font.semiBold, includeFontPadding: false },
+  // The little tip pointing back at the icon, in the panel's own colour.
+  tip: {
+    position: "absolute",
+    left: -s(7),
+    width: s(14),
+    height: s(14),
+    borderRadius: s(2),
+    backgroundColor: "#16161a",
+    borderLeftWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: "#2a2a30",
+    transform: [{ rotate: "45deg" }],
+  },
+  highlight: { position: "absolute", left: PAD, right: PAD, top: PAD, height: ROW_H, borderRadius: s(10), backgroundColor: "#fff" },
+  row: { height: ROW_H, flexDirection: "row", alignItems: "center", gap: s(12), paddingHorizontal: s(14) },
+  label: { flex: 1, color: "#d4d4d8", fontSize: fs(15), fontFamily: font.semiBold, includeFontPadding: false },
+  labelOn: { color: "#000", fontFamily: font.extraBold },
 });

@@ -57,7 +57,6 @@ function SearchScreen({ lang, onSelect }: Props) {
   const typeChar = useCallback((ch: string) => setQuery((q) => q + ch), []);
   const typeSpace = useCallback(() => setQuery((q) => q + " "), []);
   const deleteChar = useCallback(() => setQuery((q) => q.slice(0, -1)), []);
-  const clearQuery = useCallback(() => setQuery(""), []);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [results, setResults] = useState<Movie[]>([]);
   const [loading, setLoading] = useState(false);
@@ -232,7 +231,7 @@ function SearchScreen({ lang, onSelect }: Props) {
 
       <View style={styles.body}>
         <View style={styles.keyboardCol}>
-          <VirtualKeyboard onKey={typeChar} onSpace={typeSpace} onBackspace={deleteChar} onClear={clearQuery} />
+          <VirtualKeyboard onKey={typeChar} onSpace={typeSpace} onBackspace={deleteChar} />
         </View>
 
         {/* Thin line between the keyboard and the results. */}
