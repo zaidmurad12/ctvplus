@@ -145,6 +145,8 @@ const Focusable = React.forwardRef<View, Props>(function Focusable(
     [borderRadius, clipFocusOverflow]
   );
 
+  const scaledStyle = useMemo(() => [style, { transform: [{ scale }] }], [style, scale]);
+
   return (
     <Pressable
       ref={setRef as any}
@@ -174,9 +176,13 @@ const Focusable = React.forwardRef<View, Props>(function Focusable(
       nextFocusRight={rest.nextFocusRight ?? (trapRight ? selfHandle ?? (ownRef.current ? findNodeHandle(ownRef.current) ?? undefined : undefined) : undefined)}
       hasTVPreferredFocus={everBlockedRef.current ? false : rest.hasTVPreferredFocus}
     >
-      <Animated.View style={[style, { transform: [{ scale }] }]}>
-        {typeof children === "function" ? children(focused) : children}
-      </Animated.View>
+      {/* v293: a card that never scales (scaleTo 1 - most of the app's cards and keys) gets a plain
+          View: no animated transform node per card, which hundreds of mounted cards each carried. */}
+      {scaleTo === 1 ? (
+        <View style={style}>{typeof children === "function" ? children(focused) : children}</View>
+      ) : (
+        <Animated.View style={scaledStyle}>{typeof children === "function" ? children(focused) : children}</Animated.View>
+      )}
     </Pressable>
   );
 });

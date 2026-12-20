@@ -7,7 +7,7 @@ import MovieCard, { CARD_TOTAL_WIDTH } from "../components/MovieCard";
 import VirtualKeyboard from "../components/VirtualKeyboard";
 import PageTitle from "../components/PageTitle";
 import Focusable from "../components/Focusable";
-import { SIDEBAR_LOGO, button, colors, font, radius, spacing } from "../theme";
+import { SIDEBAR_LOGO, button, colors, font, spacing } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, t } from "../i18n";
 import { useAvailableOnly } from "../availability";
@@ -57,6 +57,7 @@ function SearchScreen({ lang, onSelect }: Props) {
   const typeChar = useCallback((ch: string) => setQuery((q) => q + ch), []);
   const typeSpace = useCallback(() => setQuery((q) => q + " "), []);
   const deleteChar = useCallback(() => setQuery((q) => q.slice(0, -1)), []);
+  const clearQuery = useCallback(() => setQuery(""), []);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [results, setResults] = useState<Movie[]>([]);
   const [loading, setLoading] = useState(false);
@@ -136,6 +137,13 @@ function SearchScreen({ lang, onSelect }: Props) {
     return list.slice(0, visibleCount);
   }, [availableResults, typeFilter, visibleCount]);
 
+  // How many of each kind - counted once per result list, not once per pill per render.
+  const counts = useMemo(() => {
+    const out: Record<TypeFilter, number> = { all: availableResults.length, movie: 0, series: 0 };
+    for (const m of availableResults) if (m.type === "movie" || m.type === "series") out[m.type] += 1;
+    return out;
+  }, [availableResults]);
+
   const filterLabels: Record<TypeFilter, string> = {
     all: lang === "ar" ? "الكل" : "All",
     movie: t("movies", lang),
@@ -170,8 +178,12 @@ function SearchScreen({ lang, onSelect }: Props) {
       {/* v291 (Apple TV style): a filled rounded field. The in-app VirtualKeyboard drives `query`
           (the OS keyboard has no dependable Arabic/remote layout), so this is a plain display of it:
           the typed text (its end stays in view when long) and a caret after it. */}
-      <View style={styles.searchBar}>
-        <SearchIcon size={s(20)} color={query ? "#fff" : colors.textMuted} strokeWidth={2.4} />
+      {/* v293: the field lights up while there is text (brighter edge, the icon in a white disc) and
+          says how many titles were found at its far end. */}
+      <View style={[styles.searchBar, !!query && styles.searchBarActive]}>
+        <View style={[styles.searchIconDisc, !!query && styles.searchIconDiscActive]}>
+          <SearchIcon size={s(17)} color={query ? "#000" : colors.textMuted} strokeWidth={2.6} />
+        </View>
         <View style={styles.inputLine}>
           {query ? (
             <Text style={styles.input} numberOfLines={1} ellipsizeMode="head">
@@ -184,15 +196,22 @@ function SearchScreen({ lang, onSelect }: Props) {
           )}
           {!!query && <View style={styles.caret} />}
         </View>
+        {!!query.trim() && (loading ? (
+          <ActivityIndicator color={colors.textMuted} size="small" />
+        ) : (
+          <Text style={styles.resultCount}>
+            {lang === "ar" ? `${availableResults.length} نتيجة` : `${availableResults.length} found`}
+          </Text>
+        ))}
       </View>
         {/* v261: one segmented control - icon + name + how many results of that kind. */}
         <View style={styles.filterRow}>
           {(["all", "movie", "series"] as TypeFilter[]).map((k) => {
             const Icon = k === "all" ? LayoutGrid : k === "movie" ? Film : Tv;
-            const count = k === "all" ? availableResults.length : availableResults.filter((m) => m.type === k).length;
+            const count = counts[k];
             const selected = typeFilter === k;
             return (
-              <Focusable key={k} onPress={() => setTypeFilter(k)} scaleTo={1} focusRadius={s(10)} clipFocusOverflow>
+              <Focusable key={k} onPress={() => setTypeFilter(k)} scaleTo={1} focusRadius={s(11)} clipFocusOverflow>
                 {(focused: boolean) => (
                   <View style={[styles.filterPill, selected && styles.filterPillActive, focused && styles.filterPillFocused]}>
                     <Icon size={s(15)} color={focused ? "#000" : selected ? "#fff" : colors.textMuted} strokeWidth={2.2} />
@@ -213,7 +232,7 @@ function SearchScreen({ lang, onSelect }: Props) {
 
       <View style={styles.body}>
         <View style={styles.keyboardCol}>
-          <VirtualKeyboard onKey={typeChar} onSpace={typeSpace} onBackspace={deleteChar} />
+          <VirtualKeyboard onKey={typeChar} onSpace={typeSpace} onBackspace={deleteChar} onClear={clearQuery} />
         </View>
 
         {/* Thin line between the keyboard and the results. */}
@@ -324,14 +343,19 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: s(12),
-    borderRadius: radius.button + s(2),
-    paddingHorizontal: s(16),
-    height: s(52),
+    borderRadius: s(18),
+    paddingLeft: s(8),
+    paddingRight: s(18),
+    height: s(56),
     width: SEARCH_BAR_WIDTH,
-    backgroundColor: "#1c1c1f",
+    backgroundColor: "#16161a",
     borderWidth: 1,
-    borderColor: "#26262b",
+    borderColor: "#25252b",
   },
+  searchBarActive: { backgroundColor: "#1c1c21", borderColor: "#4a4a52" },
+  searchIconDisc: { width: s(40), height: s(40), borderRadius: s(20), alignItems: "center", justifyContent: "center", backgroundColor: "#24242a" },
+  searchIconDiscActive: { backgroundColor: "#fff" },
+  resultCount: { color: colors.textMuted, fontSize: fs(13), fontFamily: font.semiBold, includeFontPadding: false },
   inputLine: { flex: 1, flexDirection: "row", alignItems: "center" },
   // Bigger per request - easier to read what's been typed from the couch.
   input: { flexShrink: 1, color: "#fff", fontSize: fs(20), fontFamily: font.bold, padding: 0, includeFontPadding: false },
@@ -351,14 +375,14 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: s(4),
     marginLeft: GRID_GAP * 2,
-    padding: s(4),
-    borderRadius: s(14),
-    backgroundColor: "rgba(255,255,255,0.06)",
+    padding: s(5),
+    borderRadius: s(16),
+    backgroundColor: "#111114",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.06)",
+    borderColor: "#1f1f25",
   },
-  filterPill: { flexDirection: "row", alignItems: "center", gap: s(8), paddingHorizontal: s(16), height: s(38), borderRadius: s(10) },
-  filterPillActive: { backgroundColor: "rgba(255,255,255,0.16)" },
+  filterPill: { flexDirection: "row", alignItems: "center", gap: s(8), paddingHorizontal: s(18), height: s(42), borderRadius: s(11), backgroundColor: "rgba(255,255,255,0)" },
+  filterPillActive: { backgroundColor: "#2e2e35" },
   filterPillFocused: { backgroundColor: button.focused },
   filterPillText: { color: colors.textMuted, fontSize: fs(13), fontFamily: font.semiBold, includeFontPadding: false },
   filterPillTextActive: { color: "#fff" },

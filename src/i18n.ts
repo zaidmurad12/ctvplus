@@ -30,8 +30,6 @@ const strings = {
   settingsEnglish: { ar: "الإنجليزية", en: "English" },
   settingsUiSize: { ar: "حجم الواجهات", en: "UI Size" },
   settingsUiSizeDesc: { ar: "اضبط حجم عناصر الواجهة لتناسب شاشتك.", en: "Adjust the interface size to fit your screen." },
-  settingsVersion: { ar: "الإصدار", en: "Version" },
-  settingsTabSystem: { ar: "إعدادات النظام", en: "System Settings" },
   settingsTabSubtitles: { ar: "إعدادات الترجمة", en: "Subtitle Settings" },
   subtitleGroupDesc: { ar: "حسّن وضوح الترجمة وخصّصها حسب رغبتك.", en: "Improve readability and customization for subtitles." },
   subtitleLanguage: { ar: "لغة الترجمة", en: "Subtitle language" },
@@ -45,12 +43,8 @@ const strings = {
   subtitleBackgroundTitle: { ar: "الخلفية", en: "Background" },
   subtitleBackground: { ar: "خلفية داكنة خلف النص", en: "Dark background behind text" },
   subtitlePreview: { ar: "معاينة الترجمة", en: "Subtitle Preview" },
-  sizeSmall: { ar: "صغير", en: "Small" },
-  sizeMedium: { ar: "متوسط", en: "Medium" },
-  sizeLarge: { ar: "كبير", en: "Large" },
 
   emptyWatchLater: { ar: "لا توجد أعمال في قائمة المشاهدة لاحقاً بعد", en: "Nothing in Watch Later yet" },
-  emptyHistory: { ar: "لم تشاهد أي عمل بعد", en: "No watch history yet" },
 
   comingSoon: { ar: "قريباً", en: "Coming soon" },
   watchTrailer: { ar: "شاهد العرض الترويجي", en: "Watch the trailer" },

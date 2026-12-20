@@ -18,7 +18,7 @@ export function setContentLang(next: Lang): void {
   listeners.forEach((l) => l());
 }
 
-export function getContentLang(): Lang {
+function getContentLang(): Lang {
   return current;
 }
 

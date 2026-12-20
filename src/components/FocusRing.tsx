@@ -6,8 +6,8 @@ import { s } from "../scale";
 // the card (a gap between them), its corners following the card's own rounding. Drawn as an
 // absolutely-positioned sibling inside the card's frame - the frame must not clip (no
 // overflow:hidden on it), or the ring is cut off.
-export const RING_GAP = s(8);
-export const RING_WIDTH = 2;
+const RING_GAP = s(8);
+const RING_WIDTH = 2;
 
 export default function FocusRing({ visible, radius, gap = RING_GAP, round }: { visible: boolean; radius: number; gap?: number; round?: boolean }) {
   if (!visible) return null;

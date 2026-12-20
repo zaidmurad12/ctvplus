@@ -44,7 +44,7 @@ function hexToHsv(hex: string): { h: number; s: number } {
   return { h, s: max ? d / max : 0 };
 }
 const ringSat = (ring: number) => ring / (RINGS - 1);
-export function wheelColor(hue: number, ring: number): string {
+function wheelColor(hue: number, ring: number): string {
   return ring === 0 ? "#ffffff" : hsvToHex((hue * 360) / HUES, ringSat(ring));
 }
 

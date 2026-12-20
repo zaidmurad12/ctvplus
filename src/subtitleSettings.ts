@@ -95,7 +95,7 @@ export function subtitleFontSize(key: SubtitleSizeKey): number {
 
 // Sources label a track however they like ("ar", "Arabic", "العربية", "English", ...) - this reads the
 // two languages we care about out of any of those spellings.
-export function subtitleTrackLanguage(label: string | undefined): SubtitleLanguage | null {
+function subtitleTrackLanguage(label: string | undefined): SubtitleLanguage | null {
   const value = (label ?? "").trim().toLowerCase();
   if (!value) return null;
   if (value === "ar" || value.startsWith("ar-") || value.includes("arab") || value.includes("عرب")) return "ar";

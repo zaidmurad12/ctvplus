@@ -13,7 +13,7 @@ import type { Lang } from "../i18n";
 // Which card is open is ONE value per screen (useOpenCell), so focusing anything else - another row
 // included - closes the open one straight away.
 
-export const OPEN_DELAY_MS = 380;
+const OPEN_DELAY_MS = 380;
 const CARD_MARGIN = s(8); // MovieCard's own side margin
 
 export function useOpenCell() {

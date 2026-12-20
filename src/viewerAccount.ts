@@ -68,7 +68,7 @@ function errorFor(status: number): AccountError {
   return "network";
 }
 
-export const USERNAME_PATTERN = /^[\p{L}\p{N}_.-]{3,24}$/u;
+const USERNAME_PATTERN = /^[\p{L}\p{N}_.-]{3,24}$/u;
 
 async function signIn(kind: "register" | "login", username: string, pin: string): Promise<{ ok: true } | { ok: false; error: AccountError }> {
   const name = username.trim().toLowerCase();

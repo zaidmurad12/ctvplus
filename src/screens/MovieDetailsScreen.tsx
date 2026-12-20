@@ -3,6 +3,7 @@ import { View, Text, Image, ScrollView, StyleSheet, Dimensions, ActivityIndicato
 import LinearGradient from "react-native-linear-gradient";
 import { Play, Plus, Users, Check, Languages, Scissors } from "lucide-react-native";
 import type { Movie, Season, Episode, StreamServer, SubtitleTrack, SourceVersion, PlaybackMapping } from "../api";
+import { rememberSeasonArt } from "../seasonArt";
 import { findSourceVersions, posterUrl, fetchCollection, fetchMovieDetail, fetchShowDetail, fetchEpisodePlayback, fetchCinemanaMoviePlayback, fetchCeeMoviePlayback, findCinemanaMatch, findCeeMatch, bestQualityLabel } from "../api";
 import { pickBestServers } from "../streamSelect";
 import Focusable from "../components/Focusable";
@@ -83,7 +84,10 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
         if (cancelled) return;
         setMovie((prev) => ({ ...prev, ...full }));
         setDetailReady(true);
-        if (full.type === "series") return;
+        if (full.type === "series") {
+          rememberSeasonArt(full);
+          return;
+        }
         if (full.hasPlayableStream) {
           setHasPlaybackSource(true);
           return;

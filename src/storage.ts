@@ -21,8 +21,6 @@ const KEYS = {
   // VideoPlayer.tsx) - lets a title resume from where playback last stopped instead of always
   // restarting from zero.
   watchProgress: "cinemana.watchProgress",
-  // Movies/Series browse filters (genre, language, sort) - one entry per type, suffixed ".movie"/".series".
-  browseFilters: "cinemana.browseFilters",
   onlyAvailable: "cinemana.onlyAvailable",
   // Title id -> the Cinemana entry number once found for it (see api.ts findCinemanaMatch).
   savedMatches: "cinemana.savedMatches",
@@ -38,8 +36,8 @@ const KEYS = {
   lastEpisodes: "cinemana.lastEpisodes",
   // Settings > family viewing: skip the scenes the source marks (see api.ts mapCinemanaSkips). On by default.
   familyFilter: "cinemana.familyFilter",
-  // Search queries that led to opening a title, newest first (see SearchScreen).
-  recentSearches: "cinemana.recentSearches",
+  // Series id -> season number -> that season's poster (see seasonArt.ts).
+  seasonPosters: "ctv.seasonPosters",
   // Settings > Account: the app's own account session (token + username, never the PIN) - see
   // viewerAccount.ts and accountSync.ts.
   viewerAccount: "ctv.viewerAccount",
