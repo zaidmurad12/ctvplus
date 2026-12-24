@@ -86,8 +86,8 @@ android {
         // same-versionCode APK as "nothing to update" and silently keep the old app installed,
         // which was indistinguishable from "the fix didn't work" from the outside. Bump this on
         // every release build going forward so a reinstall is unambiguous.
-        versionCode 300
-        versionName "1.67.0-home"
+        versionCode 301
+        versionName "1.68.0-pages"
     }
     signingConfigs {
         debug {

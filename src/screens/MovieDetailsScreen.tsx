@@ -1,7 +1,7 @@
 import React, { startTransition, useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, Image, ScrollView, StyleSheet, Dimensions, ActivityIndicator, Animated, NativeModules, NativeEventEmitter, findNodeHandle } from "react-native";
+import { View, Text, Image, ScrollView, StyleSheet, Dimensions, ActivityIndicator, Animated, findNodeHandle } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
-import { Play, Plus, Users, Check, Languages, Scissors } from "lucide-react-native";
+import { Play, Plus, Check, Languages, RotateCcw, Scissors } from "lucide-react-native";
 import type { Movie, Season, Episode, StreamServer, SubtitleTrack, SourceVersion, PlaybackMapping } from "../api";
 import { rememberSeasonArt } from "../seasonArt";
 import { findSourceVersions, posterUrl, fetchCollection, fetchMovieDetail, fetchShowDetail, fetchEpisodePlayback, fetchCinemanaMoviePlayback, fetchCeeMoviePlayback, findCinemanaMatch, findCeeMatch, bestQualityLabel } from "../api";
@@ -20,7 +20,10 @@ import { seasonCountLabel, Lang, pickText, t, genreName, countryName, upcomingLa
 import type { SelectedPerson } from "./PersonScreen";
 import LogoImage from "../components/LogoImage";
 import EpisodeArtwork from "../components/EpisodeArtwork";
-import PlayerSeasonPicker from "../components/PlayerSeasonPicker";
+import { seasonLabel } from "../seasonLabel";
+import { episodeName, episodeToPlay } from "../nextEpisode";
+import { clockTimeLong, durationMinutes, durationText, positionText } from "../playTime";
+import { loadWatchProgressMap, removeWatchProgress, subscribeWatchProgress, type WatchProgressEntry } from "../watchProgress";
 import { useFocusClamp } from "../useFocusClamp";
 import { useProgressiveReveal } from "../useProgressiveReveal";
 import { pushBackHandler } from "../backStack";
@@ -221,11 +224,42 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
   }, [movie.seasons]);
   // The last-played episode's card, once mounted - where down from the buttons above goes.
   const [resumeEpisodeHandle, setResumeEpisodeHandle] = useState<number | null>(null);
+  // v301: how far this title got - read when the page opens and again on the way back from the player.
+  const [progressMap, setProgressMap] = useState<Record<string, WatchProgressEntry>>({});
+  useEffect(() => {
+    if (covered) return;
+    let alive = true;
+    // Copied: the player keeps writing into the same object.
+    const read = () => loadWatchProgressMap().then((map) => alive && setProgressMap({ ...map }));
+    read();
+    const stop = subscribeWatchProgress(read);
+    return () => {
+      alive = false;
+      stop();
+    };
+  }, [covered, movie.id]);
+  const seriesEntry = progressMap[`series:${movie.id}`];
+  const lastFinished =
+    !!seriesEntry &&
+    seriesEntry.season === lastSeasonNumber &&
+    seriesEntry.episode === lastEpisodeNumber &&
+    seriesEntry.durationSeconds > 0 &&
+    seriesEntry.positionSeconds >= seriesEntry.durationSeconds;
+  const target = isSeries ? episodeToPlay(movie.seasons, lastEpisode ? { season: lastSeasonNumber, episode: lastEpisodeNumber } : null, lastFinished) : null;
+  const targetSaved = target ? progressMap[target.episode.id] : undefined;
+  const targetFraction = targetSaved && targetSaved.durationSeconds > 0 ? targetSaved.positionSeconds / targetSaved.durationSeconds : undefined;
   const resumeEpisodeNumber = activeSeason && activeSeason.number === lastSeasonNumber ? lastEpisodeNumber : undefined;
   const [resolvingEpisodeId, setResolvingEpisodeId] = useState<string | null>(null);
   const [allParts, setParts] = useState<Movie[]>([]);
   const parts = useAvailableOnly(allParts);
-  const [resolvingMovie, setResolvingMovie] = useState(false);
+  // Which of the film's two buttons (resume / from the start) is getting it ready.
+  const [resolvingMovie, setResolvingMovie] = useState<false | "play" | "start">(false);
+  const savedFilm = movie.type === "series" ? undefined : progressMap[movie.id];
+  // The same limits the player resumes by (see its onLoad).
+  const filmResume =
+    savedFilm && savedFilm.positionSeconds > 10 && savedFilm.positionSeconds < savedFilm.durationSeconds - 30 ? savedFilm : null;
+  const filmMinutes = savedFilm && savedFilm.durationSeconds > 0 ? savedFilm.durationSeconds / 60 : durationMinutes(movie.duration);
+  const minutesLeft = filmMinutes == null ? null : filmMinutes - (filmResume?.positionSeconds ?? 0) / 60;
   // The app previously had no way at all to look up a movie's other parts - it only ever had
   // the single Movie object the viewer tapped into, with nothing pointing at sibling entries
   // sharing the same collectionId. /api/movies/collection is a dedicated server-side lookup
@@ -257,6 +291,13 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
   const setSeasonButtonNode = useCallback((node: View | null) => {
     setSeasonButtonHandle(node ? findNodeHandle(node) ?? null : null);
   }, []);
+  const [playButtonHandle, setPlayButtonHandle] = useState<number | null>(null);
+  const setPlayButtonNode = useCallback((node: View | null) => {
+    setPlayButtonHandle(node ? findNodeHandle(node) ?? null : null);
+  }, []);
+  // Buttons, then the season tabs (when there is more than one season), then the episodes.
+  const hasTabs = isSeries && movie.seasons!.length > 1;
+  const downFromButtons = isSeries ? (hasTabs ? seasonButtonHandle : resumeEpisodeHandle) ?? undefined : undefined;
   // The episode title/story under the cards stays hidden while focus is up on the hero's buttons:
   // it fades in once an episode card is focused, stays while moving on down to the cast, and fades
   // out again on the way back up. An Animated value, not state - toggling it re-renders nothing.
@@ -341,10 +382,15 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
     const mirroredCinemana: PlaybackMapping | null = !cinemana && ceeNb ? { provider: "cinemana", cinemanaId: `cinemana:${ceeNb}`, available: true } : null;
     return [m.playback, cinemana ?? mirroredCinemana, cee ?? mirroredCee].filter((source): source is NonNullable<typeof source> => !!source);
   };
-  const playMovie = async () => {
+  const playMovie = async (fromStart = false) => {
     if (resolvingMovie) return;
+    // "From the start" forgets the saved position only once the film really opens.
+    const open: typeof onPlay = (source) => {
+      if (fromStart) removeWatchProgress([movie.id]);
+      onPlay(source);
+    };
     if (movie.servers?.length) {
-      setResolvingMovie(true);
+      setResolvingMovie(fromStart ? "start" : "play");
       try {
         // The catalog's own `servers` can already be populated (admin-entered, or not yet
         // backfilled by the scheduled import job - see api.ts) while `subtitles` stays empty -
@@ -372,13 +418,13 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
               findSubtitles().catch(() => undefined),
               new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), SUBTITLES_WAIT_MS)),
             ])) ?? movie.subtitles;
-        onPlay({ servers: await pickBestServers(movie.servers), movie: { ...movie, subtitles } });
+        open({ servers: await pickBestServers(movie.servers), movie: { ...movie, subtitles } });
       } finally {
         setResolvingMovie(false);
       }
       return;
     }
-    setResolvingMovie(true);
+    setResolvingMovie(fromStart ? "start" : "play");
     try {
       const discovered = await sourcesFor(movie);
       // Every matched source is tried and merged, not just the first one with any servers at
@@ -419,11 +465,11 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
         const ordered = movie.sourceLinks?.length
           ? (await Promise.all(groups.map((group) => pickBestServers(group.servers)))).flat()
           : await pickBestServers(allServers);
-        onPlay({ servers: ordered, movie: { ...movie, subtitles: mergedSubtitles } });
+        open({ servers: ordered, movie: { ...movie, subtitles: mergedSubtitles } });
         return;
       }
       const full = await fetchMovieDetail(movie.id);
-      if (full.servers?.length) onPlay({ servers: await pickBestServers(full.servers), movie: full });
+      if (full.servers?.length) open({ servers: await pickBestServers(full.servers), movie: full });
       else noticeCannotPlay(lang);
     } catch (err) {
       console.error("[MovieDetailsScreen] fetchMovieDetail failed on play:", err);
@@ -454,7 +500,7 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
   // episodes "disappearing immediately." Racing the real fetch against a floor delay guarantees
   // the spinner gets at least this long on screen without slowing down a genuinely slow fetch
   // (Promise.all waits for whichever of the two takes longer).
-  const playEpisode = async (ep: Episode) => {
+  const playEpisode = async (ep: Episode, season: Season | undefined = activeSeason) => {
     if (!ep.hasPlayableStream || resolvingEpisodeId) return;
     setResolvingEpisodeId(ep.id);
     try {
@@ -466,7 +512,7 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
         onPlay({
           servers: await pickBestServers(servers),
           movie,
-          season: activeSeason,
+          season,
           episode: { ...ep, servers, subtitles },
         });
       } else {
@@ -488,6 +534,9 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
   const scrollToBottomRef = useRef(scrollToBottom);
   scrollToBottomRef.current = scrollToBottom;
   const stableScrollToBottom = useCallback(() => scrollToBottomRef.current(), []);
+  const scrollToTopRef = useRef(scrollToTop);
+  scrollToTopRef.current = scrollToTop;
+  const stableScrollToTop = useCallback(() => scrollToTopRef.current(), []);
 
   // Director/writer used to be fetched and stored on every import (directorPhotoUrl/
   // writerPhotoUrl) but never actually rendered anywhere in this app - added to the front of
@@ -543,14 +592,15 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
   // as the page stayed open - only on scrollable pages (films with parts, series), exactly where
   // moving between the buttons was reported as slow.
 
+  // An episode still in progress isn't counted (nor ticked) as watched - its card shows a bar instead.
+  const watchedCount = (activeSeason?.episodes ?? []).filter((ep) => isEpisodeWatched(movie.id, activeSeason!.number, ep.number) && !progressMap[ep.id]).length;
+
   const castBlock = (
     <>
     {movie.type !== "series" && detailLoading && !crewAndCast.length ? (
       <>
-        <View style={[styles.divider, movie.type === "series" && styles.dividerAfterEpisodes]} />
-        <View style={styles.castSection}>
+        <View style={[styles.castSection, movie.type === "series" && styles.castAfterEpisodes]}>
           <View style={styles.sectionLabelRow}>
-            <Users size={s(16)} color={colors.textMuted} />
             <Text style={styles.sectionLabel}>{lang === "ar" ? "طاقم وصناع العمل" : "Cast & Crew"}</Text>
           </View>
           <View style={[styles.castRow, styles.castSkeletonRow]} pointerEvents="none">
@@ -566,11 +616,15 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
     ) : null}
     {!!crewAndCast.length && (
       <>
-        <View style={[styles.divider, movie.type === "series" && styles.dividerAfterEpisodes]} />
-        <View style={styles.castSection}>
+        <View style={[styles.castSection, movie.type === "series" && styles.castAfterEpisodes]}>
           <View style={styles.sectionLabelRow}>
-            <Users size={s(16)} color={colors.textMuted} />
             <Text style={styles.sectionLabel}>{lang === "ar" ? "طاقم وصناع العمل" : "Cast & Crew"}</Text>
+            {!!(seasonPeople?.director ?? movie.director) && (
+              <>
+                <Text style={styles.sectionNote}>{lang === "ar" ? "إخراج" : "Directed by"}</Text>
+                <Text style={[styles.sectionNote, styles.sectionNoteName]}>{(seasonPeople?.director ?? movie.director)!.name}</Text>
+              </>
+            )}
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.castRow}>
             {crewAndCast.map((c, i) => (
@@ -579,7 +633,7 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
                 ref={castClamp.setRef(i)}
                 nextFocusLeft={i === 0 ? castClamp.clampLeft() : undefined}
                 nextFocusRight={i === castCount - 1 ? castClamp.clampRight() : undefined}
-                scaleTo={1.06}
+                scaleTo={1}
                 onPress={() =>
                   onSelectPerson({
                     id: c.id,
@@ -598,7 +652,7 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
                 {(focused: boolean) => (
                   <View style={styles.castItem}>
                     <View>
-                    <FocusRing visible={focused} radius={s(12)} />
+                    <FocusRing visible={focused} radius={s(42)} />
                     <View style={styles.castAvatar}>
                       {c.photoUrl && i < visibleCastImages ? (
                         <Image source={{ uri: posterUrl(c.photoUrl, "w185") }} style={styles.castAvatarImg} fadeDuration={0} />
@@ -647,8 +701,8 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
             they stayed decoded in memory for the whole film, part of what the TV's memory killer
             ended the app over mid-playback. The page itself stays built, so leaving the player
             is as quick as before; the pictures reload from the disk cache. */}
-        {/* A series shows the picked season's own landscape picture and poster when it has them -
-            changing season crossfades to them (v274). */}
+        {/* A series shows the picked season's own landscape picture when it has one - changing season
+            crossfades to it (v274). */}
         <CrossfadeImage
           uri={covered ? undefined : posterUrl(activeSeason?.backdrop || movie.backdrop || movie.poster, "w1280")}
           style={styles.heroBackdrop}
@@ -658,15 +712,10 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
         <LinearGradient colors={SIDE_SHADE.colors} locations={SIDE_SHADE.locations} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
         <LinearGradient colors={BOTTOM_SHADE.colors} locations={BOTTOM_SHADE.locations} style={StyleSheet.absoluteFill} />
 
-        <CrossfadeImage
-          uri={covered ? undefined : posterUrl(activeSeason?.poster || movie.poster || movie.backdrop, "w780")}
-          style={[styles.poster, movie.type === "series" && styles.posterSeries]}
-          radius={s(12)}
-        />
-
-        <View style={[styles.infoCol, movie.type === "series" && styles.infoColSeries]}>
+        {/* v301: no poster beside the text - the picture has the whole width. */}
+        <View style={styles.infoCol}>
           {movie.logoUrl || movie.titleLogo ? (
-            <LogoImage uri={posterUrl(movie.logoUrl || movie.titleLogo, "w780")} height={s(95)} maxWidth={s(460)} style={styles.titleLogo} />
+            <LogoImage uri={posterUrl(movie.logoUrl || movie.titleLogo, "w780")} height={movie.type === "series" ? s(80) : s(95)} maxWidth={s(460)} style={styles.titleLogo} />
           ) : (
             <Text style={styles.title} numberOfLines={2}>{pickText(movie.titleAr, movie.titleEn, clang)}</Text>
           )}
@@ -674,6 +723,20 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
           <View style={styles.metaRow}>
             {/* Only the trailer is out yet (the sources list it as "... - قريباً"). */}
             {!!movie.comingSoon && <ComingSoonBadge lang={lang} />}
+            {/* One Text per fact with a dot between: joined into one string, Arabic and Latin facts reorder (bidi). */}
+            {[
+              movie.year,
+              isSeries ? seasonCountLabel(movie.seasons!.length, lang) : durationText(movie.duration, lang),
+              ...(movie.genres ?? []).slice(0, 3).map((g) => genreName(g, lang)),
+              movie.country ? countryName(movie.country, lang) : undefined,
+            ]
+              .filter(Boolean)
+              .map((fact, i) => (
+                <React.Fragment key={i}>
+                  {i > 0 && <View style={styles.metaDot} />}
+                  <Text style={styles.meta}>{String(fact)}</Text>
+                </React.Fragment>
+              ))}
             {!!movie.ageRating && (
               <View style={styles.ageBadge}>
                 <Text style={styles.ageBadgeText}>{movie.ageRating}</Text>
@@ -690,31 +753,23 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
                 <Text style={styles.qualityBadgeText}>{movie.quality}</Text>
               </View>
             )}
-
-            {/* Same round accent badge as MovieCard's own partBadge (a franchise entry's card
-                elsewhere in the app), just shown here too since this hero has no poster-corner
-                overlay of its own to put it on. */}
+            {/* A franchise entry's place in it. */}
             {!!movie.partNumber && (
               <View style={styles.partBadgeHero}>
                 <Text style={styles.partBadgeHeroText}>{movie.partNumber}</Text>
               </View>
             )}
-            <Text style={styles.meta}>{movie.type === "series" ? t("series", lang) : t("movies", lang)}</Text>
-            {!!movie.genres?.length && <Text style={styles.meta}>{movie.genres.map((g) => genreName(g, lang)).join(" • ")}</Text>}
-            {!!movie.country && <Text style={styles.meta}>{countryName(movie.country, lang)}</Text>}
+            {!!movie.rating && (
+              <>
+                <View style={styles.imdbBadge}>
+                  <Text style={styles.imdbBadgeText}>IMDb</Text>
+                </View>
+                <Text style={styles.factRating}>{movie.rating}</Text>
+              </>
+            )}
           </View>
 
-          <Text numberOfLines={2} style={styles.story}>{pickText(movie.storyAr, movie.storyEn, clang)}</Text>
-
-          <View style={styles.factsRow}>
-            {!!movie.duration && <Text style={styles.factMeta}>{movie.duration}</Text>}
-            <View style={styles.imdbBadge}>
-              <Text style={styles.imdbBadgeText}>IMDb</Text>
-            </View>
-            <Text style={styles.factRating}>{movie.rating}</Text>
-            <Text style={styles.factMeta}>{movie.year}</Text>
-            {isSeries && <Text style={styles.factMeta}>{seasonCountLabel(movie.seasons!.length, lang)}</Text>}
-          </View>
+          <Text numberOfLines={movie.type === "series" ? 2 : 3} style={styles.story}>{pickText(movie.storyAr, movie.storyEn, clang)}</Text>
 
           <View style={styles.buttonsRow}>
             {/* Watch always gets initial focus whenever it's rendered at all. Gated on
@@ -733,32 +788,49 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
                 already does lazily on a Play press, run once here up front instead purely to
                 decide this button's visibility. */}
             {movie.type !== "series" && hasPlaybackSource && (
+              <>
               <DetailButton
-                // Picking the best server (see playMovie/pickBestServers) now genuinely takes a
-                // moment even for an already-loaded movie (a probe request per server, up to ~4s
-                // each) - this used to open the player instantly, so silently doing the same
-                // thing here would read as the button not responding at all for however long the
-                // probes take.
-                label={resolvingMovie ? (lang === "ar" ? "جارٍ التحضير..." : "Preparing...") : t(movie.comingSoon ? "watchTrailer" : "watchNow", lang)}
+                // Starting takes a moment (finding and probing the sources), so the pressed button says so.
+                label={
+                  resolvingMovie === "play"
+                    ? lang === "ar" ? "جارٍ التحضير..." : "Preparing..."
+                    : filmResume
+                      ? `${lang === "ar" ? "متابعة من" : "Resume from"} ${positionText(filmResume.positionSeconds)}`
+                      : t(movie.comingSoon ? "watchTrailer" : "watchNow", lang)
+                }
                 Icon={Play}
                 iconFill
-                filled
+                progress={filmResume ? filmResume.positionSeconds / filmResume.durationSeconds : undefined}
                 // Never while another screen covers this one (the artist page, the player): a covered page
                 // asking for focus as its data arrives took it away from the screen actually showing.
                 hasTVPreferredFocus={!covered}
-                onPress={playMovie}
+                onPress={() => playMovie()}
                 onFocusChange={(f) => f && scrollToTop()}
               />
+              {!!filmResume && (
+                <DetailButton
+                  label={resolvingMovie === "start" ? (lang === "ar" ? "جارٍ التحضير..." : "Preparing...") : lang === "ar" ? "من البداية" : "From the start"}
+                  Icon={RotateCcw}
+                  onPress={() => playMovie(true)}
+                  onFocusChange={(f) => f && scrollToTop()}
+                />
+              )}
+              </>
             )}
-            {isSeries && (
-              <SeasonStepper
-                buttonRef={setSeasonButtonNode}
-                nextFocusDown={resumeEpisodeHandle ?? undefined}
-                seasons={movie.seasons!}
-                active={activeSeason}
-                onChange={setActiveSeason}
-                lang={lang}
+            {isSeries && !!target && (
+              <DetailButton
+                buttonRef={setPlayButtonNode}
+                label={
+                  resolvingEpisodeId === target.episode.id
+                    ? lang === "ar" ? "جارٍ التحضير..." : "Preparing..."
+                    : targetLabel(target, lang)
+                }
+                Icon={Play}
+                iconFill
+                progress={targetFraction}
+                nextFocusDown={downFromButtons}
                 hasTVPreferredFocus={!covered}
+                onPress={() => playEpisode(target.episode, target.season)}
                 onFocusChange={(f) => f && scrollToTop()}
               />
             )}
@@ -768,13 +840,13 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
               Icon={isFavorite ? Check : Plus}
               iconOnly
               onPress={onToggleFavorite}
-              nextFocusDown={isSeries ? resumeEpisodeHandle ?? undefined : undefined}
+              nextFocusDown={downFromButtons}
               // Whenever Watch itself doesn't render (a series, or now also a movie with no
               // playback source anywhere - see hasPlaybackSource above), this is the only button
               // in the row, so it has to be the one that picks up initial TV focus instead -
               // otherwise nothing here is focused at all on first open.
               // A series hands initial focus to the season button once its seasons have loaded.
-              hasTVPreferredFocus={!covered && (movie.type === "series" ? !isSeries : !hasPlaybackSource)}
+              hasTVPreferredFocus={!covered && (movie.type === "series" ? !target : !hasPlaybackSource)}
               onFocusChange={(f) => f && scrollToTop()}
             />
             {versions.length > 1 && (
@@ -790,6 +862,9 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
               />
             )}
           </View>
+          {movie.type !== "series" && hasPlaybackSource && !movie.comingSoon && minutesLeft != null && minutesLeft > 0 && (
+            <EndsAt minutes={minutesLeft} active={!covered} lang={lang} />
+          )}
         </View>
 
       </View>
@@ -837,6 +912,25 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
         )}
         {isSeries && (
           <View style={styles.seasons}>
+            <View style={styles.tabsRow}>
+              {hasTabs ? (
+                <SeasonTabs
+                  seasons={movie.seasons!}
+                  activeId={activeSeason?.id}
+                  onChange={setActiveSeason}
+                  lang={lang}
+                  activeRef={setSeasonButtonNode}
+                  upHandle={playButtonHandle ?? undefined}
+                  downHandle={resumeEpisodeHandle ?? undefined}
+                  onFocused={stableScrollToTop}
+                />
+              ) : (
+                <Text style={styles.onlySeason}>{seasonLabel(movie.seasons![0], lang)}</Text>
+              )}
+              {!!activeSeason?.episodes.length && (
+                <Text style={styles.watchedCount}>{watchedCountText(watchedCount, activeSeason.episodes.length, lang)}</Text>
+              )}
+            </View>
             {activeSeason && activeSeason.episodes.length === 0 ? (
               <View style={styles.emptySeasonBox}>
                 <Text style={styles.emptySeasonText}>
@@ -863,7 +957,8 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
                   onFocusScroll={stableScrollToBottom}
                   isEpisodeWatched={isEpisodeWatched}
                   infoOpacity={episodeInfoOpacity}
-                  seasonButtonHandle={seasonButtonHandle}
+                  seasonButtonHandle={hasTabs ? seasonButtonHandle : playButtonHandle}
+                  progress={progressMap}
                   resumeEpisodeNumber={resumeEpisodeNumber}
                   onResumeHandle={setResumeEpisodeHandle}
                 />
@@ -901,7 +996,9 @@ const EpisodeRail = React.memo(function EpisodeRail({
   seasonButtonHandle,
   resumeEpisodeNumber,
   onResumeHandle,
+  progress,
 }: {
+  progress: Record<string, WatchProgressEntry>;
   season: Season;
   movieId: string;
   backdrop?: string;
@@ -930,15 +1027,14 @@ const EpisodeRail = React.memo(function EpisodeRail({
     setFocusedEpisodeId(startEpisodeId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [season.id, season.episodes]);
-  useEffect(() => {
-    if (resumeIndex < 0) onResumeHandle(null);
-  }, [resumeIndex, onResumeHandle]);
-  const resumeSetRef = useCallback(
+  // Where DOWN from above lands: the last-played episode, else the season's first.
+  const entryIndex = Math.max(0, resumeIndex);
+  const entrySetRef = useCallback(
     (node: View | null) => {
-      clamp.setRef(resumeIndex)(node);
+      clamp.setRef(entryIndex)(node);
       onResumeHandle(node ? findNodeHandle(node) ?? null : null);
     },
-    [clamp, resumeIndex, onResumeHandle]
+    [clamp, entryIndex, onResumeHandle]
   );
   const count = season.episodes.length;
   const countRef = useRef(count);
@@ -975,7 +1071,6 @@ const EpisodeRail = React.memo(function EpisodeRail({
   );
 
   const shownEpisode = season.episodes.find((e) => e.id === focusedEpisodeId) ?? season.episodes[0];
-  const seasonYear = season.airDate ? new Date(season.airDate).getUTCFullYear() : null;
 
   return (
     <>
@@ -986,12 +1081,14 @@ const EpisodeRail = React.memo(function EpisodeRail({
             ep={ep}
             index={i}
             lang={lang}
-            watched={isEpisodeWatched(movieId, season.number, ep.number)}
+            watched={isEpisodeWatched(movieId, season.number, ep.number) && !progress[ep.id]}
+            fraction={progress[ep.id]?.durationSeconds > 0 ? progress[ep.id].positionSeconds / progress[ep.id].durationSeconds : undefined}
+            current={i === resumeIndex}
             showImage={i < visibleImages}
             resolving={resolvingEpisodeId === ep.id}
             backdrop={backdrop}
             poster={poster}
-            setRef={i === resumeIndex ? resumeSetRef : clamp.setRef(i)}
+            setRef={i === entryIndex ? entrySetRef : clamp.setRef(i)}
             nextFocusLeft={i === 0 ? clamp.clampLeft() : undefined}
             nextFocusRight={i === count - 1 ? clamp.clampRight() : undefined}
             nextFocusUp={seasonButtonHandle ?? undefined}
@@ -1006,16 +1103,6 @@ const EpisodeRail = React.memo(function EpisodeRail({
       <Animated.View style={[styles.episodeInfoBlock, { opacity: infoOpacity }]}>
       {!!shownEpisode && (
         <>
-          {/* Season number now sits right beside the year, per explicit request - one combined
-              fact line instead of the year standing alone with nothing to place it in the show. */}
-          {(!!seasonYear || !!season.number) && (
-            <Text style={styles.episodeInfoYear}>
-              {[seasonYear, lang === "ar" ? `الموسم ${season.number}` : `Season ${season.number}`].filter(Boolean).join(" • ")}
-            </Text>
-          )}
-          <Text numberOfLines={1} style={styles.episodeInfoTitle}>
-            {pickText(shownEpisode.titleAr, shownEpisode.titleEn, clang)}
-          </Text>
           {!!(shownEpisode.storyAr || shownEpisode.storyEn) && (
             <Text numberOfLines={3} style={styles.episodeInfoStory}>
               {pickText(shownEpisode.storyAr, shownEpisode.storyEn, clang)}
@@ -1033,6 +1120,8 @@ const EpisodeCard = React.memo(function EpisodeCard({
   index,
   lang,
   watched,
+  fraction,
+  current,
   showImage,
   resolving,
   backdrop,
@@ -1044,6 +1133,10 @@ const EpisodeCard = React.memo(function EpisodeCard({
   onPlay,
   onFocusEpisode,
 }: {
+  // How far it got (a white bar along the picture's foot), when stopped part-way.
+  fraction?: number;
+  // The episode last played.
+  current: boolean;
   ep: Episode;
   index: number;
   lang: Lang;
@@ -1059,6 +1152,8 @@ const EpisodeCard = React.memo(function EpisodeCard({
   onPlay: (ep: Episode) => void;
   onFocusEpisode: (ep: Episode, index: number) => void;
 }) {
+  const clang = useContentLang();
+  const name = episodeName(ep, clang);
   const handlePress = useCallback(() => onPlay(ep), [onPlay, ep]);
   const handleFocusChange = useCallback(
     (f: boolean) => {
@@ -1081,21 +1176,20 @@ const EpisodeCard = React.memo(function EpisodeCard({
     >
       {(focused: boolean) => (
         <View>
+        <View>
         <FocusRing visible={focused} radius={s(10)} />
         <View style={styles.episodeCard}>
           <View style={styles.episodeThumbBox}>
             {showImage && <EpisodeArtwork thumbnail={ep.thumbnail} backdrop={backdrop} poster={poster} />}
-            <View style={styles.episodeNumberBadge}>
-              <Text style={styles.episodeNumberText}>{ep.number}</Text>
-            </View>
+            {watched && !focused && <View style={styles.episodeDim} />}
             {watched && (
               <View style={styles.episodeWatchedBadge}>
                 <Check size={s(13)} color="#000" strokeWidth={3.5} />
               </View>
             )}
-            {!!ep.duration && (
-              <View style={styles.episodeDurationBadge}>
-                <Text style={styles.episodeDurationText}>{ep.duration}</Text>
+            {fraction != null && (
+              <View style={styles.episodeTrack}>
+                <View style={[styles.episodeFill, { width: `${Math.max(3, Math.min(100, Math.round(fraction * 100)))}%` }]} />
               </View>
             )}
             {!ep.hasPlayableStream && (
@@ -1114,10 +1208,31 @@ const EpisodeCard = React.memo(function EpisodeCard({
           </View>
         </View>
         </View>
+        <View style={styles.episodeLine}>
+          <Text numberOfLines={1} style={[styles.episodeName, (focused || current) && styles.episodeNameLit]}>
+            {name ? `${ep.number}. ${name}` : `${lang === "ar" ? "الحلقة" : "Episode"} ${ep.number}`}
+          </Text>
+          {!!ep.duration && <Text style={styles.episodeMinutes}>{durationText(ep.duration, lang)}</Text>}
+        </View>
+        </View>
       )}
     </Focusable>
   );
 });
+
+function watchedCountText(done: number, total: number, lang: Lang): string {
+  if (lang !== "ar") return `${done} of ${total} episodes watched`;
+  return `شاهدت ${done} من ${total} ${total >= 3 && total <= 10 ? "حلقات" : "حلقة"}`;
+}
+
+function targetLabel(target: NonNullable<ReturnType<typeof episodeToPlay>>, lang: Lang): string {
+  const ar = lang === "ar";
+  const verb = target.resumed ? (ar ? "متابعة" : "Continue") : ar ? "تشغيل" : "Play";
+  const { number } = target.episode;
+  // The season is named past the first one, where "episode 3" alone could be any season's.
+  if (target.season.number > 1) return ar ? `${verb} الموسم ${target.season.number}، الحلقة ${number}` : `${verb} season ${target.season.number}, episode ${number}`;
+  return ar ? `${verb} الحلقة ${number}` : `${verb} episode ${number}`;
+}
 
 // The season picker, in the hero's button row (was a row of season chips above the episodes): one
 // button showing the current season, shaped like the Movies/Series filter steppers. OK activates it
@@ -1125,100 +1240,84 @@ const EpisodeCard = React.memo(function EpisodeCard({
 // left/right, or leaving it deactivates. While it isn't active, D-pad navigation is left entirely
 // to Android, so moving between the hero's buttons works as usual.
 
-function SeasonStepper({
-  buttonRef,
+// v301: every season in view, as a row of tabs above the episodes (was one button flipped with up/down).
+// Resting on a tab for a moment switches to it (OK switches at once); leaving the tabs before that
+// leaves the season as it was, so the episodes never change under the focus.
+const SeasonTabs = React.memo(function SeasonTabs({
   seasons,
-  active,
+  activeId,
   onChange,
   lang,
-  onFocusChange,
-  hasTVPreferredFocus,
-  nextFocusDown,
+  activeRef,
+  upHandle,
+  downHandle,
+  onFocused,
 }: {
-  nextFocusDown?: number;
-  buttonRef?: (node: View | null) => void;
   seasons: Season[];
-  active?: Season;
+  activeId?: string;
   onChange: (season: Season) => void;
   lang: Lang;
-  onFocusChange?: (focused: boolean) => void;
-  hasTVPreferredFocus?: boolean;
+  // The active season's tab - where UP from the episodes and DOWN from the buttons land.
+  activeRef: (node: View | null) => void;
+  upHandle?: number;
+  downHandle?: number;
+  onFocused: () => void;
 }) {
-  const [activated, setActivated] = useState(false);
-  // v275: up/down only move the button's own label (a cheap re-render of this button); the page
-  // follows - new pictures, episodes and cast - once the presses stop for a moment, as a
-  // low-priority update. Switching the whole page on every press made fast stepping stutter.
-  const activeIndex = Math.max(0, seasons.findIndex((sn) => sn.id === active?.id));
-  const [pick, setPick] = useState(activeIndex);
-  useEffect(() => setPick(activeIndex), [activeIndex]);
-  const stateRef = useRef({ seasons, onChange, pick });
-  stateRef.current = { seasons, onChange, pick };
-  const commitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const commit = useCallback((index: number) => {
-    if (commitTimer.current) clearTimeout(commitTimer.current);
-    commitTimer.current = null;
-    const { seasons: list, onChange: change } = stateRef.current;
-    if (list[index]) startTransition(() => change(list[index]));
-  }, []);
-  useEffect(() => () => {
-    if (commitTimer.current) clearTimeout(commitTimer.current);
-  }, []);
-  useEffect(() => {
-    if (!activated) return;
-    const { KeyEventBridge } = NativeModules;
-    KeyEventBridge?.setDpadNavActive(true);
-    const emitter = new NativeEventEmitter(KeyEventBridge);
-    const sub = emitter.addListener("onNavKey", (event: any) => {
-      const { direction, action } = event as { direction: "up" | "down" | "left" | "right"; action: "down" | "up" };
-      if (action !== "down") return;
-      const { seasons: list, pick: i } = stateRef.current;
-      let next = i;
-      if (direction === "up") next = Math.max(0, i - 1);
-      else if (direction === "down") next = Math.min(list.length - 1, i + 1);
-      else {
-        setActivated(false);
-        return;
-      }
-      if (next === i) return;
-      stateRef.current.pick = next;
-      setPick(next);
-      if (commitTimer.current) clearTimeout(commitTimer.current);
-      commitTimer.current = setTimeout(() => commit(next), 320);
-    });
-    return () => {
-      sub.remove();
-      KeyEventBridge?.setDpadNavActive(false);
-      // Leaving the button with a pick still pending applies it right away.
-      if (commitTimer.current) commit(stateRef.current.pick);
-    };
-  }, [activated, commit]);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancel = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+  };
+  useEffect(() => cancel, []);
+  const change = (season: Season) => {
+    cancel();
+    if (season.id !== activeId) startTransition(() => onChange(season));
+  };
   return (
-    <Focusable
-      ref={buttonRef}
-      nextFocusDown={nextFocusDown}
-      onPress={() => setActivated((on) => !on)}
-      onFocusChange={(f) => {
-        if (!f) setActivated(false);
-        onFocusChange?.(f);
-      }}
-      scaleTo={1}
-      hasTVPreferredFocus={hasTVPreferredFocus}
-    >
-      {/* v265: the player's season button (season flips inside it, arrows inside, counter while
-          active) - the same look in both places. */}
-      {(focused: boolean) => (
-        <PlayerSeasonPicker
-          season={seasons[pick] ?? active ?? seasons[0]}
-          seasons={seasons}
-          pickIndex={pick}
-          lang={lang}
-          focused={focused}
-          open={activated}
-          height={s(48)}
-        />
-      )}
-    </Focusable>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs} style={styles.tabsScroll}>
+      {seasons.map((season, i) => {
+        const active = season.id === activeId;
+        return (
+          <Focusable
+            key={season.id}
+            ref={active ? activeRef : undefined}
+            nextFocusUp={upHandle}
+            nextFocusDown={downHandle}
+            trapRight={i === seasons.length - 1}
+            onPress={() => change(season)}
+            onFocusChange={(f) => {
+              cancel();
+              if (!f) return;
+              onFocused();
+              timer.current = setTimeout(() => change(season), 350);
+            }}
+            scaleTo={1}
+            focusRadius={radius.button}
+            clipFocusOverflow
+          >
+            {(focused: boolean) => (
+              <View style={[styles.tab, active && styles.tabActive, focused && styles.tabFocused]}>
+                <Text style={[styles.tabText, active && styles.tabTextActive, focused && styles.tabTextFocused]}>{seasonLabel(season, lang)}</Text>
+              </View>
+            )}
+          </Focusable>
+        );
+      })}
+    </ScrollView>
   );
+});
+
+// "ينتهي في 11:51 مساءً" under a film's buttons, kept right while the page stays open.
+function EndsAt({ minutes, active, lang }: { minutes: number; active: boolean; lang: Lang }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, [active]);
+  const time = clockTimeLong(new Date(now + minutes * 60000), lang);
+  return <Text style={styles.endsAt}>{lang === "ar" ? `ينتهي في ${time}` : `Ends at ${time}`}</Text>;
 }
 
 function DetailButton({
@@ -1232,7 +1331,12 @@ function DetailButton({
   onFocusChange,
   iconOnly,
   nextFocusDown,
+  progress,
+  buttonRef,
 }: {
+  // 0..1: a thin bar along the button's foot (how far the film / episode got).
+  progress?: number;
+  buttonRef?: (node: View | null) => void;
   nextFocusDown?: number;
   label: string;
   Icon: typeof Play;
@@ -1247,6 +1351,7 @@ function DetailButton({
 }) {
   return (
     <Focusable
+      ref={buttonRef}
       onPress={onPress}
       onFocusChange={onFocusChange}
       hasTVPreferredFocus={hasTVPreferredFocus}
@@ -1258,11 +1363,16 @@ function DetailButton({
       {(focused: boolean) => {
         // The slider's look: soft fill at rest, white with black content on focus. `filled` (Watch
         // now) no longer stays white at rest - the focused button is the only white one.
-        const tint = focused ? "#000" : active ? colors.accentRed : "#fff";
+        const tint = focused ? "#000" : "#fff";
         return (
           <View style={[styles.detailBtn, iconOnly && styles.detailBtnIconOnly, focused && styles.detailBtnFocused]}>
             <Icon size={s(17)} color={tint} fill={iconFill || (active && !filled) ? tint : "none"} />
             {!iconOnly && <Text style={[styles.detailBtnText, focused && styles.detailBtnTextFocused]}>{label}</Text>}
+            {progress != null && (
+              <View style={[styles.detailBtnTrack, focused && styles.detailBtnTrackFocused]}>
+                <View style={[styles.detailBtnFill, focused && styles.detailBtnFillFocused, { width: `${Math.max(3, Math.min(100, Math.round(progress * 100)))}%` }]} />
+              </View>
+            )}
           </View>
         );
       }}
@@ -1270,11 +1380,6 @@ function DetailButton({
   );
 }
 
-// Bigger than before per repeated request - still a 2:3 poster ratio.
-const POSTER_W = s(260);
-const POSTER_H = s(390);
-
-const SCREEN_W = Dimensions.get("window").width;
 const SCREEN_H = Dimensions.get("window").height;
 // Approximate height of the divider + section label + cast row *plus* the content area's own
 // bottom padding - together, this needs to equal the actual rendered height of everything
@@ -1282,7 +1387,8 @@ const SCREEN_H = Dimensions.get("window").height;
 // it (as a previous pass did, only accounting for the cast row and not the padding stacked on
 // top of it) left the total content a little taller than the screen, which was still forcing a
 // small, technically-unnecessary scroll for a plain movie with nothing else below the cast.
-const CAST_BLOCK_ESTIMATE = s(210);
+// v301: round 84 pictures with bigger names, no divider above them.
+const CAST_BLOCK_ESTIMATE = s(238);
 // Floor raised to comfortably fit the bigger poster above - it (and the info column beside it)
 // sit flush with the hero's own bottom edge now (see `poster`/`infoCol` below), so the hero
 // itself needs to be at least tall enough for that poster regardless of how short the actual
@@ -1291,22 +1397,16 @@ const CAST_BLOCK_ESTIMATE = s(210);
 // into the page's black - the slider's look (HomeHero).
 const SIDE_SHADE = blackFade(0.82, 0, 0, 0.62);
 const BOTTOM_SHADE = blackFade(0, 1, 0.5, 1);
-const HERO_HEIGHT = Math.max(POSTER_H + s(40), SCREEN_H - CAST_BLOCK_ESTIMATE);
+const HERO_HEIGHT = Math.max(s(430), SCREEN_H - CAST_BLOCK_ESTIMATE);
 // A series' hero is shorter, so its season chips and episode cards show in full on the first screen
 // without scrolling (with the film-sized hero - its height floored by the big poster - only the top
 // of the episode cards showed). SERIES_BELOW_HERO was sized for the season chip row plus a row of
 // cards; the chips have since moved into the hero's buttons (SeasonStepper), and that freed space
 // is kept on purpose - the cards sit higher and the episode title shows on the first screen too. Floored so the title/logo, facts
 // and buttons column still fits; the poster shrinks to match.
-const SERIES_BELOW_HERO = s(246);
-const HERO_HEIGHT_SERIES = Math.min(HERO_HEIGHT, Math.max(s(300), SCREEN_H - SERIES_BELOW_HERO));
-const POSTER_H_SERIES = Math.min(POSTER_H, HERO_HEIGHT_SERIES - s(40));
-const POSTER_W_SERIES = Math.round((POSTER_H_SERIES * 2) / 3);
-// Ends at the screen's actual horizontal midpoint, not a fixed width - the section starts at
-// spacing.contentStart from the left (the body's own paddingLeft), so capping its width at
-// half the screen minus that offset is what makes it stop exactly at mid-screen on any
-// device instead of a fixed 480px that only happened to look that way on one resolution.
-const CAST_MAX_WIDTH = SCREEN_W / 2 - spacing.contentStart;
+// v301: the season tabs are back above the episodes, and the episode's name is under its picture.
+const SERIES_BELOW_HERO = s(330);
+const HERO_HEIGHT_SERIES = Math.min(HERO_HEIGHT, Math.max(s(340), SCREEN_H - SERIES_BELOW_HERO));
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
@@ -1319,8 +1419,6 @@ const styles = StyleSheet.create({
   seriesContent: { paddingBottom: s(28) },
   hero: { height: HERO_HEIGHT, position: "relative", overflow: "hidden" },
   heroSeries: { height: HERO_HEIGHT_SERIES },
-  posterSeries: { width: POSTER_W_SERIES, height: POSTER_H_SERIES },
-  infoColSeries: { right: POSTER_W_SERIES + s(28) + s(48) },
   heroBackdrop: { position: "absolute", top: 0, left: 0, right: 0, width: "100%", aspectRatio: 16 / 9 },
   // Poster on the end side, text starting right after the sidebar - matches the app's own
   // left-to-right content flow (sidebar, then content) instead of mirroring the RTL web
@@ -1330,29 +1428,21 @@ const styles = StyleSheet.create({
   // divider that starts the cast section right below it, with no breathing room between them
   // at all - a small inset again, just much smaller than the original one, keeps the poster
   // and buttons close to that same level without touching it.
-  poster: {
-    position: "absolute",
-    bottom: s(14),
-    right: s(48),
-    width: POSTER_W,
-    height: POSTER_H,
-    borderRadius: s(12),
-    backgroundColor: colors.cardBg,
-    ...cardShadow(),
-  },
   infoCol: {
     position: "absolute",
     bottom: s(14),
     left: spacing.contentStart,
-    right: POSTER_W + s(28) + s(48),
-    gap: s(8),
+    right: s(48),
+    gap: s(10),
   },
   titleLogo: { marginBottom: s(2) },
   // Stands in for a missing title logo - enlarged (was fs(28), then 38, then 44) to hold its own against the s(95)
   // logo it replaces, per request.
   // Only shown for titles with no logo - bigger and in capitals so it reads like one (per request).
   title: { color: "#fff", fontSize: fs(58), lineHeight: fs(66), fontFamily: font.black, textTransform: "uppercase", maxWidth: s(680) },
-  metaRow: { flexDirection: "row", gap: s(12), flexWrap: "wrap", alignItems: "center" },
+  metaDot: { width: s(3), height: s(3), borderRadius: s(2), backgroundColor: "rgba(255,255,255,0.45)" },
+  endsAt: { color: colors.textSecondary, fontSize: fs(13), fontFamily: font.semiBold, includeFontPadding: false },
+  metaRow: { flexDirection: "row", gap: s(9), flexWrap: "wrap", alignItems: "center" },
   ageBadge: { borderWidth: 1.5, borderColor: "rgba(255,255,255,0.5)", borderRadius: 4, paddingHorizontal: s(6), paddingVertical: s(1) },
   ageBadgeText: { color: "#fff", fontSize: fs(11), fontFamily: font.black },
   // Same box as ageBadge, with a solid white frame - the work's best available resolution, right after the age rating.
@@ -1373,8 +1463,6 @@ const styles = StyleSheet.create({
   partBadgeHeroText: { color: "#fff", fontSize: fs(12), fontFamily: font.black },
   meta: { color: colors.textSecondary, fontSize: fs(13), fontFamily: font.bold },
   story: { color: colors.textSecondary, fontSize: fs(14), lineHeight: fs(21), maxWidth: s(760), fontFamily: font.semiBold },
-  factsRow: { flexDirection: "row", gap: s(12), flexWrap: "wrap", alignItems: "center" },
-  factMeta: { color: colors.textMuted, fontSize: fs(12), fontFamily: font.bold },
   imdbBadge: { backgroundColor: colors.imdbYellow, borderRadius: 3, paddingHorizontal: s(5), paddingVertical: s(1) },
   imdbBadgeText: { color: "#000", fontSize: fs(9), fontFamily: font.black },
   factRating: { color: "#fff", fontSize: fs(13), fontFamily: font.black },
@@ -1389,22 +1477,27 @@ const styles = StyleSheet.create({
     borderRadius: radius.button,
     backgroundColor: button.rest,
   },
+  detailBtnTrack: { position: "absolute", left: s(14), right: s(14), bottom: s(5), height: s(3), borderRadius: s(2), overflow: "hidden", backgroundColor: "rgba(255,255,255,0.3)" },
+  detailBtnTrackFocused: { backgroundColor: "rgba(0,0,0,0.2)" },
+  detailBtnFill: { height: "100%", backgroundColor: "#fff" },
+  detailBtnFillFocused: { backgroundColor: "#000" },
   detailBtnIconOnly: { width: s(48), paddingHorizontal: 0 },
   detailBtnFocused: { backgroundColor: button.focused },
   detailBtnText: { color: button.text, fontSize: fs(14), fontFamily: font.bold, includeFontPadding: false },
   detailBtnTextFocused: { color: button.textFocused },
   body: { paddingHorizontal: s(32), paddingLeft: spacing.contentStart },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: "rgba(255,255,255,0.15)", marginBottom: s(14), maxWidth: CAST_MAX_WIDTH },
   // On a series the cast comes after the episode title/description - a clear gap above its divider,
   // which otherwise sat tucked right under the description text.
   // Deliberately empty black space before the cast, so the page doesn't feel crowded.
-  dividerAfterEpisodes: { marginTop: s(64) },
+  castAfterEpisodes: { marginTop: s(48) },
   sectionLabelRow: { flexDirection: "row", alignItems: "center", gap: s(8), marginBottom: s(12) },
-  sectionLabel: { color: colors.textSecondary, fontSize: fs(13), fontFamily: font.bold },
+  sectionLabel: { color: "#fff", fontSize: fs(16), fontFamily: font.bold },
+  sectionNote: { color: colors.textMuted, fontSize: fs(13), fontFamily: font.semiBold },
+  sectionNoteName: { color: colors.textSecondary },
   // Capped at the screen's actual midpoint (not the earlier full-bleed-to-the-edge horizontal
   // scroller) and pulled up closer to the divider - a smaller, tighter block instead of a
   // section that dominated the whole lower half of the screen.
-  castSection: { marginBottom: s(8), maxWidth: CAST_MAX_WIDTH },
+  castSection: { marginBottom: s(8) },
   // Other Parts specifically - same block, just without the half-screen cap above, per explicit
   // request: a franchise's other entries read as clipped/cut off at the screen's midpoint
   // otherwise, unlike Cast & Crew where that cap is intentional (a tighter block reads better
@@ -1422,37 +1515,45 @@ const styles = StyleSheet.create({
   // per explicit request: a focused card's own border/scale-up right at either edge of these
   // horizontal rows had nowhere to grow into, reading as the selection highlight getting clipped
   // right at the screen's edge.
-  castRow: { gap: s(20), paddingLeft: s(36), paddingRight: s(40), paddingVertical: s(14) },
-  castItem: { alignItems: "center", width: s(64) },
+  castRow: { gap: s(10), paddingLeft: s(8), paddingRight: s(40), paddingVertical: s(14) },
+  castItem: { alignItems: "center", width: s(116) },
   castAvatar: {
-    // A plain circle center-crops a portrait TMDB headshot, which on many photos chops the
-    // top of the head off since the face sits above center in the source frame. A portrait-
-    // ratio rounded rect keeps the vertical extent a circle would have discarded.
-    width: s(60),
-    height: s(80),
-    borderRadius: s(12),
+    // v301: circles. A plain centred crop cuts the top of the head off (the face sits above the middle
+    // of a portrait photo), so the 2:3 picture is laid from near its top instead - see castAvatarImg.
+    width: s(84),
+    height: s(84),
+    borderRadius: s(42),
     overflow: "hidden",
-    borderWidth: 2,
-    borderColor: "transparent",
     backgroundColor: colors.cardBg,
   },
-  castAvatarImg: { width: "100%", height: "100%" },
+  castAvatarImg: { width: s(84), height: s(126), marginTop: -s(8) },
   castAvatarPlaceholder: { width: "100%", height: "100%", alignItems: "center", justifyContent: "center", backgroundColor: "#27272a" },
   castAvatarInitial: { color: "#fff", fontSize: fs(18), fontFamily: font.black },
-  castName: { color: "#fff", fontSize: fs(10.5), fontFamily: font.bold, marginTop: s(6), textAlign: "center" },
+  castName: { color: "#fff", fontSize: fs(12.5), lineHeight: fs(20), fontFamily: font.bold, marginTop: s(7), textAlign: "center" },
   // Same footprint as a real cast card (castAvatar/castName above) so the section doesn't
   // visibly resize once the real data replaces this.
   // castRow itself has no flexDirection - the real cast list gets its row layout for free from
   // ScrollView's own `horizontal` prop, which this plain View placeholder doesn't have.
   castSkeletonRow: { flexDirection: "row" },
-  castSkeletonItem: { width: s(60), alignItems: "center" },
-  castSkeletonAvatar: { width: s(60), height: s(80), borderRadius: s(12), backgroundColor: "#27272a" },
+  castSkeletonItem: { width: s(116), alignItems: "center" },
+  castSkeletonAvatar: { width: s(84), height: s(84), borderRadius: s(42), backgroundColor: "#27272a" },
   castSkeletonLine: { width: s(40), height: s(9), borderRadius: s(4), backgroundColor: "#27272a", marginTop: s(8) },
-  castRole: { color: colors.textFaint, fontSize: fs(9), fontFamily: font.semiBold, textAlign: "center", textTransform: "uppercase" },
+  castRole: { color: colors.textMuted, fontSize: fs(11.5), lineHeight: fs(18), fontFamily: font.semiBold, textAlign: "center" },
   // No season chips above the cards any more (the season picker moved into the hero's button row),
   // so the cards sit right under the hero, in the space the chips used to take.
   seasons: { marginTop: s(4) },
-  episodeList: { gap: s(16), marginTop: s(8), paddingVertical: s(14), paddingLeft: s(36), paddingRight: s(40) },
+  tabsRow: { flexDirection: "row", alignItems: "center", gap: s(16), height: s(44) },
+  tabsScroll: { flexGrow: 0, flexShrink: 1 },
+  tabs: { gap: s(8), alignItems: "center" },
+  tab: { height: s(42), paddingHorizontal: s(18), borderRadius: radius.button, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.001)" },
+  tabActive: { backgroundColor: button.restSolid },
+  tabFocused: { backgroundColor: button.focused },
+  tabText: { color: colors.textMuted, fontSize: fs(15), fontFamily: font.bold, includeFontPadding: false },
+  tabTextActive: { color: "#fff" },
+  tabTextFocused: { color: "#000" },
+  onlySeason: { color: "#fff", fontSize: fs(16), fontFamily: font.bold, includeFontPadding: false },
+  watchedCount: { color: colors.textMuted, fontSize: fs(13), fontFamily: font.semiBold, includeFontPadding: false },
+  episodeList: { gap: s(16), marginTop: s(2), paddingVertical: s(12), paddingLeft: s(8), paddingRight: s(40) },
   emptySeasonBox: { marginTop: s(8), paddingVertical: s(28), paddingHorizontal: s(16), alignItems: "center" },
   emptySeasonText: { color: colors.textMuted, fontSize: fs(13), fontFamily: font.semiBold },
   // The frame hugs the image now (was an s(8)-padded grey box around it, reported as the frame
@@ -1475,19 +1576,6 @@ const styles = StyleSheet.create({
   episodeSkeletonRow: { flexDirection: "row" },
   episodeSkeletonCard: { width: s(280), aspectRatio: 16 / 9, borderRadius: s(10), backgroundColor: "#27272a" },
   episodeThumbBox: { width: "100%", aspectRatio: 16 / 9, backgroundColor: "#000" },
-  episodeNumberBadge: {
-    position: "absolute",
-    top: s(6),
-    left: s(6),
-    backgroundColor: "rgba(0,0,0,0.75)",
-    minWidth: s(28),
-    height: s(28),
-    borderRadius: s(14),
-    paddingHorizontal: s(4),
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  episodeNumberText: { color: "#fff", fontSize: fs(14), fontFamily: font.black },
   // Filled white circle (not just an outline) so a black check reads clearly regardless of
   // whatever's behind it in the thumbnail - same treatment as the color-swatch checkmarks in
   // SettingsScreen.
@@ -1502,16 +1590,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  episodeDurationBadge: {
-    position: "absolute",
-    bottom: s(6),
-    right: s(6),
-    backgroundColor: "rgba(0,0,0,0.75)",
-    borderRadius: 4,
-    paddingHorizontal: s(6),
-    paddingVertical: s(2),
-  },
-  episodeDurationText: { color: "#fff", fontSize: fs(12.5), fontFamily: font.bold },
+  episodeDim: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.5)" },
+  episodeTrack: { position: "absolute", left: s(12), right: s(12), bottom: s(11), height: s(5), borderRadius: s(3), overflow: "hidden", backgroundColor: "rgba(255,255,255,0.35)" },
+  episodeFill: { height: "100%", borderRadius: s(3), backgroundColor: "#fff" },
+  episodeLine: { width: s(280), flexDirection: "row", alignItems: "center", gap: s(10), marginTop: s(9), paddingHorizontal: s(3) },
+  episodeName: { flex: 1, color: colors.textSecondary, fontSize: fs(14), lineHeight: fs(24), fontFamily: font.bold, textAlign: "left" },
+  episodeNameLit: { color: "#fff" },
+  episodeMinutes: { color: colors.textMuted, fontSize: fs(13), lineHeight: fs(24), fontFamily: font.semiBold },
   episodeComingSoonBadge: {
     position: "absolute",
     bottom: s(6),
@@ -1527,24 +1612,10 @@ const styles = StyleSheet.create({
   // comment. Bigger type than the old per-card title/story now that it's not competing for space
   // inside a small card.
   episodeInfoBlock: {
-    marginTop: s(22),
-    maxWidth: CAST_MAX_WIDTH,
-    gap: s(6),
-    height: fs(17) + fs(26) + 3 * fs(21) + 2 * s(6),
+    marginTop: s(4),
+    maxWidth: s(1000),
+    height: 3 * fs(23),
     overflow: "hidden",
   },
-  episodeInfoYear: { color: colors.textMuted, fontSize: fs(12), lineHeight: fs(17), fontFamily: font.bold },
-  // Both bumped slightly (was 16/13) per explicit request - easier to read at a glance from the
-  // couch without the title/description reading as an afterthought next to the episode cards.
-  episodeInfoTitle: { color: "#fff", fontSize: fs(18), lineHeight: fs(26), fontFamily: font.bold },
-  episodeInfoStory: { color: colors.textMuted, fontSize: fs(14), lineHeight: fs(21), fontFamily: font.semiBold },
+  episodeInfoStory: { color: colors.textMuted, fontSize: fs(14.5), lineHeight: fs(23), fontFamily: font.semiBold },
 });
-
-function cardShadow() {
-  return {
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.5,
-    shadowRadius: 20,
-  };
-}

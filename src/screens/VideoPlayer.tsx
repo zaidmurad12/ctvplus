@@ -6,6 +6,8 @@ import Video, { BufferingStrategyType, OnLoadData, OnProgressData, VideoRef, Vie
 import { Play, Pause, ShieldAlert, SlidersHorizontal, ChevronDown, SkipForward } from "lucide-react-native";
 import EpisodeRow, { type EpisodeRowZone } from "../components/EpisodeRow";
 import PlayerPauseInfo from "../components/PlayerPauseInfo";
+import { NEXT_CARD_SECONDS, NextEpisodeCard, PlayerClock } from "../components/PlayerExtras";
+import { episodeName, findNextEpisode } from "../nextEpisode";
 import PlayerMenu, { type PlayerMenuHandle } from "../components/PlayerMenu";
 import type { Movie, Season, Episode, StreamServer, SkipRange } from "../api";
 import { posterUrl, youtubeVideoId, youtubeEmbedUrl } from "../api";
@@ -68,22 +70,6 @@ const NO_SEASONS: Season[] = [];
 const NO_QUALITY_OPTIONS: { serverIndex: number; label: string }[] = [];
 // v257: quality, subtitles and family viewing live in one menu ("menu") instead of three buttons.
 type PlayerControl = "playPause" | "menu" | "nextEpisode" | "skipIntro";
-
-// The next playable episode: the next in its season, else the first playable one of a later season.
-function findNextEpisode(seasons: Season[] | undefined, season: Season, episode: Episode): { episode: Episode; season: Season } | null {
-  const list = seasons ?? [];
-  const seasonIdx = list.findIndex((sn) => sn.number === season.number);
-  const current = list[seasonIdx];
-  if (!current) return null;
-  const epIdx = current.episodes.findIndex((ep) => ep.id === episode.id);
-  const inSeason = epIdx >= 0 ? current.episodes.slice(epIdx + 1).find((ep) => ep.hasPlayableStream) : undefined;
-  if (inSeason) return { episode: inSeason, season: current };
-  for (const later of list.slice(seasonIdx + 1)) {
-    const first = later.episodes.find((ep) => ep.hasPlayableStream);
-    if (first) return { episode: first, season: later };
-  }
-  return null;
-}
 
 type CueStore = ReturnType<typeof createCueStore>;
 
@@ -592,6 +578,21 @@ export default function VideoPlayerScreen({
   });
 
   const title = pickText(movie.titleAr, movie.titleEn, clang);
+  // v301: under the title in the top bar - "الموسم 1، الحلقة 3: ..."
+  const playingName = episode ? episodeName(episode, clang) : "";
+  const playingLine =
+    episode && season
+      ? (lang === "ar" ? `الموسم ${season.number}، الحلقة ${episode.number}` : `Season ${season.number}, Episode ${episode.number}`) + (playingName ? `: ${playingName}` : "")
+      : null;
+  // Seconds left while the next-episode card is up (the last NEXT_CARD_SECONDS of an episode), else null.
+  const [nextIn, setNextIn] = useState<number | null>(null);
+  const nextInRef = useRef<number | null>(null);
+  const nextDismissedRef = useRef(false);
+  useEffect(() => {
+    nextInRef.current = null;
+    nextDismissedRef.current = false;
+    setNextIn(null);
+  }, [playingKey]);
 
   // Pushed onto the shared backStack (see src/backStack.ts's own top comment) instead of calling
   // BackHandler.addEventListener directly - same reasoning as MovieDetailsScreen's identical
@@ -605,6 +606,13 @@ export default function VideoPlayerScreen({
       if (episodeRowOpenRef.current) {
         if (episodeRowZoneRef.current === "seasonPicking") setEpisodeRowZone("seasonButton");
         else closeEpisodeRowRef.current();
+        return true;
+      }
+      // The next-episode card goes away on Back; playback goes on to the end by itself.
+      if (!controlsVisibleRef.current && nextInRef.current != null) {
+        nextDismissedRef.current = true;
+        nextInRef.current = null;
+        setNextIn(null);
         return true;
       }
       // Back from the top row (settings / next episode) or skip intro goes to play/pause first.
@@ -895,6 +903,8 @@ export default function VideoPlayerScreen({
     if (episode && season) {
       const next = findNextEpisode(movie.seasons, season, episode);
       if (next) {
+        // Already on its way (picked from the next-episode card just before the end).
+        if (pendingEpisodeSelectRef.current === next.episode.id) return;
         pendingEpisodeSelectRef.current = next.episode.id;
         wake();
         onSelectEpisodeRef.current?.(next.episode, next.season);
@@ -912,6 +922,16 @@ export default function VideoPlayerScreen({
     () => (episode && season ? findNextEpisode(movie.seasons, season, episode) : null),
     [movie.seasons, season, episode]
   );
+  const checkNextCard = (data: OnProgressData) => {
+    const left = Math.ceil(data.seekableDuration - data.currentTime);
+    const show = !!nextEpisode && !nextDismissedRef.current && data.seekableDuration > 300 && left > 0 && left <= NEXT_CARD_SECONDS;
+    // Seeking back out of the last seconds lets the card come again.
+    if (left > NEXT_CARD_SECONDS) nextDismissedRef.current = false;
+    const value = show ? left : null;
+    if (value === nextInRef.current) return;
+    nextInRef.current = value;
+    setNextIn(value);
+  };
   // Family viewing + intro skip - the marks ride on the server being played (see api.ts
   // mapCinemanaSkips), so only Cinemana/CEE streams ever have them.
   const currentSkips = servers[serverIndex]?.skips;
@@ -1397,6 +1417,11 @@ export default function VideoPlayerScreen({
           skipIntroRef.current();
           return;
         }
+        // Likewise the next-episode card: OK starts it now.
+        if (nextInRef.current != null && !episodeRowOpenRef.current && !pausedRef.current) {
+          goToNextEpisodeRef.current();
+          return;
+        }
         wake();
         return;
       }
@@ -1717,6 +1742,7 @@ export default function VideoPlayerScreen({
                 ) : (
                   <Text style={styles.title} numberOfLines={1}>{title}</Text>
                 )}
+                {!!playingLine && <Text style={styles.playingLine} numberOfLines={1}>{playingLine}</Text>}
               </View>
             </View>
           </Animated.View>
@@ -1907,6 +1933,7 @@ export default function VideoPlayerScreen({
           lastNativePositionRef.current = data.currentTime;
           currentTimeRef.current = data.currentTime;
           checkSkips(data.currentTime);
+          checkNextCard(data);
           // The state update that re-renders the whole screen (seek bar, time labels, etc.)
           // stays throttled to roughly once a second - see progressUpdateInterval's own comment
           // on why re-rendering all of that 4x/second is itself a real cost on weaker TV
@@ -2080,6 +2107,19 @@ export default function VideoPlayerScreen({
         </View>
       )}
 
+      {nextIn != null && !!nextEpisode && !activeIntro && !paused && !exiting && episodeRowSeasonNumber === null && !menuOpen && (
+        <NextEpisodeCard
+          episode={nextEpisode.episode}
+          movie={movie}
+          seconds={nextIn}
+          busy={!!pendingEpisodeId}
+          showHint={!controlsVisible}
+          lang={lang}
+          contentLang={clang}
+          bottom={controlsVisible ? bottomBarHeight + s(12) : s(56)}
+        />
+      )}
+
       {!!movie.ageRating && (
         <AgeRatingBanner key={ageShow.token} visible={ageShow.visible && !loading && !exiting} atTop={ageShow.atTop} rating={movie.ageRating} lang={lang} />
       )}
@@ -2131,6 +2171,7 @@ export default function VideoPlayerScreen({
               ) : (
                 <Text style={styles.title} numberOfLines={1}>{title}</Text>
               )}
+              {!!playingLine && <Text style={styles.playingLine} numberOfLines={1}>{playingLine}</Text>}
             </View>
           </View>
         </Animated.View>
@@ -2211,6 +2252,12 @@ export default function VideoPlayerScreen({
                 setPaused((p) => !p);
                 wake();
               }}
+            />
+            <PlayerClock
+              remaining={duration > 0 ? duration - (holdSeekPreview ?? currentTime) : null}
+              ticking={controlsVisible && paused}
+              series={!!episode}
+              lang={lang}
             />
           </View>
           {/* Blinking hint that episodes are one DOWN-press away - the only affordance for this now
@@ -2607,7 +2654,8 @@ const styles = StyleSheet.create({
   headerLeft: { position: "absolute", left: 0, top: 0 },
   topSettingsRow: { flexDirection: "row", alignItems: "center", gap: s(12) },
   headerRight: { position: "absolute", right: 0, top: 0, alignItems: "flex-end", gap: s(6), maxWidth: "60%" },
-  playerLogo: { marginBottom: s(4) },
+  playerLogo: { marginBottom: s(4), alignSelf: "flex-end" },
+  playingLine: { color: "rgba(255,255,255,0.9)", fontSize: fs(16), fontFamily: font.semiBold, includeFontPadding: false, textShadowColor: "rgba(0,0,0,0.7)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
   // Stands in for a missing title logo (s(50) tall) - enlarged from fs(18), then 26, then 30, per request.
   title: { color: "#fff", fontSize: fs(32), fontFamily: font.extraBold, includeFontPadding: false },
   seekRow: { flexDirection: "row", alignItems: "center", gap: s(12) },

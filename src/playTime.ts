@@ -1,0 +1,41 @@
+import type { Lang } from "./i18n";
+
+// "2h 53m" / "47m" (how the catalog's runtimes are written, see api.ts formatRuntime) in minutes.
+export function durationMinutes(duration?: string): number | null {
+  const match = duration?.trim().match(/^(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?$/i);
+  if (!match || (!match[1] && !match[2])) return null;
+  return Number(match[1] ?? 0) * 60 + Number(match[2] ?? 0);
+}
+
+export function durationText(duration: string | undefined, lang: Lang): string | undefined {
+  const total = durationMinutes(duration);
+  if (total == null || lang !== "ar") return duration;
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  return [hours ? `${hours} س` : "", minutes ? `${minutes} د` : ""].filter(Boolean).join(" ");
+}
+
+export function clockTime(date: Date): string {
+  return `${date.getHours() % 12 || 12}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
+export function clockTimeLong(date: Date, lang: Lang): string {
+  const morning = date.getHours() < 12;
+  return `${clockTime(date)} ${lang === "ar" ? (morning ? "صباحًا" : "مساءً") : morning ? "AM" : "PM"}`;
+}
+
+export function positionText(totalSeconds: number): string {
+  const total = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = String(total % 60).padStart(2, "0");
+  return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}` : `${minutes}:${seconds}`;
+}
+
+// "8 ثوانٍ" / "11 ثانية"
+export function secondsText(n: number, lang: Lang): string {
+  if (lang !== "ar") return `${n} ${n === 1 ? "second" : "seconds"}`;
+  if (n === 1) return "ثانية";
+  if (n === 2) return "ثانيتين";
+  return n <= 10 ? `${n} ثوانٍ` : `${n} ثانية`;
+}

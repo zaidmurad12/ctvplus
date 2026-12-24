@@ -3,15 +3,12 @@ import { StyleSheet, Text, View } from "react-native";
 import { font } from "../theme";
 import { fs, s } from "../scale";
 import type { Lang } from "../i18n";
+import { clockTime } from "../playTime";
 
 const DAYS_AR = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 const MONTHS_AR = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
 const DAYS_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
-export function clockTime(date: Date): string {
-  return `${date.getHours() % 12 || 12}:${String(date.getMinutes()).padStart(2, "0")}`;
-}
 
 // The time and day in Home's top corner. Re-renders only itself, once a minute, on the minute - and
 // not at all while Home isn't what's on screen.
