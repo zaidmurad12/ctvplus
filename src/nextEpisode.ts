@@ -48,3 +48,14 @@ export function episodeName(ep: Episode, contentLang: Lang): string {
   const name = pickText(ep.titleAr, ep.titleEn, contentLang)?.trim() ?? "";
   return GENERIC_EPISODE_TITLE.test(name) ? "" : name;
 }
+
+// "3. The name", or "Episode 3" when it has none.
+export function numberedEpisodeName(ep: Episode, contentLang: Lang, lang: Lang): string {
+  const name = episodeName(ep, contentLang);
+  return name ? `${ep.number}. ${name}` : `${lang === "ar" ? "الحلقة" : "Episode"} ${ep.number}`;
+}
+
+export function watchedCountText(done: number, total: number, lang: Lang): string {
+  if (lang !== "ar") return `${done} of ${total} episodes watched`;
+  return `شاهدت ${done} من ${total} ${total >= 3 && total <= 10 ? "حلقات" : "حلقة"}`;
+}

@@ -10,18 +10,19 @@ import { collectWithGrace } from "../race";
 import { noticeCannotPlay } from "../notice";
 import Focusable from "../components/Focusable";
 import FocusRing from "../components/FocusRing";
-import MovieCard from "../components/MovieCard";
+import OpenCardRow, { useOpenCell } from "../components/OpenCardRow";
+import { CARD_WIDTH_FILL } from "../gridLayout";
 import ComingSoonBadge from "../components/ComingSoonBadge";
 import CrossfadeImage from "../components/CrossfadeImage";
 import { blackFade } from "../fades";
 import { button, colors, font, radius, spacing } from "../theme";
 import { s, fs } from "../scale";
-import { seasonCountLabel, Lang, pickText, t, genreName, countryName, upcomingLabel } from "../i18n";
+import { seasonCountLabel, Lang, pickText, t, genreName, countryName, formatDate, upcomingLabel } from "../i18n";
 import type { SelectedPerson } from "./PersonScreen";
 import LogoImage from "../components/LogoImage";
 import EpisodeArtwork from "../components/EpisodeArtwork";
 import { seasonLabel } from "../seasonLabel";
-import { episodeName, episodeToPlay } from "../nextEpisode";
+import { episodeToPlay, numberedEpisodeName, watchedCountText } from "../nextEpisode";
 import { clockTimeLong, durationMinutes, durationText, positionText } from "../playTime";
 import { loadWatchProgressMap, removeWatchProgress, subscribeWatchProgress, type WatchProgressEntry } from "../watchProgress";
 import { useFocusClamp } from "../useFocusClamp";
@@ -205,8 +206,6 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
   };
   const versionLabel = (v: SourceVersion) =>
     v.dubbed ? (lang === "ar" ? "مدبلج عربي" : "Arabic dub") : lang === "ar" ? "مترجم" : "Subtitled";
-
-  const openPart = (part: Movie) => onSelectMovie(part);
 
   const isSeries = movie.type === "series" && (movie.seasons?.length ?? 0) > 0;
   const [lastSeasonNumber, lastEpisodeNumber] = (lastEpisode ?? "").split(":").map(Number);
@@ -572,13 +571,11 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
   // direction a no-op there instead, so only up/down ever actually leaves a row.
   const castCount = crewAndCast.length;
   const castClamp = useFocusClamp(castCount);
-  const partsClamp = useFocusClamp(parts.length);
   const episodesClamp = useFocusClamp(activeSeason?.episodes.length ?? 0);
   // See useProgressiveReveal's own comment - same "don't fire every row's images in one burst"
   // fix as Home's rails, just applied to this screen's own longer rows (a season can easily run
   // past 20 episodes).
   const visibleCastImages = useProgressiveReveal(castCount);
-  const visiblePartsImages = useProgressiveReveal(parts.length);
   const visibleEpisodeImages = useProgressiveReveal(activeSeason?.episodes.length ?? 0);
 
   // Nothing below the cast row to scroll to at all for a plain movie with no parts - locking
@@ -652,7 +649,7 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
                 {(focused: boolean) => (
                   <View style={styles.castItem}>
                     <View>
-                    <FocusRing visible={focused} radius={s(42)} />
+                    <FocusRing visible={focused} radius={s(12)} />
                     <View style={styles.castAvatar}>
                       {c.photoUrl && i < visibleCastImages ? (
                         <Image source={{ uri: posterUrl(c.photoUrl, "w185") }} style={styles.castAvatarImg} fadeDuration={0} />
@@ -882,21 +879,7 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
               <View style={styles.sectionLabelRow}>
                 <Text style={styles.sectionLabel}>{lang === "ar" ? "أجزاء أخرى من هذا العمل" : "Other Parts"}</Text>
               </View>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.castRow}>
-                {parts.map((p, i) => (
-                  <MovieCard
-                    key={p.id}
-                    ref={partsClamp.setRef(i)}
-                    nextFocusLeft={i === 0 ? partsClamp.clampLeft() : undefined}
-                    nextFocusRight={i === parts.length - 1 ? partsClamp.clampRight() : undefined}
-                    movie={p}
-                    lang={lang}
-                    showImage={i < visiblePartsImages}
-                    onSelect={openPart}
-                    onFocusChange={(f) => f && scrollToBottom()}
-                  />
-                ))}
-              </ScrollView>
+              <PartsRow parts={parts} lang={lang} onSelect={onSelectMovie} onFocusScroll={stableScrollToBottom} />
             </View>
           </>
         )}
@@ -972,6 +955,63 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
     </ScrollView>
   );
 }
+
+// A film's other parts: posters that open into the landscape picture once focus rests on one, like
+// every other poster row (v302). Its own component, so opening a card re-renders only this row.
+const PARTS_PADDING_LEFT = s(8);
+const PARTS_PADDING_TOP = s(14);
+const PARTS_STEP = CARD_WIDTH_FILL + s(16); // the card and its side margins
+const PARTS_PANEL_WIDTH = Math.round((Math.round(CARD_WIDTH_FILL * 1.5) * 16) / 9);
+
+const PartsRow = React.memo(function PartsRow({
+  parts,
+  lang,
+  onSelect,
+  onFocusScroll,
+}: {
+  parts: Movie[];
+  lang: Lang;
+  onSelect: (movie: Movie) => void;
+  onFocusScroll: () => void;
+}) {
+  const { openCell, onCardFocus } = useOpenCell();
+  const openCol = openCell?.col ?? null;
+  const visibleImages = useProgressiveReveal(parts.length);
+  const scrollRef = useRef<any>(null);
+  const scrollX = useRef(0);
+  const rowWidth = useRef(0);
+  // A card opens to the right: near the screen's edge the row moves along so all of it is seen.
+  useEffect(() => {
+    if (openCol == null || !rowWidth.current) return;
+    const panelRight = PARTS_PADDING_LEFT + openCol * PARTS_STEP + s(8) + PARTS_PANEL_WIDTH + s(24);
+    if (panelRight > scrollX.current + rowWidth.current) scrollRef.current?.scrollTo({ x: panelRight - rowWidth.current, animated: true });
+  }, [openCol]);
+  return (
+    <ScrollView
+      ref={scrollRef}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.partsRow}
+      scrollEventThrottle={32}
+      onScroll={(e: any) => (scrollX.current = e.nativeEvent.contentOffset.x)}
+      onLayout={(e: any) => (rowWidth.current = e.nativeEvent.layout.width)}
+    >
+      <OpenCardRow
+        items={parts}
+        row={0}
+        openCol={openCol}
+        onCardFocus={onCardFocus}
+        onFocusIndex={onFocusScroll}
+        cardWidth={CARD_WIDTH_FILL}
+        originX={PARTS_PADDING_LEFT}
+        originY={PARTS_PADDING_TOP}
+        visibleImages={visibleImages}
+        lang={lang}
+        onSelect={onSelect}
+      />
+    </ScrollView>
+  );
+});
 
 // One season's episode cards plus the single shared title/story block under them. Owns its own
 // "which episode has focus" state so a focus change re-renders only this rail, and each card is
@@ -1071,6 +1111,7 @@ const EpisodeRail = React.memo(function EpisodeRail({
   );
 
   const shownEpisode = season.episodes.find((e) => e.id === focusedEpisodeId) ?? season.episodes[0];
+  const shownDate = shownEpisode?.airDate ? formatDate(shownEpisode.airDate, lang) : null;
 
   return (
     <>
@@ -1097,14 +1138,19 @@ const EpisodeRail = React.memo(function EpisodeRail({
           />
         ))}
       </ScrollView>
-      {/* A fixed height (fits the longest possible block: fact line, one-line title, three-line
+      {/* A fixed height (fits the longest possible block: name and release date, two-line
           story), always laid out even while hidden - so a short or missing description never
           shifts the cast below it. */}
       <Animated.View style={[styles.episodeInfoBlock, { opacity: infoOpacity }]}>
       {!!shownEpisode && (
         <>
+          <View style={styles.episodeInfoHead}>
+            <Text numberOfLines={1} style={styles.episodeInfoTitle}>{numberedEpisodeName(shownEpisode, clang, lang)}</Text>
+            {!!shownDate && <View style={styles.episodeInfoDot} />}
+            {!!shownDate && <Text style={styles.episodeInfoDate}>{shownDate}</Text>}
+          </View>
           {!!(shownEpisode.storyAr || shownEpisode.storyEn) && (
-            <Text numberOfLines={3} style={styles.episodeInfoStory}>
+            <Text numberOfLines={2} style={styles.episodeInfoStory}>
               {pickText(shownEpisode.storyAr, shownEpisode.storyEn, clang)}
             </Text>
           )}
@@ -1153,7 +1199,7 @@ const EpisodeCard = React.memo(function EpisodeCard({
   onFocusEpisode: (ep: Episode, index: number) => void;
 }) {
   const clang = useContentLang();
-  const name = episodeName(ep, clang);
+  const name = numberedEpisodeName(ep, clang, lang);
   const handlePress = useCallback(() => onPlay(ep), [onPlay, ep]);
   const handleFocusChange = useCallback(
     (f: boolean) => {
@@ -1192,6 +1238,11 @@ const EpisodeCard = React.memo(function EpisodeCard({
                 <View style={[styles.episodeFill, { width: `${Math.max(3, Math.min(100, Math.round(fraction * 100)))}%` }]} />
               </View>
             )}
+            {!!ep.duration && (
+              <View style={[styles.episodeDurationBadge, fraction != null && styles.episodeDurationAboveBar]}>
+                <Text style={styles.episodeDurationText}>{durationText(ep.duration, lang)}</Text>
+              </View>
+            )}
             {!ep.hasPlayableStream && (
               <View style={styles.episodeComingSoonBadge}>
                 <Text style={styles.episodeComingSoonText}>
@@ -1210,20 +1261,14 @@ const EpisodeCard = React.memo(function EpisodeCard({
         </View>
         <View style={styles.episodeLine}>
           <Text numberOfLines={1} style={[styles.episodeName, (focused || current) && styles.episodeNameLit]}>
-            {name ? `${ep.number}. ${name}` : `${lang === "ar" ? "الحلقة" : "Episode"} ${ep.number}`}
+            {name}
           </Text>
-          {!!ep.duration && <Text style={styles.episodeMinutes}>{durationText(ep.duration, lang)}</Text>}
         </View>
         </View>
       )}
     </Focusable>
   );
 });
-
-function watchedCountText(done: number, total: number, lang: Lang): string {
-  if (lang !== "ar") return `${done} of ${total} episodes watched`;
-  return `شاهدت ${done} من ${total} ${total >= 3 && total <= 10 ? "حلقات" : "حلقة"}`;
-}
 
 function targetLabel(target: NonNullable<ReturnType<typeof episodeToPlay>>, lang: Lang): string {
   const ar = lang === "ar";
@@ -1387,7 +1432,6 @@ const SCREEN_H = Dimensions.get("window").height;
 // it (as a previous pass did, only accounting for the cast row and not the padding stacked on
 // top of it) left the total content a little taller than the screen, which was still forcing a
 // small, technically-unnecessary scroll for a plain movie with nothing else below the cast.
-// v301: round 84 pictures with bigger names, no divider above them.
 const CAST_BLOCK_ESTIMATE = s(238);
 // Floor raised to comfortably fit the bigger poster above - it (and the info column beside it)
 // sit flush with the hero's own bottom edge now (see `poster`/`infoCol` below), so the hero
@@ -1502,6 +1546,8 @@ const styles = StyleSheet.create({
   // request: a franchise's other entries read as clipped/cut off at the screen's midpoint
   // otherwise, unlike Cast & Crew where that cap is intentional (a tighter block reads better
   // for a row of small round avatars than one stretched across the full width).
+  // Room at the end for the last card to open into.
+  partsRow: { paddingLeft: PARTS_PADDING_LEFT, paddingRight: s(40) + PARTS_PANEL_WIDTH - CARD_WIDTH_FILL, paddingVertical: PARTS_PADDING_TOP },
   partsSection: { marginBottom: s(8) },
   fullWidthDivider: { height: StyleSheet.hairlineWidth, backgroundColor: "rgba(255,255,255,0.15)", marginBottom: s(14) },
   // paddingLeft here (not just paddingRight) - without it the first cast/season/episode item
@@ -1516,29 +1562,30 @@ const styles = StyleSheet.create({
   // horizontal rows had nowhere to grow into, reading as the selection highlight getting clipped
   // right at the screen's edge.
   castRow: { gap: s(10), paddingLeft: s(8), paddingRight: s(40), paddingVertical: s(14) },
-  castItem: { alignItems: "center", width: s(116) },
+  castItem: { alignItems: "center", width: s(76) },
   castAvatar: {
-    // v301: circles. A plain centred crop cuts the top of the head off (the face sits above the middle
-    // of a portrait photo), so the 2:3 picture is laid from near its top instead - see castAvatarImg.
-    width: s(84),
-    height: s(84),
-    borderRadius: s(42),
+    // Portrait, rounded corners (the owner prefers it to v301's circles).
+    width: s(60),
+    height: s(80),
+    borderRadius: s(12),
     overflow: "hidden",
+    borderWidth: 2,
+    borderColor: "transparent",
     backgroundColor: colors.cardBg,
   },
-  castAvatarImg: { width: s(84), height: s(126), marginTop: -s(8) },
+  castAvatarImg: { width: "100%", height: "100%" },
   castAvatarPlaceholder: { width: "100%", height: "100%", alignItems: "center", justifyContent: "center", backgroundColor: "#27272a" },
   castAvatarInitial: { color: "#fff", fontSize: fs(18), fontFamily: font.black },
-  castName: { color: "#fff", fontSize: fs(12.5), lineHeight: fs(20), fontFamily: font.bold, marginTop: s(7), textAlign: "center" },
+  castName: { color: "#fff", fontSize: fs(10.5), fontFamily: font.bold, marginTop: s(6), textAlign: "center" },
   // Same footprint as a real cast card (castAvatar/castName above) so the section doesn't
   // visibly resize once the real data replaces this.
   // castRow itself has no flexDirection - the real cast list gets its row layout for free from
   // ScrollView's own `horizontal` prop, which this plain View placeholder doesn't have.
   castSkeletonRow: { flexDirection: "row" },
-  castSkeletonItem: { width: s(116), alignItems: "center" },
-  castSkeletonAvatar: { width: s(84), height: s(84), borderRadius: s(42), backgroundColor: "#27272a" },
+  castSkeletonItem: { width: s(76), alignItems: "center" },
+  castSkeletonAvatar: { width: s(60), height: s(80), borderRadius: s(12), backgroundColor: "#27272a" },
   castSkeletonLine: { width: s(40), height: s(9), borderRadius: s(4), backgroundColor: "#27272a", marginTop: s(8) },
-  castRole: { color: colors.textMuted, fontSize: fs(11.5), lineHeight: fs(18), fontFamily: font.semiBold, textAlign: "center" },
+  castRole: { color: colors.textFaint, fontSize: fs(9), fontFamily: font.semiBold, textAlign: "center", textTransform: "uppercase" },
   // No season chips above the cards any more (the season picker moved into the hero's button row),
   // so the cards sit right under the hero, in the space the chips used to take.
   seasons: { marginTop: s(4) },
@@ -1596,7 +1643,10 @@ const styles = StyleSheet.create({
   episodeLine: { width: s(280), flexDirection: "row", alignItems: "center", gap: s(10), marginTop: s(9), paddingHorizontal: s(3) },
   episodeName: { flex: 1, color: colors.textSecondary, fontSize: fs(14), lineHeight: fs(24), fontFamily: font.bold, textAlign: "left" },
   episodeNameLit: { color: "#fff" },
-  episodeMinutes: { color: colors.textMuted, fontSize: fs(13), lineHeight: fs(24), fontFamily: font.semiBold },
+  // How long it is, on the picture's corner - above the progress bar when there is one.
+  episodeDurationBadge: { position: "absolute", bottom: s(6), right: s(6), backgroundColor: "rgba(0,0,0,0.75)", borderRadius: 4, paddingHorizontal: s(6), paddingVertical: s(2) },
+  episodeDurationAboveBar: { bottom: s(22) },
+  episodeDurationText: { color: "#fff", fontSize: fs(12.5), fontFamily: font.bold },
   episodeComingSoonBadge: {
     position: "absolute",
     bottom: s(6),
@@ -1614,8 +1664,12 @@ const styles = StyleSheet.create({
   episodeInfoBlock: {
     marginTop: s(4),
     maxWidth: s(1000),
-    height: 3 * fs(23),
+    height: fs(30) + 2 * fs(23),
     overflow: "hidden",
   },
+  episodeInfoHead: { flexDirection: "row", alignItems: "center", gap: s(10), height: fs(30) },
+  episodeInfoTitle: { flexShrink: 1, color: "#fff", fontSize: fs(18), lineHeight: fs(30), fontFamily: font.bold },
+  episodeInfoDot: { width: s(4), height: s(4), borderRadius: s(2), backgroundColor: colors.textMuted },
+  episodeInfoDate: { color: colors.textMuted, fontSize: fs(14), lineHeight: fs(30), fontFamily: font.semiBold },
   episodeInfoStory: { color: colors.textMuted, fontSize: fs(14.5), lineHeight: fs(23), fontFamily: font.semiBold },
 });

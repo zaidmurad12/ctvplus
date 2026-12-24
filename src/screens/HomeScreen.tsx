@@ -21,8 +21,8 @@ import { useSeasonArt } from "../seasonArt";
 // The server names this specific category "recent" (see server.ts's categories array) - kept
 // first in the row order below.
 const RECENT_CATEGORY_ID = "recent";
-// v300: the first row, over the slider's picture - what was started and not finished. Built on the TV
-// (see continueWatching.ts), so it isn't one of the server's categories.
+// v300: what was started and not finished, right after "Coming soon" (v302 - it was the first row).
+// Built on the TV (see continueWatching.ts), so it isn't one of the server's categories.
 const CONTINUE_CATEGORY_ID = "continue-watching";
 const CONTINUE_MAX = 12;
 // Every row below is styled to this same fixed height, title included - kept only so every row
@@ -205,11 +205,11 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
     const recent = categories.find((c) => c.id === RECENT_CATEGORY_ID);
     const rest = categories.filter((c) => c.id !== RECENT_CATEGORY_ID && c.id !== COMING_SOON_CATEGORY_ID);
     // v276: "Coming soon" sits above Newest.
-    const ordered = [...(soon ? [soon] : []), ...(recent ? [recent] : []), ...rest];
-    const first = continueRow ? [continueRow] : [];
-    if (!ordered.length && heroMovies.length) {
+    const ordered = [...(recent ? [recent] : []), ...rest];
+    const resume = continueRow ? [continueRow] : [];
+    if (!ordered.length && !soon && heroMovies.length) {
       return [
-        ...first,
+        ...resume,
         {
           id: "featured",
           titleAr: "مميز",
@@ -218,7 +218,7 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
         } as Category,
       ];
     }
-    return [...first, ...ordered];
+    return [...(soon ? [soon] : []), ...resume, ...ordered];
   }, [categories, heroMovies, continueRow]);
   // "Coming soon" titles (only a trailer so far) appear in the slider and their own row only.
   const rowItems = useMemo(
@@ -420,6 +420,7 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
   // to its end leaves the list) moves or removes the focused card - focus then goes back up to the
   // slider's button (natively: JS focus() is unreliable on the TV) instead of being left nowhere.
   const continueCount = hasContinue ? continueItems!.length : 0;
+  const continueAt = rows[0]?.id === COMING_SOON_CATEGORY_ID ? 1 : 0;
   const lastContinueCount = useRef<number | null>(null);
   useEffect(() => {
     if (continueItems == null) return;
@@ -427,8 +428,9 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
     lastContinueCount.current = continueCount;
     const cell = focusedCell.current;
     if (before == null || cell == null) return;
-    const rowChanged = before > 0 !== continueCount > 0;
-    if (!rowChanged && !(cell.row === 0 && cell.card >= continueCount && continueCount > 0)) return;
+    // Rows above it don't move; the ones from its place down do when it comes or goes.
+    const rowMoved = before > 0 !== continueCount > 0 && cell.row >= continueAt;
+    if (!rowMoved && !(cell.row === continueAt && cell.card >= continueCount && continueCount > 0)) return;
     focusedCell.current = null;
     lastScrolledTo.current = -1;
     setRailRow(-1);
@@ -442,7 +444,7 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
       }, ms)
     );
     return () => timers.forEach(clearTimeout);
-  }, [continueItems, continueCount]);
+  }, [continueItems, continueCount, continueAt]);
 
   // App.tsx no longer waits for the catalog fetch to resolve before letting a guest reach this
   // screen (see its own comment on why) - this is the gap that closes: a real loading state
@@ -510,8 +512,10 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
             downHandle={rowFirstHandles[index + 1]}
             preferFirst={index === 0 && !hasHero}
             isCurrent={index === railRow}
-            // The first row sits on the slider's picture as wide cards (see FIRST_ROW_TOP).
-            wide={index === 0 && hasHero}
+            // The first row sits on the slider's picture as wide cards (see FIRST_ROW_TOP);
+            // "continue watching" has the same cards wherever it is.
+            wide={(index === 0 && hasHero) || cat.id === CONTINUE_CATEGORY_ID}
+            overHero={index === 0 && hasHero}
             windowed
             detached={detached || (reattachRadius != null && Math.abs(index - currentRowIndex) > reattachRadius)}
           />
@@ -554,12 +558,15 @@ const CategoryRow = React.memo(function CategoryRow({
   detached,
   windowed,
   wide = false,
+  overHero = false,
   openIndex,
   onCardOpenFocus,
   resume,
   ranked = false,
 }: {
   wide?: boolean;
+  // Pulled up onto the slider's picture (the first row).
+  overHero?: boolean;
   // The "continue watching" row: how far each item got, by position.
   resume?: ResumeInfo[];
   // The top ten row: a big numeral before each poster.
@@ -812,7 +819,7 @@ const CategoryRow = React.memo(function CategoryRow({
 
   return (
     <View
-      style={wide ? styles.wideRowBlock : styles.rowBlock}
+      style={[wide ? styles.wideRowBlock : styles.rowBlock, overHero && styles.rowOverHero]}
       onLayout={(e) => onRowLayout(rowIndex, e)}
     >
       {/* Back to stacked (was side by side: title beside the strip) - per explicit follow-up
@@ -983,7 +990,8 @@ const styles = StyleSheet.create({
   // slider, so it paints on top of it without any zIndex.
   // v290: the strip at the top of the screen (the logo's line) - see the TOP_EDGE comment.
   topEdge: { position: "absolute", top: 0, left: 0, right: 0, height: TOP_EDGE_HEIGHT },
-  wideRowBlock: { height: WIDE_ROW_HEIGHT, marginTop: FIRST_ROW_TOP - HERO_HEIGHT },
+  wideRowBlock: { height: WIDE_ROW_HEIGHT },
+  rowOverHero: { marginTop: FIRST_ROW_TOP - HERO_HEIGHT },
   railTitleRow: { flexDirection: "row", alignItems: "center", gap: s(8), marginLeft: spacing.contentStart, marginBottom: s(6) },
   // Starts exactly where the sidebar's own column ends - anything a horizontal scroll would
   // have carried further left than this is now outside the ScrollView's box entirely, not

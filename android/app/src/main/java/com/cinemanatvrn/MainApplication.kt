@@ -24,6 +24,7 @@ class MainApplication : Application(), ReactApplication {
           add(AppRestartPackage())
           add(ApkUpdaterPackage())
           add(VideoCapsPackage())
+          add(SeekPreviewPackage())
           add(CrashInfoPackage())
         },
     )

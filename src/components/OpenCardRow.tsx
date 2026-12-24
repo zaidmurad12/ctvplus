@@ -47,6 +47,7 @@ export default function OpenCardRow({
   lang,
   onSelect,
   showImage = true,
+  visibleImages = Infinity,
   cardRef,
   firstCardLeft,
   firstCardUp,
@@ -69,6 +70,8 @@ export default function OpenCardRow({
   lang: Lang;
   onSelect: (movie: Movie) => void;
   showImage?: boolean;
+  // Only this many of the first pictures are loaded (see useProgressiveReveal).
+  visibleImages?: number;
   cardRef?: (index: number, node: View | null) => void;
   firstCardLeft?: number;
   firstCardUp?: number;
@@ -169,7 +172,7 @@ export default function OpenCardRow({
             movie={movie}
             lang={lang}
             width={cardWidth}
-            showImage={showImage}
+            showImage={showImage && i < visibleImages}
             onSelect={onSelect}
             onFocusChange={handlers[i]}
             ringHidden={panelCol === i}

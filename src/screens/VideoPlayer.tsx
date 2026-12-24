@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { View, Text, ActivityIndicator, StyleSheet, NativeEventEmitter, NativeModules, Animated, Easing } from "react-native";
+import { View, Text, Image, ActivityIndicator, StyleSheet, NativeEventEmitter, NativeModules, Animated, Easing } from "react-native";
 import { WebView } from "react-native-webview";
 import LinearGradient from "react-native-linear-gradient";
 import Video, { BufferingStrategyType, OnLoadData, OnProgressData, VideoRef, ViewType } from "react-native-video";
 import { Play, Pause, ShieldAlert, SlidersHorizontal, ChevronDown, SkipForward } from "lucide-react-native";
 import EpisodeRow, { type EpisodeRowZone } from "../components/EpisodeRow";
 import PlayerPauseInfo from "../components/PlayerPauseInfo";
+import { previewServerUrl, useSeekPreview } from "../seekPreview";
 import { NEXT_CARD_SECONDS, NextEpisodeCard, PlayerClock } from "../components/PlayerExtras";
 import { episodeName, findNextEpisode } from "../nextEpisode";
 import PlayerMenu, { type PlayerMenuHandle } from "../components/PlayerMenu";
@@ -513,11 +514,34 @@ export default function VideoPlayerScreen({
     const idx = movie.seasons?.find((sn) => sn.number === season.number)?.episodes.findIndex((e) => e.id === episode?.id) ?? 0;
     setEpisodeRowIndex(Math.max(0, idx));
     setEpisodeRowZone("cards");
+    setSeasonPickIndex(Math.max(0, (movie.seasons ?? []).findIndex((sn) => sn.number === season.number)));
     setEpisodeRowSeasonNumber(season.number);
   };
   // Closes it outright (the control bar reappears in its place - see bottomBar's own comment) -
   // there's no separate "focused but still visible" state to fall back to any more.
-  const closeEpisodeRow = () => setEpisodeRowSeasonNumber(null);
+  const closeEpisodeRow = () => {
+    if (seasonPickTimer.current) clearTimeout(seasonPickTimer.current);
+    seasonPickTimer.current = null;
+    setEpisodeRowSeasonNumber(null);
+  };
+  // v302: the cards follow the highlighted season tab once the presses stop for a moment (or at once
+  // on OK / DOWN), so running along the tabs doesn't rebuild the cards at every step.
+  const seasonPickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (seasonPickTimer.current) clearTimeout(seasonPickTimer.current);
+  }, []);
+  const showPickedSeason = () => {
+    if (seasonPickTimer.current) clearTimeout(seasonPickTimer.current);
+    seasonPickTimer.current = null;
+    const picked = (movie.seasons ?? [])[seasonPickIndexRef.current];
+    if (!picked || picked.number === episodeRowSeasonNumberRef.current) return;
+    // Back on the season being watched: its own episode, else the first.
+    const playing = picked.number === season?.number ? picked.episodes.findIndex((ep) => ep.id === episode?.id) : 0;
+    setEpisodeRowIndex(Math.max(0, playing));
+    setEpisodeRowSeasonNumber(picked.number);
+  };
+  const showPickedSeasonRef = useRef(showPickedSeason);
+  showPickedSeasonRef.current = showPickedSeason;
   // Pressing a card used to call closeEpisodeRow() synchronously, right there in the onPress
   // handler below - that tore the whole row down (the pressed card's own resolving spinner,
   // driven by `resolvingEpisodeId`, included) before a single frame of it could ever paint,
@@ -604,8 +628,7 @@ export default function VideoPlayerScreen({
         return true;
       }
       if (episodeRowOpenRef.current) {
-        if (episodeRowZoneRef.current === "seasonPicking") setEpisodeRowZone("seasonButton");
-        else closeEpisodeRowRef.current();
+        closeEpisodeRowRef.current();
         return true;
       }
       // The next-episode card goes away on Back; playback goes on to the end by itself.
@@ -774,7 +797,6 @@ export default function VideoPlayerScreen({
     () => (movie.seasons ?? []).find((sn) => sn.number === episodeRowSeasonNumber) ?? null,
     [movie.seasons, episodeRowSeasonNumber]
   );
-  const episodeRowSeasonIndex = (movie.seasons ?? []).findIndex((sn) => sn.number === episodeRowSeasonNumber);
   const handleEpisodeRowWatched = React.useCallback(
     (seasonNumber: number, episodeNumber: number) => isEpisodeWatched?.(seasonNumber, episodeNumber) ?? false,
     [isEpisodeWatched]
@@ -1350,8 +1372,8 @@ export default function VideoPlayerScreen({
         return;
       }
 
-      // The episode row owns all four directions while open: left/right walk the cards, up reaches
-      // the season button, and only after pressing it do up/down change the season.
+      // The episode row owns all four directions while open: left/right walk the cards, up reaches the
+      // season tabs, where left/right switch season and down goes back to the cards.
       if (episodeRowOpenRef.current) {
         const seasons = movie.seasons ?? [];
         const seasonIdx = seasons.findIndex((sn) => sn.number === episodeRowSeasonNumberRef.current);
@@ -1359,18 +1381,23 @@ export default function VideoPlayerScreen({
         if (!currentSeason) return;
         wake();
         const zone = episodeRowZoneRef.current;
-        if (zone === "seasonPicking") {
-          const pick = seasonPickIndexRef.current;
-          if (direction === "up") setSeasonPickIndex(Math.max(0, pick - 1));
-          else if (direction === "down") setSeasonPickIndex(Math.min(seasons.length - 1, pick + 1));
-        } else if (zone === "seasonButton") {
-          if (direction === "down") setEpisodeRowZone("cards");
+        if (zone === "seasons") {
+          if (direction === "down") {
+            showPickedSeasonRef.current();
+            setEpisodeRowZone("cards");
+          } else if (direction === "left" || direction === "right") {
+            const next = Math.max(0, Math.min(seasons.length - 1, seasonPickIndexRef.current + (direction === "right" ? 1 : -1)));
+            if (next === seasonPickIndexRef.current) return;
+            setSeasonPickIndex(next);
+            if (seasonPickTimer.current) clearTimeout(seasonPickTimer.current);
+            seasonPickTimer.current = setTimeout(() => showPickedSeasonRef.current(), 300);
+          }
         } else if (direction === "left") {
           setEpisodeRowIndex((i) => Math.max(0, i - 1));
         } else if (direction === "right") {
           setEpisodeRowIndex((i) => Math.min(currentSeason.episodes.length - 1, i + 1));
         } else if (direction === "up" && seasons.length > 1) {
-          setEpisodeRowZone("seasonButton");
+          setEpisodeRowZone("seasons");
         }
         return;
       }
@@ -1429,19 +1456,8 @@ export default function VideoPlayerScreen({
       // episodeRowIndexRef/episodeRowSeasonNumberRef are the same "always read the live value
       // from a one-time subscription" pattern the rest of this listener already relies on.
       if (episodeRowOpenRef.current) {
-        if (episodeRowZoneRef.current === "seasonButton") {
-          const seasons = movie.seasons ?? [];
-          setSeasonPickIndex(Math.max(0, seasons.findIndex((sn) => sn.number === episodeRowSeasonNumberRef.current)));
-          setEpisodeRowZone("seasonPicking");
-          wake();
-          return;
-        }
-        if (episodeRowZoneRef.current === "seasonPicking") {
-          const target = (movie.seasons ?? [])[seasonPickIndexRef.current];
-          if (target && target.number !== episodeRowSeasonNumberRef.current) {
-            setEpisodeRowIndex(0);
-            setEpisodeRowSeasonNumber(target.number);
-          }
+        if (episodeRowZoneRef.current === "seasons") {
+          showPickedSeasonRef.current();
           setEpisodeRowZone("cards");
           wake();
           return;
@@ -1555,6 +1571,9 @@ export default function VideoPlayerScreen({
   const duration = progress?.seekableDuration ?? 0;
   const currentTime = progress?.currentTime ?? 0;
   const barsHidden = !controlsVisible;
+  // v302: a picture of where the seek is heading, above the bar.
+  const previewUrl = React.useMemo(() => (youtubeId ? null : previewServerUrl(servers, url)), [servers, url, youtubeId]);
+  const seekPicture = useSeekPreview(previewUrl, youtubeId ? null : holdSeekPreview, duration > 0 && !loading);
   // Subtitles sit SUBTITLE_BOTTOM above the screen's edge; while the bar shows they ride up above it
   // (with the same fade timing), so the bar never covers them.
   // v261: while the episode row is open the subtitles ride above the row instead (it is taller).
@@ -2224,7 +2243,7 @@ export default function VideoPlayerScreen({
               always present behind the seek bar/controls regardless of whether the row has ever
               been opened this session. */}
           <LinearGradient colors={["transparent", "rgba(0,0,0,0.75)"]} style={StyleSheet.absoluteFill} pointerEvents="none" />
-          <SeekBar currentTime={holdSeekPreview ?? currentTime} duration={duration} isSeeking={holdSeekPreview != null} />
+          <SeekBar currentTime={holdSeekPreview ?? currentTime} duration={duration} isSeeking={holdSeekPreview != null} picture={seekPicture} />
 
           <View style={styles.controlsRow}>
             <CtrlButton
@@ -2300,8 +2319,6 @@ export default function VideoPlayerScreen({
           poster={movie.poster}
           activeIndex={episodeRowIndex}
           focusZone={episodeRowZone}
-          hasPreviousSeason={episodeRowSeasonIndex > 0}
-          hasNextSeason={episodeRowSeasonIndex < (movie.seasons?.length ?? 0) - 1}
           hidden={barsHidden || exiting}
           currentEpisodeId={episode?.id}
           resolvingEpisodeId={exiting ? null : resolvingEpisodeId ?? pendingEpisodeId}
@@ -2397,7 +2414,7 @@ function EpisodeHint() {
 
 // Display only: left/right on the remote move through the video from the play/pause button, so
 // nothing here takes focus. While seeking, a small white card above the thumb shows the position.
-function SeekBar({ currentTime, duration, isSeeking }: { currentTime: number; duration: number; isSeeking: boolean }) {
+function SeekBar({ currentTime, duration, isSeeking, picture }: { currentTime: number; duration: number; isSeeking: boolean; picture?: string | null }) {
   const playedPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   return (
     <View style={styles.seekRow}>
@@ -2405,6 +2422,11 @@ function SeekBar({ currentTime, duration, isSeeking }: { currentTime: number; du
       <View style={styles.seekTrack}>
         <View style={styles.seekTrackBg} pointerEvents="none" />
         <View style={[styles.seekTrackFill, isSeeking && styles.seekTrackFillFocused, { width: `${playedPct}%` }]} pointerEvents="none" />
+        {isSeeking && !!picture && (
+          <View style={[styles.seekPicture, { left: `${playedPct}%` }]} pointerEvents="none">
+            <SeekPicture uri={picture} />
+          </View>
+        )}
         {isSeeking && (
           <View style={[styles.seekBubble, { left: `${playedPct}%` }]} pointerEvents="none">
             <Text style={styles.seekBubbleText}>{formatTime(currentTime)}</Text>
@@ -2414,6 +2436,19 @@ function SeekBar({ currentTime, duration, isSeeking }: { currentTime: number; du
       </View>
       <Text style={styles.timeText}>{formatTime(duration)}</Text>
     </View>
+  );
+}
+
+// The last picture stays under the next one until that has loaded, so it never blinks to black.
+function SeekPicture({ uri }: { uri: string }) {
+  const [under, setUnder] = useState(uri);
+  return (
+    <>
+      <Image source={{ uri: under }} style={StyleSheet.absoluteFill} resizeMode="contain" fadeDuration={0} />
+      {uri !== under && (
+        <Image key={uri} source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="contain" fadeDuration={0} onLoad={() => setUnder(uri)} />
+      )}
+    </>
   );
 }
 
@@ -2685,6 +2720,20 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
   },
   seekThumbActive: { width: s(18), height: s(18), borderRadius: s(9), marginTop: -s(9), marginLeft: -s(9) },
+  // Above the time bubble. Half its width fits between the track's ends and the screen's edges.
+  seekPicture: {
+    position: "absolute",
+    bottom: "100%",
+    marginBottom: s(48),
+    marginLeft: -s(120),
+    width: s(240),
+    height: s(135),
+    borderRadius: s(8),
+    borderWidth: 2,
+    borderColor: "#fff",
+    overflow: "hidden",
+    backgroundColor: "#000",
+  },
   seekBubble: {
     position: "absolute",
     bottom: "100%",
