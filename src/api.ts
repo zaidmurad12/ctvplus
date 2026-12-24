@@ -18,6 +18,8 @@ import {
 } from "./providers/cinemana";
 import { searchCee, makeCeeId, fetchCeeEpisodes, fetchCeeInfo, fetchCeeVideos, type CeeSearchItem, type CeeInfo } from "./providers/cee";
 import { qualityRank, qualityLabel } from "./quality";
+import { getJson } from "./http";
+import { firstUsable } from "./race";
 import { loadJson, saveJson, storageKeys } from "./storage";
 
 const NEW_API_BASE = "https://ctv-platform-api.onrender.com/api/v1";
@@ -37,11 +39,8 @@ export function wakeServer(): void {
   fetch(`${NEW_API_BASE}/health`).catch(() => {});
 }
 
-async function apiGet<T>(path: string): Promise<ApiEnvelope<T>> {
-  const res = await fetch(`${NEW_API_BASE}${path}`);
-  const body = (await res.json()) as ApiEnvelope<T>;
-  if (!res.ok || !body.success) throw new Error(body.error?.message || `API error ${res.status}`);
-  return body;
+function apiGet<T>(path: string): Promise<ApiEnvelope<T>> {
+  return getJson<ApiEnvelope<T>>(`${NEW_API_BASE}${path}`);
 }
 
 const apiGetFromServer = apiGet;
@@ -1215,11 +1214,17 @@ export async function fetchShowDetail(id: string, playback?: PlaybackMapping, pl
   // link on the first-tried source meant "not available," full stop, even when the other source
   // had a perfectly working copy of the exact same episode. Same root cause the earlier movie
   // fallback fix addressed, just one level deeper (per-episode instead of per-title).
-  for (const source of sources) {
+  // Asked side by side (they used to wait for one another), still merged in that order.
+  const episodeLists = sources.map((source) => {
     const sourceId = source.cinemanaId || source.ceeId;
-    if (!sourceId) continue;
+    if (!sourceId) return Promise.resolve(null);
+    const list: Promise<ProviderEpisodeRow[]> = source.provider === "cee" ? fetchCeeEpisodes(sourceId) : fetchCinemanaEpisodes(sourceId);
+    return list.catch(() => null);
+  });
+  for (const [sourceIndex, source] of sources.entries()) {
     try {
-      const providerEpisodes = source.provider === "cee" ? await fetchCeeEpisodes(sourceId) : await fetchCinemanaEpisodes(sourceId);
+      const providerEpisodes = await episodeLists[sourceIndex];
+      if (!providerEpisodes) continue;
       const lookupEpisode = pickEpisodeLookup(providerEpisodes, seasons);
       const claimed = new Set<ProviderEpisodeRow>();
       for (const season of seasons) {
@@ -1283,6 +1288,8 @@ export async function fetchSeasonArt(showId: string): Promise<Record<number, { p
   return out;
 }
 
+const SOURCE_PATIENCE_MS = 4000;
+
 export async function fetchEpisodePlayback(
   episodeId: string,
   cinemanaId?: string,
@@ -1291,27 +1298,23 @@ export async function fetchEpisodePlayback(
   const attempts: Array<() => Promise<{ servers: StreamServer[]; subtitles: SubtitleTrack[] }>> = [];
   if (ceeId) {
     attempts.push(async () => {
-      const [videos, info] = await Promise.all([fetchCeeVideos(ceeId), fetchCeeInfo(ceeId)]);
+      // The info request only carries subtitles - its failing must not throw away the videos.
+      const [videos, info] = await Promise.all([fetchCeeVideos(ceeId), fetchCeeInfo(ceeId).catch(() => ({}) as CeeInfo)]);
       return { servers: mapCinemanaVideos(videos, info), subtitles: mapCinemanaSubtitles(info) };
     });
   }
   const providerId = cinemanaId || (isCinemanaId(episodeId) ? episodeId : undefined);
   if (providerId) {
     attempts.push(async () => {
-      const [videos, info] = await Promise.all([fetchCinemanaEpisodeVideos(providerId), fetchCinemanaInfo(providerId)]);
+      const [videos, info] = await Promise.all([fetchCinemanaEpisodeVideos(providerId), fetchCinemanaInfo(providerId).catch(() => ({}) as CinemanaInfo)]);
       return { servers: mapCinemanaVideos(videos, info), subtitles: mapCinemanaSubtitles(info) };
     });
   }
-  let last: { servers: StreamServer[]; subtitles: SubtitleTrack[] } = { servers: [], subtitles: [] };
-  for (const attempt of attempts) {
-    try {
-      last = await attempt();
-      if (last.servers.length) return last;
-    } catch {
-      // This source failed outright (network/timeout) - the next one still gets a fair try.
-    }
+  // The second source also starts when the first is merely slow - one that hung used to hold the
+  // episode back for its whole time limit (up to a minute) before the other was even asked.
+  if (attempts.length) {
+    return (await firstUsable(attempts, (found) => found.servers.length > 0, SOURCE_PATIENCE_MS)) ?? { servers: [], subtitles: [] };
   }
-  if (attempts.length) return last;
   const [streamsRes, subtitlesRes] = await Promise.all([
     apiGet<StreamDto[]>(`/episodes/${episodeId}/streams`),
     apiGet<SubtitleDto[]>(`/episodes/${episodeId}/subtitles`),
@@ -1701,6 +1704,7 @@ export const COMING_SOON_CATEGORY_ID = "coming-soon";
 
 export async function fetchMovies(source: "network" | "cache" = "network"): Promise<MoviesResponse> {
   const received: Record<string, unknown> = {};
+  let answered = 0;
   let apiGet: <T>(path: string) => Promise<ApiEnvelope<T>>;
   if (source === "cache") {
     const cache = await loadJson<Record<string, unknown> | null>(storageKeys.homeCache, null);
@@ -1711,10 +1715,22 @@ export async function fetchMovies(source: "network" | "cache" = "network"): Prom
     };
   } else {
     await Promise.race([availableReady, new Promise<void>((resolve) => setTimeout(resolve, 3000))]);
+    let saved: Promise<Record<string, unknown> | null> | undefined;
     apiGet = async <T>(path: string) => {
-      const body = await apiGetFromServer<T>(path);
-      received[path] = body;
-      return body;
+      try {
+        const body = await apiGetFromServer<T>(path);
+        received[path] = body;
+        answered++;
+        return body;
+      } catch (err) {
+        // One list failing keeps what it last held. It used to fail the whole of Home - or, for the
+        // rows' own request, swap the admin's rows for the four default ones.
+        saved ??= loadJson<Record<string, unknown> | null>(storageKeys.homeCache, null);
+        const old = (await saved)?.[path];
+        if (!old) throw err;
+        received[path] = old;
+        return old as ApiEnvelope<T>;
+      }
     };
   }
   const [newestMoviesRes, newestShowsRes, popular, topRated, shows, featured, homeSections, bannerMovies, bannerShows, soonMovies, soonShows] = await Promise.all([
@@ -1742,6 +1758,8 @@ export async function fetchMovies(source: "network" | "cache" = "network"): Prom
     apiGet<MovieSummaryDto[]>("/movies?comingSoon=true&sort=newest&limit=20").catch(() => ({ data: [] as MovieSummaryDto[] })),
     apiGet<ShowSummaryDto[]>("/shows?comingSoon=true&sort=newest&limit=20").catch(() => ({ data: [] as ShowSummaryDto[] })),
   ]);
+  // Nothing came from the server at all: a failure (App tries again), not a fresh Home.
+  if (source === "network" && answered === 0) throw new Error("server unreachable");
   const comingSoonItems = [
     ...soonMovies.data.map((m) => ({ date: newestDate(m), item: mapSummary(m) })),
     ...soonShows.data.map((sh) => ({ date: newestDate(sh), item: mapShowSummary(sh) })),
@@ -1884,15 +1902,20 @@ async function fetchMoviesPageFromServer(
 // The search endpoint's own result shape (id/type/title/poster only) is much thinner than a
 // full Movie - MovieCard already renders fine with rating/year absent, so this doesn't do a
 // per-result detail fetch just to fill those in on every keystroke.
-export async function searchMovies(query: string): Promise<Movie[]> {
-  const [catalogResult, movieResult, seriesResult, ceeMovieResult, ceeSeriesResult] = await Promise.allSettled([
-    apiGet<SearchResultItemDto[]>(`/search?search=${encodeURIComponent(query)}&limit=30`),
+// The sources only add playback matches to those results, and a slow one can take up to a minute:
+// when they haven't answered shortly after the catalog has, `onEarly` gets the catalog's results.
+const SEARCH_SOURCES_WAIT_MS = 1200;
+
+export async function searchMovies(query: string, onEarly?: (items: Movie[]) => void): Promise<Movie[]> {
+  const sourceSearches = Promise.allSettled([
     searchCinemana(query, "movie"),
     searchCinemana(query, "series"),
     searchCee(query, "movie"),
     searchCee(query, "series"),
   ]);
-  const catalogItems: Movie[] = catalogResult.status === "fulfilled" ? catalogResult.value.data.map((r) => ({
+  // The catalog failing is an error the screen shows - it used to read as "no results".
+  const catalog = await apiGet<SearchResultItemDto[]>(`/search?search=${encodeURIComponent(query)}&limit=30`);
+  const catalogItems: Movie[] = catalog.data.map((r) => ({
     id: r.id,
     titleAr: r.titleAr || r.title,
     titleEn: r.title,
@@ -1906,7 +1929,10 @@ export async function searchMovies(query: string): Promise<Movie[]> {
     hasSourceMatch: r.hasSourceMatch ?? null,
     comingSoon: r.comingSoon === true,
     servers: [],
-  })) : [];
+  }));
+  const earlyTimer = setTimeout(() => onEarly?.(catalogItems), SEARCH_SOURCES_WAIT_MS);
+  const [movieResult, seriesResult, ceeMovieResult, ceeSeriesResult] = await sourceSearches;
+  clearTimeout(earlyTimer);
   const cinemanaCandidates = [
     ...(movieResult.status === "fulfilled" ? movieResult.value : []),
     ...(seriesResult.status === "fulfilled" ? seriesResult.value : []),

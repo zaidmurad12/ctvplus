@@ -22,6 +22,7 @@ const PAGE_SIZE = 48;
 const ROW_GAP = s(26);
 const IMAGE_REVEAL_RADIUS = 3;
 const SCROLL_END_THRESHOLD = 1200;
+const FIRST_PAGE_RETRY_MS = 6000;
 
 interface Props {
   genre: Genre;
@@ -39,6 +40,9 @@ function GenreScreen({ genre, kind, lang, onSelectMovie, onBack }: Props) {
   const [items, setItems] = useState<Movie[]>([]);
   const [total, setTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loadMoreRef = useRef<() => void>(() => {});
   const [focusedRow, setFocusedRow] = useState(0);
   const sidebarHandle = useSidebarSectionsHandle();
   const page = useRef({ next: 1, hasMore: true, busy: false, token: 0 });
@@ -63,6 +67,7 @@ function GenreScreen({ genre, kind, lang, onSelectMovie, onBack }: Props) {
     fetchMoviesPage(kind, p.next, PAGE_SIZE, SORT_TO_BACKEND[sort], language === "all" ? undefined : language, genreQuery(genre, kind), availableOnly)
       .then((res) => {
         if (token !== page.current.token) return;
+        setFailed(false);
         p.next += 1;
         p.hasMore = res.hasMore;
         setTotal(res.total ?? null);
@@ -71,7 +76,14 @@ function GenreScreen({ genre, kind, lang, onSelectMovie, onBack }: Props) {
           return [...prev, ...res.items.filter((m) => !seen.has(m.id) && !m.comingSoon)];
         });
       })
-      .catch((err) => console.error("[GenreScreen] load failed:", err))
+      .catch((err) => {
+        console.error("[GenreScreen] load failed:", err);
+        // Later pages are asked for again as focus moves; an empty page has no card to focus, so it
+        // tries again by itself instead of staying blank.
+        if (token !== page.current.token || p.next !== 1) return;
+        setFailed(true);
+        retryTimer.current = setTimeout(() => loadMoreRef.current(), FIRST_PAGE_RETRY_MS);
+      })
       .finally(() => {
         if (token !== page.current.token) return;
         p.busy = false;
@@ -87,7 +99,14 @@ function GenreScreen({ genre, kind, lang, onSelectMovie, onBack }: Props) {
     rowOffsets.current = [];
     lastScrolledRow.current = null;
     gridScrollRef.current?.scrollTo({ y: 0, animated: false });
+    setFailed(false);
+    loadMoreRef.current = loadMore;
     loadMore();
+    return () => {
+      // Whatever is still on its way belongs to the old list (or a closed page).
+      page.current.token += 1;
+      if (retryTimer.current) clearTimeout(retryTimer.current);
+    };
   }, [loadMore]);
 
   const scrollToRow = useCallback((row: number) => {
@@ -198,7 +217,7 @@ function GenreScreen({ genre, kind, lang, onSelectMovie, onBack }: Props) {
         scrollEventThrottle={100}
       >
         {!loading && rows.length === 0 && (
-          <Text style={styles.empty}>{ar ? "لا توجد أعمال بهذه اللغة في هذا التصنيف" : "No titles in this language yet"}</Text>
+          <Text style={styles.empty}>{failed ? (ar ? "تعذّر الاتصال بالخادم، نعيد المحاولة..." : "Can't reach the server, trying again...") : ar ? "لا توجد أعمال بهذه اللغة في هذا التصنيف" : "No titles in this language yet"}</Text>
         )}
         {rows.map((rowItems, rowIndex) => (
           <Row

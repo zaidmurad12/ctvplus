@@ -10,6 +10,7 @@ import type { SettingsTab } from "./src/settingsTabs";
 import type { Genre, SectionKind } from "./src/genres";
 import { fetchMovies, setAvailableOnly, fetchEpisodePlayback, movieUrl, posterUrl, Episode, Movie, MoviesResponse, Season, StreamServer } from "./src/api";
 import { pickBestServers } from "./src/streamSelect";
+import { noticeCannotPlay } from "./src/notice";
 import { font } from "./src/theme";
 import { Lang } from "./src/i18n";
 import { setContentLang, type ContentLangPref } from "./src/contentLang";
@@ -100,6 +101,17 @@ const MIN_RESOLVE_MS = 200;
 function catalogSignature(d: MoviesResponse): string {
   return [d.heroMovies.map((m) => m.id).join(","), ...d.categories.map((c) => c.id + ":" + (c.items ?? []).map((m) => m.id).join(","))].join("|");
 }
+
+// The same titles in the same order with the same details and pictures.
+function sameCatalog(a: MoviesResponse, b: MoviesResponse): boolean {
+  if (catalogSignature(a) !== catalogSignature(b)) return false;
+  // JSON leaves functions out, so whether a row has a "View more" is compared by itself.
+  if (a.categories.some((c, i) => !c.loadAll !== !b.categories[i].loadAll)) return false;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+// Waits between attempts to load Home while the server can't be reached.
+const HOME_RETRY_MS = [5000, 15000, 30000, 60000];
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>("splash");
@@ -413,9 +425,28 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     let gotServerData = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const ceiling = setTimeout(() => {
       if (!cancelled) setDataReady(true);
     }, 12000);
+    // Tried again until it works: one failed load used to leave Home empty (or showing the last
+    // launch's titles) until the 15-minute refresh.
+    const loadFromServer = (attempt: number): Promise<void> =>
+      fetchMovies()
+        .then((d) => {
+          gotServerData = true;
+          if (cancelled) return;
+          setData((prev) => (prev && catalogSignature(prev) === catalogSignature(d) ? prev : d));
+          setDataReady(true);
+          clearTimeout(ceiling);
+        })
+        .catch((err) => {
+          console.error("[App] fetchMovies failed:", err);
+          if (cancelled) return;
+          setDataReady(true);
+          clearTimeout(ceiling);
+          retryTimer = setTimeout(() => loadFromServer(attempt + 1), HOME_RETRY_MS[Math.min(attempt, HOME_RETRY_MS.length - 1)]);
+        });
     loadJson<boolean>(storageKeys.onlyAvailable, false)
       .catch(() => false)
       .then((v) => {
@@ -431,23 +462,11 @@ export default function App() {
             clearTimeout(ceiling);
           })
           .catch(() => {});
-        return fetchMovies();
-      })
-      .then((d) => {
-        gotServerData = true;
-        if (cancelled) return;
-        setData((prev) => (prev && catalogSignature(prev) === catalogSignature(d) ? prev : d));
-        setDataReady(true);
-        clearTimeout(ceiling);
-      })
-      .catch((err) => {
-        console.error("[App] fetchMovies failed:", err);
-        if (cancelled) return;
-        setDataReady(true);
-        clearTimeout(ceiling);
+        return loadFromServer(0);
       });
     return () => {
       cancelled = true;
+      clearTimeout(retryTimer);
       clearTimeout(ceiling);
     };
   }, []);
@@ -475,7 +494,8 @@ export default function App() {
     const REFRESH_INTERVAL_MS = 15 * 60 * 1000;
     const refresh = () => {
       fetchMovies()
-        .then(setData)
+        // Nothing new: Home is left as it is. Every refresh used to rebuild all of its rows.
+        .then((d) => setData((prev) => (prev && sameCatalog(prev, d) ? prev : d)))
         .catch((err) => console.error("[App] fetchMovies refresh failed:", err));
     };
     const interval = setInterval(refresh, REFRESH_INTERVAL_MS);
@@ -912,7 +932,10 @@ export default function App() {
         fetchEpisodePlayback(ep.id, ep.cinemanaId, ep.ceeId),
         new Promise<void>((resolve) => setTimeout(() => resolve(), MIN_RESOLVE_MS)),
       ]);
-      if (!servers.length) return;
+      if (!servers.length) {
+        noticeCannotPlay(lang);
+        return;
+      }
       playFromDetails({
         servers: await pickBestServers(servers),
         movie: playing.movie,
@@ -921,10 +944,11 @@ export default function App() {
       });
     } catch (err) {
       console.error("[App] selectEpisodeInPlayer failed:", err);
+      noticeCannotPlay(lang);
     } finally {
       setResolvingEpisodeInPlayerId(null);
     }
-  }, [playing, resolvingEpisodeInPlayerId, playFromDetails]);
+  }, [playing, resolvingEpisodeInPlayerId, playFromDetails, lang]);
 
   // Nothing past this point ever renders a lazy screen - see the top of this file for why that
   // ordering matters for the UI-scale setting specifically. Gated on both settings loads now

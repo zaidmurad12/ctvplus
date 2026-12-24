@@ -1,4 +1,4 @@
-import React, { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, ScrollView, Dimensions, ActivityIndicator, StyleSheet, NativeModules, NativeEventEmitter } from "react-native";
 import { Search as SearchIcon, LayoutGrid, Film, Tv, SearchX } from "lucide-react-native";
 import type { Movie } from "../api";
@@ -10,7 +10,7 @@ import Focusable from "../components/Focusable";
 import { SIDEBAR_LOGO, button, colors, font, spacing } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, t } from "../i18n";
-import { useAvailableOnly } from "../availability";
+import { OnlyAvailableContext, isAvailable, useAvailableOnly } from "../availability";
 
 // Matches the search bar's own width above it (see searchBar.maxWidth) - sharing one constant
 // makes that alignment deliberate instead of coincidental. The results grid gets whatever width
@@ -60,9 +60,12 @@ function SearchScreen({ lang, onSelect }: Props) {
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [results, setResults] = useState<Movie[]>([]);
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [visibleCount, setVisibleCount] = useState(FIRST_PAINT_COUNT);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestId = useRef(0);
+  const onlyAvailableRef = useRef(false);
+  onlyAvailableRef.current = useContext(OnlyAvailableContext);
   // See BrowseScreen's own identical rebuild for the full reasoning - rebuilt on the same proven
   // shape HomeScreen's own rails use (plain ScrollView, each row's absolute position measured
   // directly via its own onLayout, reactive scrollTo, no interception of up/down at all) instead
@@ -80,7 +83,11 @@ function SearchScreen({ lang, onSelect }: Props) {
 
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
+    // Counted on every change, not when the search starts: an answer still on its way used to land
+    // after the text had been changed or cleared.
+    const myId = ++requestId.current;
     const trimmed = query.trim();
+    setFailed(false);
     if (!trimmed) {
       setResults([]);
       setLoading(false);
@@ -88,18 +95,39 @@ function SearchScreen({ lang, onSelect }: Props) {
     }
     setLoading(true);
     debounceRef.current = setTimeout(async () => {
-      const myId = ++requestId.current;
+      let shownEarly = false;
+      const show = (items: Movie[]) => {
+        // A new list starts from its top.
+        lastScrolledRow.current = null;
+        gridScrollRef.current?.scrollTo({ y: 0, animated: false });
+        // A transition, so committing a big result list never pre-empts the next key press.
+        startTransition(() => {
+          setVisibleCount(FIRST_PAINT_COUNT);
+          setResults(items.slice(0, MAX_RESULTS));
+        });
+      };
       try {
-        const items = await searchMovies(trimmed);
+        const items = await searchMovies(trimmed, (early) => {
+          if (myId !== requestId.current) return;
+          // In "available only" mode the sources may be what makes a title show: with nothing to show
+          // yet, keep searching rather than say there are no results.
+          if (onlyAvailableRef.current && !early.some(isAvailable)) return;
+          shownEarly = true;
+          show(early);
+          setLoading(false);
+        });
         if (myId === requestId.current) {
-          // A transition, so committing a big result list never pre-empts the next key press.
-          startTransition(() => {
-            setVisibleCount(FIRST_PAINT_COUNT);
-            setResults(items.slice(0, MAX_RESULTS));
-          });
+          if (!shownEarly) show(items);
+          // Same titles, now with their sources. Left alone once the viewer is among the cards:
+          // in "available only" mode it can add titles, which would move the focused card.
+          else if (lastScrolledRow.current === null) startTransition(() => setResults(items.slice(0, MAX_RESULTS)));
         }
       } catch (err) {
         console.error("[Search] failed:", err);
+        if (myId === requestId.current) {
+          setResults([]);
+          setFailed(true);
+        }
       } finally {
         if (myId === requestId.current) setLoading(false);
       }
@@ -260,9 +288,9 @@ function SearchScreen({ lang, onSelect }: Props) {
               <View style={styles.hintBadge}>
                 <SearchX size={s(30)} color={colors.textSecondary} strokeWidth={2} />
               </View>
-              <Text style={styles.hintTitle}>{t("searchEmpty", lang)}</Text>
+              <Text style={styles.hintTitle}>{failed ? (lang === "ar" ? "تعذّر الاتصال بالخادم" : "Can't reach the server") : t("searchEmpty", lang)}</Text>
               <Text style={styles.hintText}>
-                {lang === "ar" ? "جرّب اسماً آخر أو اكتبه بالإنجليزية" : "Try another name, or type it in Arabic"}
+                {failed ? (lang === "ar" ? "تحقق من الإنترنت ثم أعد البحث" : "Check the internet, then search again") : lang === "ar" ? "جرّب اسماً آخر أو اكتبه بالإنجليزية" : "Try another name, or type it in Arabic"}
               </Text>
             </View>
           )}

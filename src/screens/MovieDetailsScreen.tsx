@@ -6,6 +6,8 @@ import type { Movie, Season, Episode, StreamServer, SubtitleTrack, SourceVersion
 import { rememberSeasonArt } from "../seasonArt";
 import { findSourceVersions, posterUrl, fetchCollection, fetchMovieDetail, fetchShowDetail, fetchEpisodePlayback, fetchCinemanaMoviePlayback, fetchCeeMoviePlayback, findCinemanaMatch, findCeeMatch, bestQualityLabel } from "../api";
 import { pickBestServers } from "../streamSelect";
+import { collectWithGrace } from "../race";
+import { noticeCannotPlay } from "../notice";
 import Focusable from "../components/Focusable";
 import FocusRing from "../components/FocusRing";
 import MovieCard from "../components/MovieCard";
@@ -28,6 +30,10 @@ import { useContentLang } from "../contentLang";
 // See playEpisode's own comment - a floor under how quickly the resolving spinner can disappear
 // again, so a cached/instant fetch still leaves it on screen long enough to actually be seen.
 const MIN_RESOLVE_MS = 200;
+// Once one source has given its links, how much longer the start of a film waits for the other's.
+const OTHER_SOURCE_GRACE_MS = 4000;
+// How long a film whose link is already known waits for subtitles from the sources.
+const SUBTITLES_WAIT_MS = 8000;
 
 interface Props {
   movie: Movie;
@@ -346,8 +352,9 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
         // never checked CEE/Cinemana once servers were already known. Same source lookup the
         // fully-discovered branch below already does, just for subtitles only this time - real
         // playback still uses the catalog's own servers, untouched.
-        let subtitles = movie.subtitles;
-        if (!subtitles?.length) {
+        // Never at the film's expense: a failed lookup used to stop it from starting at all, and a
+        // source that didn't answer held it back for up to a minute.
+        const findSubtitles = async (): Promise<SubtitleTrack[] | undefined> => {
           const sources = await sourcesFor(movie);
           for (const source of sources) {
             const result = source.provider === "cee" && source.ceeId
@@ -355,12 +362,16 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
               : source.cinemanaId
                 ? await fetchCinemanaMoviePlayback(source.cinemanaId, source.kind)
                 : null;
-            if (result?.subtitles.length) {
-              subtitles = result.subtitles;
-              break;
-            }
+            if (result?.subtitles.length) return result.subtitles;
           }
-        }
+          return undefined;
+        };
+        const subtitles = movie.subtitles?.length
+          ? movie.subtitles
+          : (await Promise.race([
+              findSubtitles().catch(() => undefined),
+              new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), SUBTITLES_WAIT_MS)),
+            ])) ?? movie.subtitles;
         onPlay({ servers: await pickBestServers(movie.servers), movie: { ...movie, subtitles } });
       } finally {
         setResolvingMovie(false);
@@ -381,7 +392,9 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
       // together (not just the first source's) is what actually lets it pick a working one
       // regardless of which source it came from.
       // Fetched side by side (a slow source no longer delays the other), one group per source in priority order.
-      const groups = await Promise.all(
+      // Once one source has links the other gets a few seconds more, not its whole time limit. A pinned
+      // title waits for both, since there the order between the sources is the admin's choice.
+      const groups = await collectWithGrace(
         discovered.map(async (source) => {
           const result = source.provider === "cee" && source.ceeId
             ? await fetchCeeMoviePlayback(source.ceeId, source.kind)
@@ -389,7 +402,9 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
               ? await fetchCinemanaMoviePlayback(source.cinemanaId, source.kind)
               : { servers: [], subtitles: [] };
           return { source, ...result };
-        })
+        }),
+        (group) => group.servers.length > 0 && !movie.sourceLinks?.length,
+        OTHER_SOURCE_GRACE_MS
       );
       const allServers: StreamServer[] = groups.flatMap((group) => group.servers);
       let mergedSubtitles: SubtitleTrack[] = movie.subtitles ?? [];
@@ -409,8 +424,10 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
       }
       const full = await fetchMovieDetail(movie.id);
       if (full.servers?.length) onPlay({ servers: await pickBestServers(full.servers), movie: full });
+      else noticeCannotPlay(lang);
     } catch (err) {
       console.error("[MovieDetailsScreen] fetchMovieDetail failed on play:", err);
+      noticeCannotPlay(lang);
     } finally {
       setResolvingMovie(false);
     }
@@ -452,9 +469,12 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
           season: activeSeason,
           episode: { ...ep, servers, subtitles },
         });
+      } else {
+        noticeCannotPlay(lang);
       }
     } catch (err) {
       console.error("[MovieDetailsScreen] fetchEpisodePlayback failed:", err);
+      noticeCannotPlay(lang);
     } finally {
       setResolvingEpisodeId(null);
     }
