@@ -16,7 +16,7 @@ import CrossfadeImage from "../components/CrossfadeImage";
 import { blackFade } from "../fades";
 import { button, colors, font, radius, spacing } from "../theme";
 import { s, fs } from "../scale";
-import { Lang, pickText, t, genreName, countryName, upcomingLabel } from "../i18n";
+import { seasonCountLabel, Lang, pickText, t, genreName, countryName, upcomingLabel } from "../i18n";
 import type { SelectedPerson } from "./PersonScreen";
 import LogoImage from "../components/LogoImage";
 import EpisodeArtwork from "../components/EpisodeArtwork";
@@ -1124,12 +1124,6 @@ const EpisodeCard = React.memo(function EpisodeCard({
 // - it grows, and up/down then switch the season right away (the episode row follows); OK again,
 // left/right, or leaving it deactivates. While it isn't active, D-pad navigation is left entirely
 // to Android, so moving between the hero's buttons works as usual.
-function seasonCountLabel(n: number, lang: Lang): string {
-  if (lang !== "ar") return `${n} ${n === 1 ? "Season" : "Seasons"}`;
-  if (n === 1) return "موسم واحد";
-  if (n === 2) return "موسمان";
-  return n <= 10 ? `${n} مواسم` : `${n} موسماً`;
-}
 
 function SeasonStepper({
   buttonRef,

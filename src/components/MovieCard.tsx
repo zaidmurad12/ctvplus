@@ -9,7 +9,7 @@ import Focusable from "./Focusable";
 import FocusRing from "./FocusRing";
 import { colors, font } from "../theme";
 import { s, fs } from "../scale";
-import { Lang, genreName, pickText, t } from "../i18n";
+import { Lang, genreName, seasonCountLabel, pickText, t } from "../i18n";
 import { useContentLang } from "../contentLang";
 
 const CARD_WIDTH = s(128);
@@ -266,7 +266,7 @@ export const ExpandedPanel = React.memo(function ExpandedPanel({
             {/* One Text per fact with a dot between - joined into one string, Arabic and Latin
                 facts reorder each other (bidi) into an unreadable line. */}
             {[
-              movie.type === "series" ? t("series", lang) : t("movies", lang),
+              movie.type === "series" ? (movie.seasonCount ? seasonCountLabel(movie.seasonCount, lang) : t("series", lang)) : t("movies", lang),
               movie.year,
               movie.duration,
               ...(movie.genres ?? []).slice(0, 2).map((g) => genreName(g, lang)),
@@ -288,13 +288,27 @@ export const ExpandedPanel = React.memo(function ExpandedPanel({
 // Home's first row (v255, Apple TV style): a wide 16:9 card - the title's landscape picture with
 // its name over a dark fade, and its kind and year underneath. Focus: the same white ring as every
 // other card (no scale - see MovieCard).
+// v300: in "continue watching" it also carries how far the title got (a white bar along its foot) and,
+// underneath, the episode and the time left.
+export interface ResumeInfo {
+  fraction: number | null;
+  where: string | null;
+  left: string | null;
+  // The wide picture of the season reached (series), when known.
+  backdrop?: string;
+}
 export const WideCard = React.memo(
-  React.forwardRef<View, Omit<Props, "width"> & { width: number; height: number }>(function WideCard(
-    { movie, lang = "ar", onSelect, onFocusChange, nextFocusLeft, nextFocusRight, nextFocusUp, nextFocusDown, showImage = true, hasTVPreferredFocus, width, height, trapRight, ringHidden },
+  React.forwardRef<View, Omit<Props, "width"> & { width: number; height: number; resume?: ResumeInfo }>(function WideCard(
+    { resume, movie, lang = "ar", onSelect, onFocusChange, nextFocusLeft, nextFocusRight, nextFocusUp, nextFocusDown, showImage = true, hasTVPreferredFocus, width, height, trapRight, ringHidden },
     ref
   ) {
     const clang = useContentLang();
-    const meta = [movie.type === "series" ? t("series", lang) : t("movies", lang), movie.year, ...(movie.genres ?? []).slice(0, 1).map((g) => genreName(g, lang))]
+    const bar = resume?.fraction != null;
+    const meta = (
+      resume
+        ? [resume.where ?? movie.year, resume.left]
+        : [movie.type === "series" ? t("series", lang) : t("movies", lang), movie.year, ...(movie.genres ?? []).slice(0, 1).map((g) => genreName(g, lang))]
+    )
       .filter(Boolean)
       .map(String);
     const logo = movie.logoUrl || movie.titleLogo;
@@ -320,7 +334,7 @@ export const WideCard = React.memo(
               <View style={wideStyles.clip}>
                 {showImage && (
                   <Image
-                    source={{ uri: posterUrl(movie.backdrop || movie.poster, "w500") }}
+                    source={{ uri: posterUrl(resume?.backdrop || movie.backdrop || movie.poster, "w500") }}
                     style={wideStyles.image}
                     resizeMode="cover"
                     resizeMethod="resize"
@@ -332,14 +346,19 @@ export const WideCard = React.memo(
                 {/* The title's logo when it has one (v256), else its name. */}
                 {logo ? (
                   showImage && (
-                    <View style={wideStyles.logoBox}>
+                    <View style={[wideStyles.logoBox, bar && wideStyles.aboveBar]}>
                       <LogoImage uri={posterUrl(logo, "w342")} height={Math.round(height * 0.22)} maxWidth={Math.round(width * 0.55)} />
                     </View>
                   )
                 ) : (
-                  <Text numberOfLines={1} style={wideStyles.title}>
+                  <Text numberOfLines={1} style={[wideStyles.title, bar && wideStyles.aboveBar]}>
                     {pickText(movie.titleAr, movie.titleEn, clang)}
                   </Text>
+                )}
+                {bar && (
+                  <View style={wideStyles.track}>
+                    <View style={[wideStyles.fill, { width: `${Math.max(3, Math.round(resume!.fraction! * 100))}%` }]} />
+                  </View>
                 )}
               </View>
             </View>
@@ -369,6 +388,9 @@ const wideStyles = StyleSheet.create({
   image: { width: "100%", height: "100%" },
   fade: { position: "absolute", left: 0, right: 0, bottom: 0, height: "55%" },
   logoBox: { position: "absolute", left: s(14), bottom: s(12) },
+  aboveBar: { bottom: s(28) },
+  track: { position: "absolute", left: s(14), right: s(14), bottom: s(13), height: s(5), borderRadius: s(3), overflow: "hidden", backgroundColor: "rgba(255,255,255,0.35)" },
+  fill: { height: "100%", borderRadius: s(3), backgroundColor: "#fff" },
   title: {
     position: "absolute",
     left: s(14),

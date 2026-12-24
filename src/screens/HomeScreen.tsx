@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { View, Text, ScrollView, StyleSheet, ActivityIndicator, Animated, Easing, findNodeHandle } from "react-native";
+import { View, Text, ScrollView, StyleSheet, ActivityIndicator, Animated, Easing, NativeModules, findNodeHandle } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
 import type { Category, Movie } from "../api";
-import { COMING_SOON_CATEGORY_ID, HOME_ROW_MAX_ITEMS } from "../api";
+import { COMING_SOON_CATEGORY_ID, HOME_ROW_MAX_ITEMS, TOP_TEN_CATEGORY_ID } from "../api";
 import Focusable from "../components/Focusable";
-import MovieCard, { ExpandedPanel, WideCard } from "../components/MovieCard";
+import MovieCard, { ExpandedPanel, WideCard, type ResumeInfo } from "../components/MovieCard";
+import Clock from "../components/Clock";
 import FocusRing from "../components/FocusRing";
 import HomeHero, { HERO_HEIGHT, FIRST_ROW_TOP } from "../components/HomeHero";
 import { colors, font, spacing, SIDEBAR_LOGO } from "../theme";
@@ -13,10 +14,17 @@ import { Lang, pickText } from "../i18n";
 import { useSidebarHomeHandle, registerHomeEntry, moreCardFocus } from "../focusRefs";
 import { useFocusClamp } from "../useFocusClamp";
 import { useProgressiveReveal } from "../useProgressiveReveal";
+import { buildContinueItems, continueLeft, continueWhere, type ContinueItem } from "../continueWatching";
+import { loadWatchProgressMap } from "../watchProgress";
+import { useSeasonArt } from "../seasonArt";
 
 // The server names this specific category "recent" (see server.ts's categories array) - kept
 // first in the row order below.
 const RECENT_CATEGORY_ID = "recent";
+// v300: the first row, over the slider's picture - what was started and not finished. Built on the TV
+// (see continueWatching.ts), so it isn't one of the server's categories.
+const CONTINUE_CATEGORY_ID = "continue-watching";
+const CONTINUE_MAX = 12;
 // Every row below is styled to this same fixed height, title included - kept only so every row
 // looks visually consistent regardless of its own title length/content, *not* relied on for the
 // scroll math anymore (see rowOffsets/scrollToRow's own comment on why: an assumed height fed
@@ -75,6 +83,13 @@ const RAIL_EXPAND_DELAY_MS = 420;
 const WIDE_W = s(330);
 const WIDE_H = Math.round((WIDE_W * 9) / 16);
 const WIDE_STEP = WIDE_W + 2 * RAIL_CARD_MARGIN;
+// v300: the top ten row - a big numeral stands before each poster, its edge tucked behind it. The
+// numeral's box is placed by the font's own ascent (1.303 em) so its foot sits on the poster's.
+const RANK_LEAD = s(96);
+const RANK_BOX_W = RANK_LEAD + RAIL_CARD_MARGIN + s(16);
+const RANK_SIZE = s(170);
+const RANK_SIZE_TEN = s(104);
+const RANK_ASCENT = 1.303;
 // Title + strip padding + card + its two text lines under it.
 const WIDE_ROW_HEIGHT = s(304);
 // Where a row's title lands when focus moves into it: just under the logo line, with the bottom of
@@ -94,6 +109,9 @@ const ROW_SETTLE_MS = 320;
 interface Props {
   heroMovies: Movie[];
   categories: Category[];
+  // For the "continue watching" row (see continueWatching.ts).
+  history: Movie[];
+  lastEpisodes: Record<string, string>;
   lang: Lang;
   onSelectMovie: (movie: Movie) => void;
   // The slider's Play button (films): opens the title's page and starts playback there.
@@ -133,10 +151,49 @@ export interface HomeScreenHandle {
 // satisfying "the transition between rows should be a smooth slide" without a bespoke animation of
 // its own to get wrong.
 const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen(
-  { heroMovies, categories, lang, onSelectMovie, onPlayMovie, savedIds, onToggleSave, onOpenCategory, active, detached = false },
+  { heroMovies, categories, history, lastEpisodes, lang, onSelectMovie, onPlayMovie, savedIds, onToggleSave, onOpenCategory, active, detached = false },
   ref
 ) {
   const homeHandle = useSidebarHomeHandle();
+
+  // v300: "continue watching" - worked out again each time Home comes back on screen, never while
+  // it is covered (the player saves progress every half minute). null until first read.
+  const [continueItems, setContinueItems] = useState<ContinueItem[] | null>(null);
+  useEffect(() => {
+    if (!active) return;
+    let alive = true;
+    loadWatchProgressMap()
+      .catch(() => ({}))
+      .then((map) => {
+        if (!alive) return;
+        const next = buildContinueItems(history, map, lastEpisodes, CONTINUE_MAX);
+        setContinueItems((prev) => (prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [active, history, lastEpisodes]);
+  const continueSeasons = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const item of continueItems ?? []) if (item.movie.type === "series" && item.season) out[item.movie.id] = item.season;
+    return out;
+  }, [continueItems]);
+  const seasonArt = useSeasonArt(continueSeasons);
+  const resumeInfo = useMemo<ResumeInfo[]>(
+    () =>
+      (continueItems ?? []).map((item) => ({
+        fraction: item.fraction,
+        where: continueWhere(item, lang),
+        left: continueLeft(item, lang),
+        backdrop: seasonArt[item.movie.id]?.backdrop,
+      })),
+    [continueItems, seasonArt, lang]
+  );
+  const hasContinue = !!continueItems?.length && heroMovies.length > 0;
+  const continueRow = useMemo<Category | null>(
+    () => (hasContinue ? { id: CONTINUE_CATEGORY_ID, titleAr: "متابعة المشاهدة", titleEn: "Continue watching", items: continueItems!.map((c) => c.movie) } : null),
+    [hasContinue, continueItems]
+  );
 
   // "recent" kept first, every
   // other category following in whatever order the server sent them. Falls back to a single
@@ -149,8 +206,10 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
     const rest = categories.filter((c) => c.id !== RECENT_CATEGORY_ID && c.id !== COMING_SOON_CATEGORY_ID);
     // v276: "Coming soon" sits above Newest.
     const ordered = [...(soon ? [soon] : []), ...(recent ? [recent] : []), ...rest];
+    const first = continueRow ? [continueRow] : [];
     if (!ordered.length && heroMovies.length) {
       return [
+        ...first,
         {
           id: "featured",
           titleAr: "مميز",
@@ -159,13 +218,13 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
         } as Category,
       ];
     }
-    return ordered;
-  }, [categories, heroMovies]);
+    return [...first, ...ordered];
+  }, [categories, heroMovies, continueRow]);
   // "Coming soon" titles (only a trailer so far) appear in the slider and their own row only.
   const rowItems = useMemo(
     () =>
       rows.map((cat) =>
-        (cat.items || []).filter((m) => cat.id === COMING_SOON_CATEGORY_ID || !m.comingSoon).slice(0, ROW_MAX_ITEMS)
+        (cat.items || []).filter((m) => cat.id === COMING_SOON_CATEGORY_ID || cat.id === CONTINUE_CATEGORY_ID || !m.comingSoon).slice(0, ROW_MAX_ITEMS)
       ),
     [rows]
   );
@@ -244,6 +303,8 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
   //
 
   const heroUpdateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The card focus was last on in the rows (null: the slider) - see the continue-row effect below.
+  const focusedCell = useRef<{ row: number; card: number } | null>(null);
 
   // Which card is open - one value for the whole page (see BrowseScreen's openCell for why).
   const [openCell, setOpenCell] = useState<{ row: number; index: number } | null>(null);
@@ -264,7 +325,8 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
   // the page; the current row (image reveal) is committed once focus has settled - a re-render landing
   // mid scroll animation is what made moving between rows stutter.
   const onRowFocusChange = useCallback(
-    (index: number, _movie: Movie) => {
+    (index: number, _movie: Movie, card: number) => {
+      focusedCell.current = { row: index, card };
       setRailRow(index);
       scrollToRow(index);
       if (heroUpdateTimerRef.current) clearTimeout(heroUpdateTimerRef.current);
@@ -275,6 +337,7 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
   const onHeroFocus = useCallback(
     (focused: boolean) => {
       if (!focused) return;
+      focusedCell.current = null;
       setRailRow(-1);
       scrollToRow(-1);
       if (heroUpdateTimerRef.current) clearTimeout(heroUpdateTimerRef.current);
@@ -353,11 +416,40 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
   }));
 
 
+  // The "continue watching" row appearing, going away, or losing the card focus was on (a film watched
+  // to its end leaves the list) moves or removes the focused card - focus then goes back up to the
+  // slider's button (natively: JS focus() is unreliable on the TV) instead of being left nowhere.
+  const continueCount = hasContinue ? continueItems!.length : 0;
+  const lastContinueCount = useRef<number | null>(null);
+  useEffect(() => {
+    if (continueItems == null) return;
+    const before = lastContinueCount.current;
+    lastContinueCount.current = continueCount;
+    const cell = focusedCell.current;
+    if (before == null || cell == null) return;
+    const rowChanged = before > 0 !== continueCount > 0;
+    if (!rowChanged && !(cell.row === 0 && cell.card >= continueCount && continueCount > 0)) return;
+    focusedCell.current = null;
+    lastScrolledTo.current = -1;
+    setRailRow(-1);
+    setCurrentRowIndex(0);
+    setOpenCell(null);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    const timers = [60, 250, 500].map((ms) =>
+      setTimeout(() => {
+        const tag = heroButtonRef.current ? findNodeHandle(heroButtonRef.current) : null;
+        if (tag != null && focusedCell.current == null) NativeModules.KeyEventBridge?.focusView?.(tag);
+      }, ms)
+    );
+    return () => timers.forEach(clearTimeout);
+  }, [continueItems, continueCount]);
+
   // App.tsx no longer waits for the catalog fetch to resolve before letting a guest reach this
   // screen (see its own comment on why) - this is the gap that closes: a real loading state
   // instead of rendering nothing at all while `data` is still in flight. Once it arrives, `rows`
   // populates and this branch stops matching on its own, no extra state needed here to track it.
-  if (!rows.length) {
+  // (Saved progress is read first too - a few ms - so the first row doesn't change right after it shows.)
+  if (!rows.length || continueItems == null) {
     return (
       <View style={styles.loadingRoot}>
         <ActivityIndicator size="large" color="#fff" />
@@ -401,6 +493,8 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
             // A row shows a head of ROW_MAX_ITEMS; the card at its end opens the rest. `cat.loadAll` is
             // only ever set when there's actually more to fetch - see api.ts's sectionsToCategories.
             category={cat.loadAll ? cat : undefined}
+            resume={cat.id === CONTINUE_CATEGORY_ID ? resumeInfo : undefined}
+            ranked={cat.id === TOP_TEN_CATEGORY_ID}
             lang={lang}
             homeHandle={homeHandle}
             onSelect={onSelectMovie}
@@ -426,6 +520,7 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
       {railRow >= 0 && (
         <LinearGradient pointerEvents="none" colors={TOP_EDGE_COLORS} locations={TOP_EDGE_STOPS} style={styles.topEdge} />
       )}
+      <Clock lang={lang} active={active} />
     </View>
   );
 });
@@ -461,8 +556,14 @@ const CategoryRow = React.memo(function CategoryRow({
   wide = false,
   openIndex,
   onCardOpenFocus,
+  resume,
+  ranked = false,
 }: {
   wide?: boolean;
+  // The "continue watching" row: how far each item got, by position.
+  resume?: ResumeInfo[];
+  // The top ten row: a big numeral before each poster.
+  ranked?: boolean;
 
   openIndex: number | null;
   onCardOpenFocus: (row: number, index: number, focused: boolean) => void;
@@ -475,7 +576,7 @@ const CategoryRow = React.memo(function CategoryRow({
   onSelect: (movie: Movie) => void;
   onOpenCategory: (category: Category) => void;
   rowIndex: number;
-  onRowFocusChange: (rowIndex: number, movie: Movie) => void;
+  onRowFocusChange: (rowIndex: number, movie: Movie, card: number) => void;
   onRowLayout: (rowIndex: number, e: { nativeEvent: { layout: { y: number } } }) => void;
   // See ROW_REVEAL_RADIUS's own comment - every row stays mounted regardless (needed for
   // reliable navigation, matching BrowseScreen's own identical reasoning), only each row's own
@@ -531,7 +632,9 @@ const CategoryRow = React.memo(function CategoryRow({
   const windowStart = wide ? WIDE_WINDOW_START : ROW_WINDOW_START;
   const [builtCards, setBuiltCards] = useState(() => (windowed ? Math.min(items.length, windowStart) : items.length));
   useEffect(() => {
-    setBuiltCards(windowed ? Math.min(items.length, windowStart) : items.length);
+    // Never fewer than already built: the row's list can grow or shrink by one while focus is far
+    // along it (continue watching), and dropping the focused card would lose focus.
+    setBuiltCards((n) => (windowed ? Math.min(items.length, Math.max(n, windowStart)) : items.length));
   }, [windowed, items.length, windowStart]);
   const builtCardsRef = useRef(builtCards);
   builtCardsRef.current = builtCards;
@@ -551,7 +654,8 @@ const CategoryRow = React.memo(function CategoryRow({
   // is built so far - the strip builds its cards a few at a time, and measuring the built part
   // made the outline leave the row's start long before the real end.
   const viewW = useRef(0);
-  const step = wide ? WIDE_STEP : RAIL_STEP;
+  const lead = ranked ? RANK_LEAD : 0;
+  const step = wide ? WIDE_STEP : RAIL_STEP + lead;
   const cardCount = items.length + (hasMore ? 1 : 0);
   const maxScrollX = useCallback(
     () => Math.max(0, spacing.contentStart - spacing.sidebarWidth + cardCount * step + STRIP_PAD_RIGHT - viewW.current),
@@ -567,11 +671,11 @@ const CategoryRow = React.memo(function CategoryRow({
       let x = Math.min(target, maxScrollX());
       // Never let the outline (and the card under it) run past the screen's right edge.
       const cardW = wide ? WIDE_W : RAIL_POSTER_W;
-      const maxFrame = Math.max(0, viewW.current - (spacing.contentStart - spacing.sidebarWidth + RAIL_CARD_MARGIN) - cardW - s(12));
+      const maxFrame = Math.max(0, viewW.current - (spacing.contentStart - spacing.sidebarWidth + RAIL_CARD_MARGIN + lead) - cardW - s(12));
       if (target - x > maxFrame) x = target - maxFrame;
       return { x, frame: target - x };
     },
-    [step, maxScrollX, wide]
+    [step, maxScrollX, wide, lead]
   );
   // At the row's end a card opens to the LEFT - the cards before it slide left and everything after
   // it, "View more" included, stays where it is - but only when the outline has moved far enough
@@ -634,9 +738,14 @@ const CategoryRow = React.memo(function CategoryRow({
     if (blurTimer.current) clearTimeout(blurTimer.current);
     blurTimer.current = null;
     if (focused) setRowFocused(true);
-    else blurTimer.current = setTimeout(() => setRowFocused(false), 60);
+    else
+      blurTimer.current = setTimeout(() => {
+        setRowFocused(false);
+        counterRef.current?.(null);
+      }, 60);
   }, []);
   const focusIdxRef = useRef<number | null>(null);
+  const counterRef = useRef<((position: number | null) => void) | null>(null);
   const lastFrameX = useRef(0);
   const lastStripX = useRef(0);
 
@@ -671,12 +780,13 @@ const CategoryRow = React.memo(function CategoryRow({
       noteFocus(focused);
       if (focused) focusIdxRef.current = index;
       if (!focused) return;
+      counterRef.current?.(index + 1);
       // One smooth, animated scroll that keeps the focused card at the row's start - in place of
       // Android's own instant jump to the focused child (scrollsChildToFocus is off below), the
       // same fix the vertical list already has; the jump-then-settle was what made moving along a
       // row feel choppy.
       followFocus(index);
-      onRowFocusChange(rowIndex, items[index]);
+      onRowFocusChange(rowIndex, items[index], index);
       if (index >= builtCardsRef.current - ROW_WINDOW_AHEAD) {
         setBuiltCards((n) => Math.min(items.length, n + ROW_WINDOW_STEP));
       }
@@ -709,6 +819,7 @@ const CategoryRow = React.memo(function CategoryRow({
           request. */}
       <View style={styles.railTitleRow}>
         <Text style={styles.railTitle}>{title}</Text>
+        <RowCounter setterRef={counterRef} total={items.length} lang={lang} />
       </View>
       <View
         style={[styles.railClip, detached && stripHeight.current > 0 && { height: stripHeight.current }]}
@@ -728,7 +839,10 @@ const CategoryRow = React.memo(function CategoryRow({
           {items.slice(0, builtCards).map((movie, i) => (
             wide ? (
               <WideCard
-                key={movie.id}
+                // By position in "continue watching": its order changes after every play, and moving the
+                // focused card's native view would drop focus - the views stay, their titles change.
+                key={resume ? `slot${i}` : movie.id}
+                resume={resume?.[i]}
                 ref={cardRefs[i]}
                 movie={movie}
                 lang={lang}
@@ -746,7 +860,12 @@ const CategoryRow = React.memo(function CategoryRow({
                 ringHidden
               />
             ) : (
-            <Animated.View key={movie.id} style={{ transform: [{ translateX: shifts.current[i] }] }}>
+            <Animated.View key={movie.id} style={[ranked && styles.rankedCard, { transform: [{ translateX: shifts.current[i] }] }]}>
+            {ranked && (
+              <Text allowFontScaling={false} numberOfLines={1} style={[styles.rank, i === 0 && styles.rankFirst, i >= 9 && styles.rankTen]}>
+                {i + 1}
+              </Text>
+            )}
             <MovieCard
               ref={cardRefs[i]}
               movie={movie}
@@ -778,6 +897,7 @@ const CategoryRow = React.memo(function CategoryRow({
               onPress={handleOpenMore}
               onFocusChange={(f) => {
                 noteFocus(f);
+                if (f) counterRef.current?.(null);
                 if (f) focusIdxRef.current = items.length;
                 if (f) followFocus(items.length);
               }}
@@ -801,7 +921,7 @@ const CategoryRow = React.memo(function CategoryRow({
               lang={lang}
               width={RAIL_PANEL_W}
               height={RAIL_POSTER_H}
-              left={spacing.contentStart - spacing.sidebarWidth + panelIndex * RAIL_STEP + RAIL_CARD_MARGIN - (panelLeft ? RAIL_PANEL_W - RAIL_POSTER_W : 0)}
+              left={spacing.contentStart - spacing.sidebarWidth + panelIndex * step + lead + RAIL_CARD_MARGIN - (panelLeft ? RAIL_PANEL_W - RAIL_POSTER_W : 0)}
               top={RAIL_PAD_TOP}
               opacity={panelOpacity}
               onReady={startOpen}
@@ -810,7 +930,7 @@ const CategoryRow = React.memo(function CategoryRow({
           )}
         </Animated.View>
         {rowFocused && !detached && (
-          <Animated.View pointerEvents="none" style={[styles.frameSlot, { transform: [{ translateX: frameX }] }]}>
+          <Animated.View pointerEvents="none" style={[styles.frameSlot, ranked && styles.frameSlotRanked, { transform: [{ translateX: frameX }] }]}>
             {wide ? (
               <View style={{ width: WIDE_W, height: WIDE_H }}>
                 <FocusRing visible radius={s(14)} />
@@ -834,6 +954,19 @@ const CategoryRow = React.memo(function CategoryRow({
   );
 });
 
+// "3 من 20" beside a row's title while focus is in it. Its own state, so a press along the row redraws
+// this one line and not the row.
+function RowCounter({ setterRef, total, lang }: { setterRef: React.MutableRefObject<((position: number | null) => void) | null>; total: number; lang: Lang }) {
+  const [position, setPosition] = useState<number | null>(null);
+  useEffect(() => {
+    setterRef.current = setPosition;
+    return () => {
+      setterRef.current = null;
+    };
+  }, [setterRef]);
+  if (position == null || position > total) return null;
+  return <Text style={styles.railCounter}>{lang === "ar" ? `${position} من ${total}` : `${position} of ${total}`}</Text>;
+}
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
@@ -863,6 +996,22 @@ const styles = StyleSheet.create({
   frameSlot: { position: "absolute", left: spacing.contentStart - spacing.sidebarWidth + RAIL_CARD_MARGIN, top: RAIL_PAD_TOP },
   posterSlot: { position: "absolute", left: 0, top: 0, width: RAIL_POSTER_W, height: RAIL_POSTER_H },
   panelSlot: { position: "absolute", left: 0, top: 0, width: RAIL_PANEL_W, height: RAIL_POSTER_H },
+  frameSlotRanked: { left: spacing.contentStart - spacing.sidebarWidth + RAIL_CARD_MARGIN + RANK_LEAD },
+  rankedCard: { paddingLeft: RANK_LEAD },
+  rank: {
+    position: "absolute",
+    left: 0,
+    top: Math.round(RAIL_POSTER_H - RANK_ASCENT * RANK_SIZE) - s(4),
+    width: RANK_BOX_W,
+    textAlign: "right",
+    color: "#4b4b53",
+    fontSize: RANK_SIZE,
+    fontFamily: font.black,
+    includeFontPadding: false,
+  },
+  rankFirst: { color: "#fff" },
+  rankTen: { fontSize: RANK_SIZE_TEN, top: Math.round(RAIL_POSTER_H - RANK_ASCENT * RANK_SIZE_TEN) - s(4) },
+  railCounter: { color: "rgba(255,255,255,0.5)", fontSize: fs(14), fontFamily: font.semiBold, marginLeft: s(4) },
   panelSlotLeft: { left: RAIL_POSTER_W - RAIL_PANEL_W },
   railTitle: { color: "#fff", fontSize: fs(20), fontFamily: font.bold, letterSpacing: 0.2 },
   // paddingLeft here is contentStart *minus* the sidebarWidth railClip's own marginLeft above

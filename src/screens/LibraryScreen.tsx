@@ -14,6 +14,7 @@ import PageTitle from "../components/PageTitle";
 import { s, fs } from "../scale";
 import { Lang, pickText, t } from "../i18n";
 import { loadWatchProgressMap, type WatchProgressEntry } from "../watchProgress";
+import { buildContinueItems, continueLeft, continueWhere, type ContinueItem } from "../continueWatching";
 import { useSeasonArt } from "../seasonArt";
 import { useSidebarHomeHandle, registerLibraryEntry } from "../focusRefs";
 import { useContentLang } from "../contentLang";
@@ -30,14 +31,6 @@ interface Props {
   // v259: titles are removed from here (an "Edit" mode), not from the title's own page.
   onRemoveFromHistory: (movieId: string) => void;
   onRemoveFromList: (movie: Movie) => void;
-}
-
-interface ContinueItem {
-  movie: Movie;
-  fraction: number | null;
-  remainingMin: number | null;
-  season?: number;
-  episode?: number;
 }
 
 const CONTINUE_W = s(340);
@@ -60,35 +53,7 @@ function LibraryScreen({ lang, watchLater, history, lastEpisodes, active, onSele
     loadWatchProgressMap().then((map) => setProgress({ ...map }));
   }, [active]);
 
-  const continueItems = useMemo<ContinueItem[]>(() => {
-    const out: ContinueItem[] = [];
-    for (const movie of history) {
-      if (movie.type === "series") {
-        const p = progress[`series:${movie.id}`];
-        const last = lastEpisodes[movie.id];
-        if (!p && !last) continue;
-        const [seasonFromLast, episodeFromLast] = (last ?? "").split(":").map((n) => Number(n));
-        const fraction = p && p.durationSeconds > 0 ? Math.min(1, p.positionSeconds / p.durationSeconds) : null;
-        out.push({
-          movie,
-          fraction,
-          remainingMin: p && p.durationSeconds > 0 ? Math.max(0, Math.round((p.durationSeconds - p.positionSeconds) / 60)) : null,
-          season: p?.season ?? (Number.isFinite(seasonFromLast) ? seasonFromLast : undefined),
-          episode: p?.episode ?? (Number.isFinite(episodeFromLast) ? episodeFromLast : undefined),
-        });
-      } else {
-        const p = progress[movie.id];
-        if (!p || !(p.durationSeconds > 0)) continue;
-        out.push({
-          movie,
-          fraction: Math.min(1, p.positionSeconds / p.durationSeconds),
-          remainingMin: Math.max(1, Math.round((p.durationSeconds - p.positionSeconds) / 60)),
-        });
-      }
-      if (out.length >= 20) break;
-    }
-    return out;
-  }, [history, progress, lastEpisodes]);
+  const continueItems = useMemo<ContinueItem[]>(() => buildContinueItems(history, progress, lastEpisodes), [history, progress, lastEpisodes]);
 
   // The season each series was left on: from "continue watching", else the last episode played.
   const seasonOf = useMemo(() => {
@@ -288,16 +253,9 @@ const ContinueCard = React.memo(function ContinueCard({
   last?: boolean;
 }) {
   const clang = useContentLang();
-  const { movie, fraction, remainingMin, season, episode } = item;
-  const ar = lang === "ar";
-  const where =
-    season != null && episode != null ? (ar ? `الموسم ${season} • الحلقة ${episode}` : `Season ${season} • Episode ${episode}`) : null;
-  const left =
-    fraction != null && fraction >= 0.98
-      ? ar ? "شوهدت" : "Watched"
-      : remainingMin != null
-        ? ar ? `متبقي ${remainingMin} د` : `${remainingMin} min left`
-        : null;
+  const { movie, fraction } = item;
+  const where = continueWhere(item, lang);
+  const left = continueLeft(item, lang);
   return (
     <Focusable ref={setRef} nextFocusDown={downHandle} nextFocusUp={upHandle} onPress={() => onSelect(movie)} trapRight={last} nextFocusLeft={leftHandle} style={styles.continueCard} scaleTo={1} focusRadius={s(12)}>
       {(focused: boolean) => (
@@ -314,7 +272,7 @@ const ContinueCard = React.memo(function ContinueCard({
               />
               {editing ? (
                 <View style={[styles.continuePlay, styles.removeBadge, focused && styles.removeBadgeFocused]} pointerEvents="none">
-                  <X size={s(18)} color="#fff" strokeWidth={3} />
+                  <X size={s(18)} color={focused ? "#000" : "#fff"} strokeWidth={3} />
                 </View>
               ) : focused ? (
                 <View style={styles.continuePlay} pointerEvents="none">
@@ -426,13 +384,13 @@ const styles = StyleSheet.create({
   pageTitleRowEdit: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingRight: s(40) },
   editTouch: {},
   editBtn: { flexDirection: "row", alignItems: "center", gap: s(8), height: s(40), paddingHorizontal: s(18), borderRadius: radius.button, backgroundColor: button.rest },
-  editBtnOn: { backgroundColor: "#e50914" },
+  editBtnOn: { backgroundColor: button.selected },
   editBtnFocused: { backgroundColor: button.focused },
   editText: { color: "#fff", fontSize: fs(14), fontFamily: font.semiBold, includeFontPadding: false },
   editTextFocused: { color: "#000" },
   editHint: { color: colors.textMuted, fontSize: fs(13), fontFamily: font.regular, marginLeft: spacing.contentStart, marginTop: -s(8), marginBottom: s(8) },
-  removeBadge: { backgroundColor: "rgba(229,9,20,0.85)" },
-  removeBadgeFocused: { backgroundColor: "#e50914", transform: [{ scale: 1.1 }] },
+  removeBadge: { backgroundColor: "rgba(0,0,0,0.7)" },
+  removeBadgeFocused: { backgroundColor: "#fff", transform: [{ scale: 1.1 }] },
   railBlock: { marginBottom: s(22) },
   railTitleRow: { flexDirection: "row", alignItems: "center", gap: s(10), marginLeft: spacing.contentStart, marginBottom: s(2) },
   railTitleBar: { width: s(4), height: s(17), borderRadius: 3, backgroundColor: "#fff" },

@@ -364,3 +364,10 @@ export function upcomingLabel(airDate: string | null | undefined, lang: Lang, ki
   if (lang !== "ar") return `Coming ${formatted}`;
   return kind === "season" ? `قادم في ${formatted}` : `قادمة - ${formatted}`;
 }
+
+export function seasonCountLabel(n: number, lang: Lang): string {
+  if (lang !== "ar") return `${n} ${n === 1 ? "Season" : "Seasons"}`;
+  if (n === 1) return "موسم واحد";
+  if (n === 2) return "موسمان";
+  return n <= 10 ? `${n} مواسم` : `${n} موسماً`;
+}

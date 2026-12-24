@@ -1069,6 +1069,8 @@ export default function App() {
                       ref={homeRef}
                       heroMovies={homeHero}
                       categories={homeCategories}
+                      history={historyItems}
+                      lastEpisodes={lastEpisodes}
                       lang={lang}
                       onSelectMovie={setSelectedMovie}
                       onPlayMovie={playFromHome}
