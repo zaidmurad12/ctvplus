@@ -222,6 +222,7 @@ const GENRE_NAMES: Record<string, string> = {
 // whole string as one unit.
 const COUNTRY_NAMES: Record<string, string> = {
   "United States of America": "الولايات المتحدة",
+  "United States": "الولايات المتحدة",
   "United Kingdom": "المملكة المتحدة",
   France: "فرنسا",
   Germany: "ألمانيا",
@@ -292,6 +293,17 @@ export function ageRatingDescription(raw: string, lang: Lang): string {
   return entry ? entry[lang] : raw;
 }
 
+// The age limit in one short word: "+13" rather than the American code. The mark keeps "+" on the
+// number's left in Arabic. A code without an age stays as it is.
+const AGE_LIMITS: Record<string, number> = { "TV-Y7": 7, "PG-13": 13, "TV-14": 14, R: 17, "TV-MA": 17, "NC-17": 18, "18+": 18 };
+const ALL_AGES = ["G", "TV-Y", "TV-G"];
+export function ageLimitText(raw: string, lang: Lang): string {
+  const code = raw.trim().toUpperCase();
+  if (ALL_AGES.includes(code)) return lang === "ar" ? "للجميع" : "All ages";
+  const age = AGE_LIMITS[code] ?? /^\+?(\d{1,2})\+?$/.exec(code)?.[1];
+  return age ? (lang === "ar" ? `\u200E+${age}` : `${age}+`) : raw;
+}
+
 // A second, advisory line for the in-player age-rating banner, by severity tier.
 const ADVISORY = {
   all: { ar: "مناسب للمشاهدة مع العائلة", en: "Suitable for family viewing" },
@@ -339,6 +351,9 @@ export function ageRatingColor(raw: string): string {
 const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const MONTHS_AR = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
 
+const DAYS_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const DAYS_AR = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+
 export function formatDate(iso: string, lang: Lang): string | null {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return null;
@@ -351,9 +366,9 @@ export function formatDate(iso: string, lang: Lang): string | null {
 
 // An episode/season only ever gets imported once aired or airing within a week (see
 // AIR_DATE_IMPORT_HORIZON_DAYS in bootstrap-importer.mjs) - a future airDate here specifically
-// means "announced and imported, but not aired yet": its day ("28 ديسمبر") and how far off it is
-// ("بعد يومين"). Null for a date that is missing or past.
-export function airDateParts(airDate: string | null | undefined, lang: Lang, now = new Date()): { date: string; away: string } | null {
+// means "announced and imported, but not aired yet": its day (28), month, weekday
+// and how far off it is ("بعد يومين"). Null for a date that is missing or past.
+export function airDateParts(airDate: string | null | undefined, lang: Lang, now = new Date()): { day: number; month: string; weekday: string; away: string } | null {
   if (!airDate) return null;
   const day = new Date(airDate);
   if (isNaN(day.getTime()) || day.getTime() <= now.getTime()) return null;
@@ -361,7 +376,6 @@ export function airDateParts(airDate: string | null | undefined, lang: Lang, now
   const days = Math.round((Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
   const ar = lang === "ar";
   const month = (ar ? MONTHS_AR : MONTHS_EN)[day.getUTCMonth()];
-  const year = day.getUTCFullYear() === now.getFullYear() || days < 60 ? "" : ` ${day.getUTCFullYear()}`;
   const away =
     days <= 0 ? (ar ? "اليوم" : "Today")
     : days === 1 ? (ar ? "غدًا" : "Tomorrow")
@@ -369,7 +383,7 @@ export function airDateParts(airDate: string | null | undefined, lang: Lang, now
     : days === 2 ? "بعد يومين"
     : days <= 10 ? `بعد ${days} أيام`
     : `بعد ${days} يومًا`;
-  return { date: ar ? `${day.getUTCDate()} ${month}${year}` : `${month} ${day.getUTCDate()}${year}`, away };
+  return { day: day.getUTCDate(), month, weekday: (ar ? DAYS_AR : DAYS_EN)[day.getUTCDay()], away };
 }
 
 export function seasonCountLabel(n: number, lang: Lang): string {

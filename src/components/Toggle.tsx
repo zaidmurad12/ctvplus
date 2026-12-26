@@ -6,7 +6,7 @@ import { s } from "../scale";
 export const ON_GREEN = "#34C759";
 
 // The app's one on/off switch: green with the knob at the end when on, grey when off. Both read on a
-// black page, on the player menu's grey card and on a white focused row alike.
+// black page, and on a white one (a focused row, the player menu's card) alike.
 function Toggle({ value }: { value: boolean }) {
   return (
     <View style={[styles.track, value && styles.trackOn]}>

@@ -1,7 +1,7 @@
 import React, { startTransition, useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, Image, ScrollView, StyleSheet, Dimensions, ActivityIndicator, Animated, findNodeHandle, NativeEventEmitter, NativeModules } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
-import { Play, Plus, Check, Languages, Scissors } from "lucide-react-native";
+import { Play, Plus, Check, Languages } from "lucide-react-native";
 import type { Movie, Season, Episode, StreamServer, SubtitleTrack, SourceVersion, PlaybackMapping } from "../api";
 import { rememberSeasonArt } from "../seasonArt";
 import { findSourceVersions, posterUrl, fetchCollection, fetchMovieDetail, fetchShowDetail, fetchEpisodePlayback, fetchCinemanaMoviePlayback, fetchCeeMoviePlayback, findCinemanaMatch, findCeeMatch, bestQualityLabel } from "../api";
@@ -20,6 +20,7 @@ import { s, fs } from "../scale";
 import { seasonCountLabel, Lang, pickText, t, genreName, countryName, formatDate, airDateParts } from "../i18n";
 import type { SelectedPerson } from "./PersonScreen";
 import LogoImage from "../components/LogoImage";
+import TitleMarks, { hasMarks } from "../components/TitleMarks";
 import UpcomingDate from "../components/UpcomingDate";
 import EpisodeCardFace from "../components/EpisodeCardFace";
 import SeasonPicker from "../components/SeasonPicker";
@@ -739,36 +740,8 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
                   <Text style={styles.meta}>{String(fact)}</Text>
                 </React.Fragment>
               ))}
-            {!!movie.ageRating && (
-              <View style={styles.ageBadge}>
-                <Text style={styles.ageBadgeText}>{movie.ageRating}</Text>
-              </View>
-            )}
-            {/* The source marks scenes it skips for family viewing - a plain scissors beside the age rating. */}
-            {!!movie.hasFamilyFilter && (
-              <View style={styles.familyBadge}>
-                <Scissors size={s(15)} color="#fff" strokeWidth={2.4} />
-              </View>
-            )}
-            {!!movie.quality && (
-              <View style={styles.qualityBadge}>
-                <Text style={styles.qualityBadgeText}>{movie.quality}</Text>
-              </View>
-            )}
-            {/* A franchise entry's place in it. */}
-            {!!movie.partNumber && (
-              <View style={styles.partBadgeHero}>
-                <Text style={styles.partBadgeHeroText}>{movie.partNumber}</Text>
-              </View>
-            )}
-            {!!movie.rating && (
-              <>
-                <View style={styles.imdbBadge}>
-                  <Text style={styles.imdbBadgeText}>IMDb</Text>
-                </View>
-                <Text style={styles.factRating}>{movie.rating}</Text>
-              </>
-            )}
+            {hasMarks(movie) && <View style={styles.metaDot} />}
+            <TitleMarks movie={movie} lang={lang} size={14} />
           </View>
 
           <Text numberOfLines={movie.type === "series" ? 2 : 3} style={styles.story}>{pickText(movie.storyAr, movie.storyEn, clang)}</Text>
@@ -904,7 +877,7 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
             {activeSeason && activeSeason.episodes.length === 0 ? (
               <View style={styles.emptySeasonBox}>
                 {airDateParts(activeSeason.airDate, lang) ? (
-                  <UpcomingDate airDate={activeSeason.airDate} lang={lang} large />
+                  <UpcomingDate airDate={activeSeason.airDate} lang={lang} />
                 ) : (
                   <Text style={styles.emptySeasonText}>{lang === "ar" ? "لا توجد حلقات بعد" : "No episodes yet"}</Text>
                 )}
@@ -1502,29 +1475,8 @@ const styles = StyleSheet.create({
   metaDot: { width: s(3), height: s(3), borderRadius: s(2), backgroundColor: "rgba(255,255,255,0.45)" },
   endsAt: { alignSelf: "flex-start", color: colors.textSecondary, fontSize: fs(13), fontFamily: font.semiBold, includeFontPadding: false },
   metaRow: { flexDirection: "row", gap: s(9), flexWrap: "wrap", alignItems: "center" },
-  ageBadge: { borderWidth: 1.5, borderColor: "rgba(255,255,255,0.5)", borderRadius: 4, paddingHorizontal: s(6), paddingVertical: s(1) },
-  ageBadgeText: { color: "#fff", fontSize: fs(11), fontFamily: font.black },
-  // Same box as ageBadge, with a solid white frame - the work's best available resolution, right after the age rating.
-  qualityBadge: { borderWidth: 1.5, borderColor: "#fff", borderRadius: 4, paddingHorizontal: s(6), paddingVertical: s(1) },
-  familyBadge: { alignItems: "center", justifyContent: "center", paddingHorizontal: s(2) },
-  qualityBadgeText: { color: "#fff", fontSize: fs(11), fontFamily: font.black },
-  // Matches ageBadge's own bordered-pill look (right above) rather than the poster-corner
-  // partBadge's flush-tag treatment - this one sits inline among other plain-bordered meta
-  // badges in running text, not overlaid on an image corner, so it reads as one deliberate family
-  // of badges instead of a mismatched solid-circle sticker dropped into a text row.
-  partBadgeHero: {
-    borderWidth: 1.5,
-    borderColor: "rgba(255,255,255,0.5)",
-    borderRadius: s(6),
-    paddingHorizontal: s(8),
-    paddingVertical: s(2),
-  },
-  partBadgeHeroText: { color: "#fff", fontSize: fs(12), fontFamily: font.black },
   meta: { color: colors.textSecondary, fontSize: fs(13), fontFamily: font.bold },
   story: { color: colors.textSecondary, fontSize: fs(14), lineHeight: fs(21), maxWidth: s(760), fontFamily: font.semiBold },
-  imdbBadge: { backgroundColor: colors.imdbYellow, borderRadius: 3, paddingHorizontal: s(5), paddingVertical: s(1) },
-  imdbBadgeText: { color: "#000", fontSize: fs(9), fontFamily: font.black },
-  factRating: { color: "#fff", fontSize: fs(13), fontFamily: font.black },
   buttonsRow: { flexDirection: "row", alignItems: "center", gap: s(12), marginTop: s(12) },
   detailBtn: {
     flexDirection: "row",

@@ -4,8 +4,9 @@ import type { Movie } from "../api";
 import { posterUrl } from "../api";
 import ComingSoonBadge from "./ComingSoonBadge";
 import LogoImage from "./LogoImage";
+import { ImdbRating } from "./TitleMarks";
 import type { ResumeInfo } from "./MovieCard";
-import { colors, font } from "../theme";
+import { font } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, genreName, pickText, episodeCountLabel, seasonCountLabel, t } from "../i18n";
 import { useContentLang } from "../contentLang";
@@ -64,10 +65,7 @@ export default function TitleInfo({ movie, lang, logoHeight, storyLines = 2, res
         {!!movie.rating && (
           <>
             <View style={styles.metaDot} />
-            <View style={styles.imdb}>
-              <Text style={styles.imdbText}>IMDb</Text>
-            </View>
-            <Text style={styles.rating}>{movie.rating.toFixed(1)}</Text>
+            <ImdbRating rating={movie.rating} size={16} />
           </>
         )}
       </View>
@@ -98,8 +96,5 @@ const styles = StyleSheet.create({
   resumeFill: { height: "100%", borderRadius: s(2), backgroundColor: "#fff" },
   resumeLeft: { color: "rgba(255,255,255,0.72)", fontSize: fs(15), fontFamily: font.semiBold, includeFontPadding: false },
   metaDot: { width: s(4), height: s(4), borderRadius: s(2), backgroundColor: "rgba(255,255,255,0.5)" },
-  imdb: { backgroundColor: colors.imdbYellow, borderRadius: 4, paddingHorizontal: s(6), paddingVertical: 1 },
-  imdbText: { color: "#000", fontSize: fs(11), fontFamily: font.black },
-  rating: { color: "#fff", fontSize: fs(16), fontFamily: font.black },
   story: { color: "rgba(255,255,255,0.8)", fontSize: fs(16), lineHeight: fs(27), fontFamily: font.regular },
 });

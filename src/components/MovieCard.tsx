@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { View, Text, Image, StyleSheet, Animated } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
 import LogoImage from "./LogoImage";
+import { ImdbRating } from "./TitleMarks";
 import ComingSoonBadge from "./ComingSoonBadge";
 import type { Movie } from "../api";
 import { posterUrl } from "../api";
@@ -10,7 +11,7 @@ import Focusable from "./Focusable";
 import FocusRing from "./FocusRing";
 import { colors, font } from "../theme";
 import { s, fs } from "../scale";
-import { Lang, genreName, seasonCountLabel, pickText, t } from "../i18n";
+import { Lang, ageLimitText, genreName, seasonCountLabel, pickText, t } from "../i18n";
 import { useContentLang } from "../contentLang";
 
 const CARD_WIDTH = s(144);
@@ -113,9 +114,7 @@ const styles = StyleSheet.create({
   panelInfo: { position: "absolute", left: 0, right: 0, bottom: 0, padding: s(16), gap: s(7) },
   panelTitle: { color: "#fff", fontSize: fs(24), fontFamily: font.bold, textTransform: "uppercase" },
   panelMeta: { flexDirection: "row", alignItems: "center", gap: s(8), overflow: "hidden" },
-  panelRating: { color: "#fff", fontSize: fs(13), fontFamily: font.bold },
-  panelAge: { borderWidth: 1.5, borderColor: "rgba(255,255,255,0.6)", borderRadius: 4, paddingHorizontal: s(5) },
-  panelAgeText: { color: "#fff", fontSize: fs(10), fontFamily: font.bold },
+  panelAge: { color: "#fff", fontSize: fs(12), fontFamily: font.extraBold },
   panelDot: { width: s(3), height: s(3), borderRadius: s(2), backgroundColor: "rgba(255,255,255,0.55)" },
   panelFacts: { flexShrink: 1, color: "rgba(255,255,255,0.82)", fontSize: fs(12.5), fontFamily: font.semiBold },
   // Split evenly (not marginRight-only) so the *first* card in a row also gets a buffer on
@@ -165,10 +164,7 @@ const styles = StyleSheet.create({
   title: { color: colors.textSecondary, fontSize: fs(13), fontFamily: font.semiBold, marginTop: s(8) },
   titleFocused: { color: "#fff" },
   titleBig: { fontSize: fs(16) },
-  // paddingVertical: 1 previously made this read as tall/bulky relative to its own text.
-  imdbBadge: { backgroundColor: colors.imdbYellow, borderRadius: 3, paddingHorizontal: s(4), paddingVertical: 0 },
-  imdbBadgeText: { color: "#000", fontSize: fs(8), fontFamily: font.black, letterSpacing: 0.2, lineHeight: fs(11) },
-  imdbBadgeTextBig: { fontSize: fs(10), lineHeight: fs(13) },});
+});
 
 
 // The Movies/Series grid's open card: the title's landscape picture with its details over it, drawn
@@ -251,19 +247,8 @@ export const ExpandedPanel = React.memo(function ExpandedPanel({
           )}
           <View style={styles.panelMeta}>
             {!!movie.comingSoon && <ComingSoonBadge lang={lang} />}
-            {!!movie.rating && (
-              <>
-                <View style={styles.imdbBadge}>
-                  <Text style={[styles.imdbBadgeText, styles.imdbBadgeTextBig]}>IMDb</Text>
-                </View>
-                <Text style={styles.panelRating}>{movie.rating}</Text>
-              </>
-            )}
-            {!!movie.ageRating && (
-              <View style={styles.panelAge}>
-                <Text style={styles.panelAgeText}>{movie.ageRating}</Text>
-              </View>
-            )}
+            {!!movie.rating && <ImdbRating rating={movie.rating} size={13} />}
+            {!!movie.ageRating && <Text style={styles.panelAge}>{ageLimitText(movie.ageRating, lang)}</Text>}
             {/* One Text per fact with a dot between - joined into one string, Arabic and Latin
                 facts reorder each other (bidi) into an unreadable line. */}
             {[

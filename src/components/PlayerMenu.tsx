@@ -1,13 +1,13 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Animated, Easing, NativeEventEmitter, NativeModules, StyleSheet, Text, View } from "react-native";
 import { ChevronLeft, ChevronRight, Contrast, MonitorPlay, Scissors, Subtitles, Type } from "lucide-react-native";
-import { button, font } from "../theme";
+import { font } from "../theme";
 import Toggle, { ON_GREEN } from "./Toggle";
 import { s, fs } from "../scale";
 import type { Lang } from "../i18n";
 import { SUBTITLE_SIZES, type SubtitleSettings } from "../subtitleSettings";
 
-// v267: the player's settings as a wheel under the settings button. The current setting is a grey
+// v267: the player's settings as a wheel under the settings button. The current setting is a white
 // card - its value alone, between two arrows that change it (v307: no strip of choices); the two settings before and after it peek above and below, smaller and fainter. A rail on the side shows
 // where in the list it is.
 //   UP/DOWN turn the wheel, LEFT/RIGHT change the value (quality: OK applies - a reload), Back closes.
@@ -203,7 +203,7 @@ const PlayerMenu = React.forwardRef<PlayerMenuHandle, Props>(function PlayerMenu
           {renderSide(-1)}
           <View style={styles.card}>
             <View style={styles.cardTop}>
-              <current.Icon size={s(19)} color={current.iconColor ?? "#fff"} strokeWidth={2.2} />
+              <current.Icon size={s(19)} color={current.iconColor ?? "#000"} strokeWidth={2.2} />
               <Text numberOfLines={1} style={styles.cardLabel}>{current.label}</Text>
               {current.pending && (
                 <View style={styles.okChip}>
@@ -211,11 +211,11 @@ const PlayerMenu = React.forwardRef<PlayerMenuHandle, Props>(function PlayerMenu
                 </View>
               )}
               <View style={styles.flip}>
-                <ChevronLeft size={s(17)} color="#fff" strokeWidth={2.8} style={current.first ? styles.off : undefined} />
+                <ChevronLeft size={s(17)} color="#000" strokeWidth={2.8} style={current.first ? styles.off : undefined} />
                 <View style={styles.valueBox}>
                   {current.toggle != null ? <Toggle value={current.toggle} /> : <Text numberOfLines={1} style={styles.cardValue}>{current.value}</Text>}
                 </View>
-                <ChevronRight size={s(17)} color="#fff" strokeWidth={2.8} style={current.last ? styles.off : undefined} />
+                <ChevronRight size={s(17)} color="#000" strokeWidth={2.8} style={current.last ? styles.off : undefined} />
               </View>
             </View>
           </View>
@@ -236,7 +236,7 @@ const WHEEL_W = s(330);
 const styles = StyleSheet.create({
   wrap: { position: "absolute", left: s(32), top: MENU_TOP, flexDirection: "row", gap: s(12) },
   rail: { width: s(3), borderRadius: s(2), backgroundColor: "rgba(255,255,255,0.18)", marginVertical: s(4) },
-  railMark: { position: "absolute", left: 0, right: 0, borderRadius: s(2), backgroundColor: "#b4b4ba" },
+  railMark: { position: "absolute", left: 0, right: 0, borderRadius: s(2), backgroundColor: "#fff" },
   wheel: { width: WHEEL_W, alignItems: "center", gap: s(7) },
   side: { flexDirection: "row", alignItems: "center", gap: s(8), paddingHorizontal: s(12), backgroundColor: "rgba(20,20,22,0.72)" },
   sideNear: { width: WHEEL_W - s(24), height: s(38), borderRadius: s(11), opacity: 0.8 },
@@ -244,13 +244,13 @@ const styles = StyleSheet.create({
   sideLabel: { flex: 1, textAlign: "left", color: "#fff", fontSize: fs(12.5), fontFamily: font.semiBold, includeFontPadding: false },
   sideLabelFar: { fontSize: fs(11.5) },
   sideValue: { color: "#fff", fontSize: fs(12.5), fontFamily: font.bold, includeFontPadding: false },
-  card: { width: WHEEL_W, height: s(54), justifyContent: "center", paddingHorizontal: s(13), borderRadius: s(15), backgroundColor: button.selected },
+  card: { width: WHEEL_W, height: s(54), justifyContent: "center", paddingHorizontal: s(13), borderRadius: s(15), backgroundColor: "#fff" },
   cardTop: { flexDirection: "row", alignItems: "center", gap: s(10) },
-  cardLabel: { flex: 1, textAlign: "left", color: "#fff", fontSize: fs(15), fontFamily: font.extraBold, includeFontPadding: false },
+  cardLabel: { flex: 1, textAlign: "left", color: "#000", fontSize: fs(15), fontFamily: font.extraBold, includeFontPadding: false },
   flip: { flexDirection: "row", alignItems: "center", gap: s(2) },
   valueBox: { minWidth: s(74), alignItems: "center" },
-  cardValue: { textAlign: "center", color: "#fff", fontSize: fs(15), fontFamily: font.extraBold, includeFontPadding: false },
+  cardValue: { textAlign: "center", color: "#000", fontSize: fs(15), fontFamily: font.extraBold, includeFontPadding: false },
   off: { opacity: 0.25 },
-  okChip: { paddingHorizontal: s(6), height: s(20), borderRadius: s(5), backgroundColor: "#fff", justifyContent: "center" },
-  okText: { color: "#000", fontSize: fs(9.5), fontFamily: font.bold, includeFontPadding: false },
+  okChip: { paddingHorizontal: s(6), height: s(20), borderRadius: s(5), backgroundColor: "#000", justifyContent: "center" },
+  okText: { color: "#fff", fontSize: fs(9.5), fontFamily: font.bold, includeFontPadding: false },
 });

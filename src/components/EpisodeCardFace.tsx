@@ -6,7 +6,7 @@ import type { Episode } from "../api";
 import EpisodeArtwork from "./EpisodeArtwork";
 import { font } from "../theme";
 import { fs, s } from "../scale";
-import UpcomingDate from "./UpcomingDate";
+import { UpcomingOverlay } from "./UpcomingDate";
 import type { Lang } from "../i18n";
 import { durationText } from "../playTime";
 
@@ -42,9 +42,7 @@ export default function EpisodeCardFace({ ep, lang, backdrop, poster, showImage 
         </View>
       )}
       {!ep.hasPlayableStream && !playingNow && (
-        <View style={styles.soon}>
-          <UpcomingDate airDate={ep.airDate} lang={lang} />
-        </View>
+        <UpcomingOverlay airDate={ep.airDate} lang={lang} />
       )}
       {resolving ? (
         <View style={styles.overlay}>
@@ -61,7 +59,8 @@ export default function EpisodeCardFace({ ep, lang, backdrop, poster, showImage 
       )}
       {/* Over the focused card's veil, so they stay bright. */}
       <Text allowFontScaling={false} style={[styles.number, above]}>{ep.number}</Text>
-      {!!ep.duration && <Text style={[styles.duration, above]}>{durationText(ep.duration, lang)}</Text>}
+      {/* Not out yet: how far off it is stands here instead (see UpcomingOverlay). */}
+      {!!ep.duration && (ep.hasPlayableStream || playingNow) && <Text style={[styles.duration, above]}>{durationText(ep.duration, lang)}</Text>}
       {fraction != null && (
         <View style={styles.track}>
           <View style={[styles.fill, { width: `${Math.max(3, Math.min(100, Math.round(fraction * 100)))}%` }]} />
@@ -114,8 +113,6 @@ const styles = StyleSheet.create({
   fill: { height: "100%", borderRadius: s(3), backgroundColor: "#fff" },
   // A filled white disc, so the black tick reads over any picture.
   watched: { position: "absolute", top: s(8), right: s(8), width: s(22), height: s(22), borderRadius: s(11), backgroundColor: "#fff", alignItems: "center", justifyContent: "center" },
-  // Not out yet: the picture darkens and the date takes its middle, clear of the number below.
-  soon: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", paddingBottom: s(20), backgroundColor: "rgba(0,0,0,0.62)" },
   overlay: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.3)" },
   now: { position: "absolute", top: s(8), left: s(8), flexDirection: "row", alignItems: "center", gap: s(6), height: s(24), paddingHorizontal: s(9), borderRadius: s(12), backgroundColor: "#fff" },
   nowText: { color: "#000", fontSize: fs(11.5), fontFamily: font.bold, includeFontPadding: false },

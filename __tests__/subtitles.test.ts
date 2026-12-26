@@ -1,7 +1,7 @@
 import { loadSubtitleCues } from "../src/subtitleLoader";
 import { subtitleTracksInOrder } from "../src/subtitleSettings";
 import { durationText } from "../src/playTime";
-import { airDateParts } from "../src/i18n";
+import { ageLimitText, airDateParts } from "../src/i18n";
 import { fetchEntryExtras, fetchEpisodePlayback } from "../src/api";
 
 const track = (language: string, url: string) => ({ language, url, defaultOffsetMs: 0, defaultSpeed: 1 });
@@ -87,9 +87,13 @@ test("both sources' details fail: the video still starts, marked to be asked aga
 test("durations and coming dates", () => {
   expect([durationText("2h 2m", "ar"), durationText("47m", "ar"), durationText("1h 0m", "en"), durationText(undefined, "ar")]).toEqual(["2:02", "47 د", "1:00", undefined]);
   const now = new Date(2026, 11, 26, 15);
-  expect(airDateParts("2026-12-28T00:00:00.000Z", "ar", now)).toEqual({ date: "28 ديسمبر", away: "بعد يومين" });
+  expect(airDateParts("2026-12-28T00:00:00.000Z", "ar", now)).toEqual({ day: 28, month: "ديسمبر", weekday: "الاثنين", away: "بعد يومين" });
   expect(airDateParts("2026-12-27", "ar", now)?.away).toBe("غدًا");
-  expect(airDateParts("2027-01-02", "en", now)).toEqual({ date: "January 2", away: "In 7 days" });
-  expect(airDateParts("2027-04-02", "ar", now)?.date).toBe("2 أبريل 2027");
+  expect(airDateParts("2027-01-02", "en", now)).toEqual({ day: 2, month: "January", weekday: "Saturday", away: "In 7 days" });
   expect(airDateParts("2026-12-20", "ar", now)).toBeNull();
+});
+
+test("age limits in one word", () => {
+  expect(["PG-13", "TV-MA", "tv-g", "16", "PG"].map((c) => ageLimitText(c, "ar"))).toEqual(["\u200E+13", "\u200E+17", "للجميع", "\u200E+16", "PG"]);
+  expect(ageLimitText("R", "en")).toBe("17+");
 });
