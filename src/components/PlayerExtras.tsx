@@ -5,12 +5,13 @@ import EpisodeArtwork from "./EpisodeArtwork";
 import { font } from "../theme";
 import { fs, s } from "../scale";
 import type { Lang } from "../i18n";
-import { clockTime, secondsText } from "../playTime";
+import { clockTime, dayText, secondsText } from "../playTime";
+import { ClockFace } from "./Clock";
 import { episodeName } from "../nextEpisode";
 
-// v301: the time, and when what's playing will end - beside the play button, under the seek bar's
-// total time. The player re-renders it with its own progress; while paused (when the end keeps moving
-// away) it ticks by itself.
+// The clock beside the play button, under the seek bar's total time: the date and when what's playing
+// will end, then the time (v304: Home's own clock face). The player re-renders it with its own
+// progress; while paused (when the end keeps moving away) it ticks by itself.
 export function PlayerClock({ remaining, ticking, series, lang }: { remaining: number | null; ticking: boolean; series: boolean; lang: Lang }) {
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -20,10 +21,15 @@ export function PlayerClock({ remaining, ticking, series, lang }: { remaining: n
   }, [ticking]);
   const now = new Date();
   const ends = remaining != null && remaining > 0 ? clockTime(new Date(now.getTime() + remaining * 1000)) : null;
+  const { weekday, date } = dayText(now, lang);
   return (
     <View style={styles.clock} pointerEvents="none">
-      <Text style={styles.clockTime}>{clockTime(now)}</Text>
-      {!!ends && <Text style={styles.clockEnds}>{lang === "ar" ? `${series ? "تنتهي" : "ينتهي"} في ${ends}` : `Ends at ${ends}`}</Text>}
+      <ClockFace
+        now={now}
+        top={`${weekday} ${date}`}
+        bottom={ends && (lang === "ar" ? `${series ? "تنتهي" : "ينتهي"} في ${ends}` : `Ends at ${ends}`)}
+        lang={lang}
+      />
     </View>
   );
 }
@@ -69,9 +75,7 @@ export function NextEpisodeCard({ episode, movie, seconds, busy, showHint, lang,
 }
 
 const styles = StyleSheet.create({
-  clock: { position: "absolute", right: 0, top: 0, bottom: 0, justifyContent: "center", alignItems: "flex-end" },
-  clockTime: { color: "#fff", fontSize: fs(18), fontFamily: font.bold, includeFontPadding: false },
-  clockEnds: { color: "rgba(255,255,255,0.75)", fontSize: fs(14), fontFamily: font.semiBold, includeFontPadding: false },
+  clock: { position: "absolute", right: 0, top: 0, bottom: 0, justifyContent: "center" },
   card: { position: "absolute", right: s(48), width: s(440), height: s(124), flexDirection: "row", borderRadius: s(14), overflow: "hidden", backgroundColor: "#fff" },
   cardPicture: { width: s(190), height: "100%", backgroundColor: "#d4d4d8" },
   cardText: { flex: 1, justifyContent: "center", paddingHorizontal: s(16) },

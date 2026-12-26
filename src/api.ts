@@ -1633,6 +1633,8 @@ interface HomeSectionDto {
   // True when this row's own maxItems cap is hiding more matches - drives whether a CUSTOM/RULE
   // row's "View more" card appears at all (see sectionsToCategories below).
   hasMore: boolean;
+  // The admin's own "Top 10" row; empty items = hidden by the admin.
+  topTen?: boolean;
 }
 
 export interface MoviesResponse {
@@ -1672,6 +1674,7 @@ function sectionsToCategories(sections: HomeSectionDto[], builtIn: Record<string
       const items = section.items
         ? section.items.map((item) => (item.type === "show" ? mapShowSummary(item) : mapSummary(item)))
         : builtIn[section.kind] ?? [];
+      if (section.topTen) return { id: TOP_TEN_CATEGORY_ID, titleAr: section.titleAr, titleEn: section.titleEn, items: items.filter((m) => m.poster) };
       return {
         id: section.id,
         titleAr: section.titleAr,
@@ -1706,6 +1709,7 @@ function sectionsToCategories(sections: HomeSectionDto[], builtIn: Record<string
 export const COMING_SOON_CATEGORY_ID = "coming-soon";
 // v300: the ten most popular films, drawn with big numerals (see HomeScreen) under the first of the
 // admin's rows. Left out where a plain "popular" row already shows the same films.
+// v304: the admin can take it over (its titles, name and place - see homeSections.ts on the backend).
 export const TOP_TEN_CATEGORY_ID = "top-ten";
 
 export async function fetchMovies(source: "network" | "cache" = "network"): Promise<MoviesResponse> {
@@ -1754,7 +1758,7 @@ export async function fetchMovies(source: "network" | "cache" = "network"): Prom
     apiGet<ShowSummaryDto[]>(availableOnly ? withAvailable("/shows?sort=popularity&limit=20") : "/shows/popular"),
     apiGet<FeaturedItemDto[]>("/movies/featured"),
     // A failure here must never blank the home screen - no sections just means the four defaults.
-    apiGet<HomeSectionDto[]>(withAvailable("/home/sections")).then((res) => res.data).catch(() => [] as HomeSectionDto[]),
+    apiGet<HomeSectionDto[]>(withAvailable("/home/sections?topTen=true")).then((res) => res.data).catch(() => [] as HomeSectionDto[]),
     // The banner's own picks when the admin hasn't chosen any: always the newest *available*
     // titles (films and series together, by release date - the "Newest" row's own mix), whether or
     // not the "available only" setting is on.
@@ -1820,7 +1824,7 @@ export async function fetchMovies(source: "network" | "cache" = "network"): Prom
   if (source === "network") saveJson(storageKeys.homeCache, received);
   const serverRows = homeSections.length > 0 ? sectionsToCategories(homeSections, builtIn) : defaultCategories;
   const topTen = builtIn.POPULAR.filter((m) => m.poster && !m.comingSoon).slice(0, 10);
-  if (topTen.length === 10 && homeSections.length > 0 && !homeSections.some((sec) => sec.kind === "POPULAR")) {
+  if (topTen.length === 10 && homeSections.length > 0 && !homeSections.some((sec) => sec.topTen || sec.kind === "POPULAR")) {
     serverRows.splice(1, 0, { id: TOP_TEN_CATEGORY_ID, titleAr: "الأفلام العشرة الأكثر شعبية", titleEn: "Top 10 films", items: topTen });
   }
   return {

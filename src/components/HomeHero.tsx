@@ -1,49 +1,41 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, Image, StyleSheet, Animated, Dimensions, Easing, NativeModules, NativeEventEmitter } from "react-native";
+import { View, Text, Image, StyleSheet, Animated, Dimensions, Easing, NativeModules, NativeEventEmitter, findNodeHandle } from "react-native";
 import { sidebarFocus } from "../focusRefs";
 import LinearGradient from "react-native-linear-gradient";
-import ComingSoonBadge from "./ComingSoonBadge";
-import { Info, Play, Plus, Check } from "lucide-react-native";
+import { Info, Play, Plus, Check, ChevronLeft, ChevronRight } from "lucide-react-native";
 import type { Movie } from "../api";
 import { posterUrl } from "../api";
 import Focusable from "./Focusable";
-import LogoImage from "./LogoImage";
+import TitleInfo from "./TitleInfo";
+import { SIDE_FADE, SIDE_FADE_AT, BOTTOM_FADE, BOTTOM_FADE_AT } from "../fades";
+import { pushBackHandler } from "../backStack";
 import { colors, font, spacing } from "../theme";
 import { s, fs } from "../scale";
-import { Lang, genreName, pickText, t } from "../i18n";
-import { useContentLang } from "../contentLang";
+import { Lang, t } from "../i18n";
 
-// Home's big slider (the top of the page, scrolled away once focus moves down into the rows): the
+// Home's big slider (the whole page's background, replaced by the spotlight once focus moves down into the rows): the
 // featured title's wide picture filling most of the screen, its logo, facts and story on the left,
-// and one button - "عرض التفاصيل" - that opens its page. It moves to the next title every
-// ROTATE_MS, only while its button has focus (hidden, it would keep decoding full-size pictures
-// behind the rows).
+// and its buttons. It moves to the next title every ROTATE_MS - or by hand (v304): RIGHT past the last
+// button lands on the slide picker at the far end of the buttons' line, where left/right change the
+// slide, OK opens it, UP / Back (or LEFT on the first slide) go back to the buttons and DOWN goes on to
+// the rows.
 //
 // Sized from the screen itself (not s()), so it fills the same share of any TV.
 //
-// v255 (Apple TV style): the picture fills the whole screen, and Home pulls its first row UP onto
-// the picture's faded bottom (a negative margin on that row - see HomeScreen), so the row sits
-// right under the buttons instead of starting below a tall slider.
+// v304: it stays put and Home's rows move in a box over its faded bottom (see RowsPane). That box is
+// one poster row tall, so a focused row always sits right under the slider / spotlight.
 const WINDOW = Dimensions.get("window");
 export const HERO_HEIGHT = WINDOW.height;
-// Where the first row's title starts, from the top of the screen.
-export const FIRST_ROW_TOP = Math.round(WINDOW.height * 0.655);
+// Where the focused row's title starts, from the top of the screen: high enough for a whole poster row,
+// but never above the middle - with a large UI size the posters shrink instead (see HomeScreen).
+export const HOME_ROW_HEIGHT = s(336);
+export const FIRST_ROW_TOP = Math.round(Math.max(WINDOW.height * 0.56, Math.min(WINDOW.height * 0.655, WINDOW.height - HOME_ROW_HEIGHT)));
 const PICTURE_W = WINDOW.width;
 const PICTURE_H = Math.max(HERO_HEIGHT, Math.round((PICTURE_W * 9) / 16));
 const ROTATE_MS = 8000;
 const MAX_SLIDES = 8;
 const DOT = s(8);
 const DOT_ACTIVE_W = s(34);
-
-// Flat-ended "smootherstep" fades - a few straight segments read as visible steps on a TV panel.
-const SIDE_FADE = [
-  "rgba(0,0,0,1)", "rgba(0,0,0,0.997)", "rgba(0,0,0,0.977)", "rgba(0,0,0,0.931)", "rgba(0,0,0,0.855)", "rgba(0,0,0,0.754)",
-  "rgba(0,0,0,0.632)", "rgba(0,0,0,0.5)", "rgba(0,0,0,0.368)", "rgba(0,0,0,0.246)", "rgba(0,0,0,0.145)", "rgba(0,0,0,0.069)",
-  "rgba(0,0,0,0.023)", "rgba(0,0,0,0.003)", "rgba(0,0,0,0)", "rgba(0,0,0,0)",
-];
-const SIDE_FADE_AT = [0, 0.04, 0.08, 0.12, 0.16, 0.2, 0.24, 0.28, 0.32, 0.36, 0.4, 0.44, 0.48, 0.52, 0.56, 1];
-const BOTTOM_FADE = [...SIDE_FADE].reverse();
-const BOTTOM_FADE_AT = [0, 0.4, 0.44, 0.48, 0.52, 0.56, 0.6, 0.64, 0.68, 0.72, 0.76, 0.8, 0.83, 0.86, 0.88, 1];
 
 // Transparent -> about 30% black over ~s(150) above the first row, then holding to the bottom edge.
 const ROW_SHADE = ["rgba(0,0,0,0)", "rgba(0,0,0,0.06)", "rgba(0,0,0,0.16)", "rgba(0,0,0,0.26)", "rgba(0,0,0,0.3)"];
@@ -74,10 +66,11 @@ interface Props {
   shown: boolean;
 }
 
-type HeroButton = "play" | "details" | "save";
+type HeroButton = "play" | "details" | "save" | "pager";
+// A held key flips slides at this pace, not at the remote's repeat rate.
+const FLIP_MS = 260;
 
 function HomeHero({ movies, lang, active, onOpen, onPlay, savedIds, onToggleSave, buttonRef, nextFocusLeft, nextFocusDown, hasTVPreferredFocus, onFocusChange, shown }: Props) {
-  const clang = useContentLang();
   const visible = useRef(new Animated.Value(shown ? 1 : 0)).current;
   useEffect(() => {
     Animated.timing(visible, { toValue: shown ? 1 : 0, duration: shown ? 320 : 220, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
@@ -99,7 +92,14 @@ function HomeHero({ movies, lang, active, onOpen, onPlay, savedIds, onToggleSave
   const movie = slides[Math.min(index, slides.length - 1)];
   // v261: rotates whenever the slider is on screen (was only while its buttons had focus - it
   // stood still with the focus on the sidebar).
-  const rotating = active && shown && slides.length > 1;
+  const browsing = focusedButton === "pager";
+  const rotating = active && shown && slides.length > 1 && !browsing;
+  const focusPager = useCallback((f: boolean) => onButtonFocus("pager", f), [onButtonFocus]);
+  const [pagerHandle, setPagerHandle] = useState<number | undefined>(undefined);
+  const setPager = useCallback((node: View | null) => setPagerHandle(node ? findNodeHandle(node) ?? undefined : undefined), []);
+  const saveRef = useRef<View | null>(null);
+  // Which way the last change went (1: to the next slide) - the new slide comes in from that side.
+  const direction = useRef(1);
 
   // The picture crossfades once the next one has loaded (the old one stays underneath until then).
   const uriOf = (m?: Movie) => (m ? posterUrl(m.backdrop || m.poster, "w1280") : "");
@@ -109,33 +109,41 @@ function HomeHero({ movies, lang, active, onOpen, onPlay, savedIds, onToggleSave
   const contentIn = useRef(new Animated.Value(1)).current;
   const lastUri = useRef(uri);
   const fadePending = useRef(false);
+  // The picture and the text drift in from the side the slide comes from (v304).
+  const drift = useRef(new Animated.Value(0)).current;
   const startFade = useCallback(() => {
     if (!fadePending.current) return;
     fadePending.current = false;
     Animated.parallel([
-      Animated.timing(fade, { toValue: 1, duration: 650, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-      Animated.timing(contentIn, { toValue: 1, duration: 420, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      Animated.timing(fade, { toValue: 1, duration: 520, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+      Animated.timing(drift, { toValue: 0, duration: 620, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
     ]).start(({ finished }) => finished && setPrevUri(null));
-  }, [fade, contentIn]);
+  }, [fade, drift]);
   useEffect(() => {
     if (uri === lastUri.current) return;
     const previous = lastUri.current;
     lastUri.current = uri;
     setPrevUri(previous || null);
     fade.setValue(0);
-    contentIn.setValue(0);
+    drift.setValue(direction.current * s(70));
     fadePending.current = true;
+    // The text doesn't wait for the picture: flipping by hand always answers at once.
+    contentIn.setValue(0);
+    Animated.timing(contentIn, { toValue: 1, duration: 420, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
     const fallback = setTimeout(startFade, 3000);
     return () => clearTimeout(fallback);
-  }, [uri, fade, contentIn, startFade]);
+  }, [uri, fade, drift, contentIn, startFade]);
 
   // The next slide's picture is downloaded ahead (disk only), so a change never waits on the network.
   useEffect(() => {
     if (slides.length < 2) return;
-    const next = uriOf(slides[(index + 1) % slides.length]);
-    if (next) Image.prefetch(next).catch(() => {});
+    // While flipping by hand, the one before it too.
+    for (const step of browsing ? [1, -1] : [1]) {
+      const near = uriOf(slides[(index + step + slides.length) % slides.length]);
+      if (near) Image.prefetch(near).catch(() => {});
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [index, slides.length]);
+  }, [index, slides.length, browsing]);
 
   // LEFT from the button goes to the sidebar - caught natively while the button has focus (see
   // KeyEventBridge.leftEscapeActive); the nextFocusLeft link alone was ignored on the TV.
@@ -154,6 +162,51 @@ function HomeHero({ movies, lang, active, onOpen, onPlay, savedIds, onToggleSave
     };
   }, [focusedButton, active]);
 
+  // The slide picker owns the arrows while it has focus.
+  const picker = useRef({ index, count: slides.length, down: nextFocusDown });
+  picker.current = { index, count: slides.length, down: nextFocusDown };
+  useEffect(() => {
+    const { KeyEventBridge } = NativeModules;
+    if (!browsing || !active || !shown || !KeyEventBridge?.setDpadNavActive) return;
+    const leave = (tag: number | null | undefined) => {
+      if (tag == null) return;
+      KeyEventBridge.setDpadNavActive(false);
+      KeyEventBridge.focusView?.(tag);
+    };
+    const toButtons = () => leave(saveRef.current ? findNodeHandle(saveRef.current) : null);
+    let lastFlip = 0;
+    let held = false;
+    const flip = (step: 1 | -1) => {
+      const now = Date.now();
+      if (now - lastFlip < FLIP_MS) return;
+      lastFlip = now;
+      direction.current = step;
+      setIndex((i) => (i + step + picker.current.count) % picker.current.count);
+    };
+    KeyEventBridge.setDpadNavActive(true);
+    const sub = new NativeEventEmitter(KeyEventBridge).addListener("onNavKey", (e: { direction?: string; action?: string }) => {
+      const repeat = held;
+      held = e.action === "down";
+      if (!held) return;
+      if (e.direction === "right") flip(1);
+      else if (e.direction === "left") {
+        // A held LEFT stops on the first slide; only a fresh press leaves for the buttons.
+        if (picker.current.index > 0) flip(-1);
+        else if (!repeat) toButtons();
+      } else if (e.direction === "up") toButtons();
+      else if (e.direction === "down") leave(picker.current.down);
+    });
+    const removeBack = pushBackHandler(() => {
+      toButtons();
+      return true;
+    }, "HomeHeroPicker");
+    return () => {
+      sub.remove();
+      removeBack();
+      KeyEventBridge.setDpadNavActive(false);
+    };
+  }, [browsing, active, shown]);
+
   // Auto-advance, with the active dot filling up as the time runs.
   const progress = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -162,7 +215,9 @@ function HomeHero({ movies, lang, active, onOpen, onPlay, savedIds, onToggleSave
     if (!rotating) return;
     const run = Animated.timing(progress, { toValue: 1, duration: ROTATE_MS, easing: Easing.linear, useNativeDriver: true });
     run.start(({ finished }) => {
-      if (finished) setIndex((i) => (i + 1) % slides.length);
+      if (!finished) return;
+      direction.current = 1;
+      setIndex((i) => (i + 1) % slides.length);
     });
     return () => run.stop();
   }, [rotating, index, slides.length, progress]);
@@ -170,14 +225,6 @@ function HomeHero({ movies, lang, active, onOpen, onPlay, savedIds, onToggleSave
   if (!movie) return <View style={styles.root} />;
 
 
-  const facts = [
-    movie.type === "series" ? t("series", lang) : t("movies", lang),
-    movie.year,
-    movie.duration,
-    ...(movie.genres ?? []).slice(0, 2).map((g) => genreName(g, lang)),
-  ].filter(Boolean) as Array<string | number>;
-  const story = pickText(movie.storyAr, movie.storyEn, clang);
-  const logo = movie.logoUrl || movie.titleLogo;
   const isSeries = movie.type === "series";
   const saved = savedIds.has(movie.id);
 
@@ -187,7 +234,7 @@ function HomeHero({ movies, lang, active, onOpen, onPlay, savedIds, onToggleSave
         {!!prevUri && <Image source={{ uri: prevUri }} style={styles.picture} resizeMode="cover" fadeDuration={0} />}
         <Animated.Image
           source={{ uri }}
-          style={[styles.picture, { opacity: fade }]}
+          style={[styles.picture, { opacity: fade, transform: [{ translateX: drift }] }]}
           resizeMode="cover"
           fadeDuration={0}
           onLoad={startFade}
@@ -202,41 +249,10 @@ function HomeHero({ movies, lang, active, onOpen, onPlay, savedIds, onToggleSave
 
       {/* One column anchored to the bottom: details grow upwards, the button and dots stay put. */}
       <View style={styles.column}>
-      <Animated.View style={[styles.content, { opacity: contentIn }]}>
-        {/* Only the trailer is out yet (the sources list it as "... - قريباً"). */}
-        {!!movie.comingSoon && <ComingSoonBadge lang={lang} variant="large" />}
-        {logo ? (
-          <LogoImage uri={posterUrl(logo, "w780")} height={s(118)} maxWidth={s(470)} />
-        ) : (
-          <Text style={styles.title} numberOfLines={2}>
-            {pickText(movie.titleAr, movie.titleEn, clang)}
-          </Text>
-        )}
-        <View style={styles.metaRow}>
-          {facts.map((fact, i) => (
-            // One Text per fact: joined into one string, Arabic and Latin facts reorder each other (bidi).
-            <React.Fragment key={i}>
-              {i > 0 && <View style={styles.metaDot} />}
-              <Text style={styles.metaText} numberOfLines={1}>
-                {String(fact)}
-              </Text>
-            </React.Fragment>
-          ))}
-          {!!movie.rating && (
-            <>
-              <View style={styles.metaDot} />
-              <View style={styles.imdb}>
-                <Text style={styles.imdbText}>IMDb</Text>
-              </View>
-              <Text style={styles.rating}>{movie.rating}</Text>
-            </>
-          )}
-        </View>
-        {!!story && (
-          <Text style={styles.story} numberOfLines={2}>
-            {story}
-          </Text>
-        )}
+      <Animated.View
+        style={{ opacity: contentIn, transform: [{ translateX: contentIn.interpolate({ inputRange: [0, 1], outputRange: [direction.current * s(26), 0] }) }] }}
+      >
+        <TitleInfo movie={movie} lang={lang} logoHeight={s(118)} />
       </Animated.View>
 
       {/* Outside the fading content: the focused button never fades or moves with a slide change. */}
@@ -279,10 +295,12 @@ function HomeHero({ movies, lang, active, onOpen, onPlay, savedIds, onToggleSave
           </Focusable>
         )}
         <Focusable
+          ref={saveRef}
           onPress={() => onToggleSave(movie)}
           onFocusChange={focusSave}
           nextFocusDown={nextFocusDown}
-          // RIGHT and UP have nowhere to go from here - they stay on the button.
+          // RIGHT goes on to the slide picker at the end of this line.
+          nextFocusRight={pagerHandle}
           trapRight
           scaleTo={1}
           focusRadius={s(12)}
@@ -300,25 +318,46 @@ function HomeHero({ movies, lang, active, onOpen, onPlay, savedIds, onToggleSave
         </Focusable>
       </View>
       </View>
-      {/* Slide dots on the opposite side, level with the button. */}
+      {/* The slide picker, on the buttons' line at the far end: dots at rest, a white pill with arrows
+          while it has focus. */}
       {slides.length > 1 && (
-        <View style={styles.dots} pointerEvents="none">
-          {slides.map((m, i) =>
-            i === index ? (
-              <View key={m.id} style={styles.dotActive}>
-                <Animated.View
-                  style={[
-                    styles.dotFill,
-                    rotating
-                      ? { transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-DOT_ACTIVE_W, 0] }) }] }
-                      : null,
-                  ]}
-                />
+        <View style={styles.pager}>
+          <Focusable
+            ref={setPager}
+            onPress={() => onOpen(movie)}
+            onFocusChange={focusPager}
+            nextFocusDown={nextFocusDown}
+            trapRight
+            scaleTo={1}
+            focusRadius={s(26)}
+            clipFocusOverflow
+          >
+            {(isFocused: boolean) => (
+              <View style={[styles.pagerPill, isFocused && styles.pagerPillFocused]}>
+                <ChevronLeft size={s(20)} color={isFocused ? "#000" : "rgba(255,255,255,0.6)"} strokeWidth={2.6} />
+                <View style={styles.dots}>
+                  {slides.map((m, i) =>
+                    i === index ? (
+                      <View key={m.id} style={[styles.dotActive, isFocused && styles.dotDark]}>
+                        <Animated.View
+                          style={[
+                            styles.dotFill,
+                            isFocused && styles.dotFillDark,
+                            rotating
+                              ? { transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-DOT_ACTIVE_W, 0] }) }] }
+                              : null,
+                          ]}
+                        />
+                      </View>
+                    ) : (
+                      <View key={m.id} style={[styles.dot, isFocused && styles.dotDark]} />
+                    )
+                  )}
+                </View>
+                <ChevronRight size={s(20)} color={isFocused ? "#000" : "rgba(255,255,255,0.6)"} strokeWidth={2.6} />
               </View>
-            ) : (
-              <View key={m.id} style={styles.dot} />
-            )
-          )}
+            )}
+          </Focusable>
         </View>
       )}
     </Animated.View>
@@ -328,32 +367,13 @@ function HomeHero({ movies, lang, active, onOpen, onPlay, savedIds, onToggleSave
 export default React.memo(HomeHero);
 
 const CONTENT_LEFT = spacing.contentStart + s(6);
-// The column ends a little above the first row, leaving room for the dots between them.
-const COLUMN_BOTTOM = HERO_HEIGHT - FIRST_ROW_TOP + s(46);
+const COLUMN_BOTTOM = HERO_HEIGHT - FIRST_ROW_TOP + s(24);
 
 const styles = StyleSheet.create({
-  root: { height: HERO_HEIGHT, overflow: "hidden", backgroundColor: colors.bg },
+  root: { ...StyleSheet.absoluteFill, overflow: "hidden", backgroundColor: colors.bg },
   pictureBox: { position: "absolute", top: 0, right: 0, width: PICTURE_W, height: PICTURE_H },
   picture: { position: "absolute", top: 0, left: 0, width: PICTURE_W, height: PICTURE_H },
   column: { position: "absolute", left: CONTENT_LEFT, bottom: COLUMN_BOTTOM, width: Math.round(WINDOW.width * 0.42), gap: s(22) },
-  content: { gap: s(12) },
-  title: {
-    color: "#fff",
-    fontSize: fs(58),
-    lineHeight: fs(66),
-    fontFamily: font.black,
-    textTransform: "uppercase",
-    textShadowColor: "rgba(0,0,0,0.6)",
-    textShadowOffset: { width: 0, height: 3 },
-    textShadowRadius: 10,
-  },
-  metaRow: { flexDirection: "row", alignItems: "center", gap: s(10), marginTop: s(4) },
-  metaText: { color: "rgba(255,255,255,0.85)", fontSize: fs(16), fontFamily: font.semiBold },
-  metaDot: { width: s(4), height: s(4), borderRadius: s(2), backgroundColor: "rgba(255,255,255,0.5)" },
-  imdb: { backgroundColor: colors.imdbYellow, borderRadius: 4, paddingHorizontal: s(6), paddingVertical: 1 },
-  imdbText: { color: "#000", fontSize: fs(11), fontFamily: font.black },
-  rating: { color: "#fff", fontSize: fs(16), fontFamily: font.black },
-  story: { color: "rgba(255,255,255,0.8)", fontSize: fs(16), lineHeight: fs(27), fontFamily: font.regular },
   actions: { flexDirection: "row", alignItems: "center", gap: s(14) },
   // Apple TV-style buttons: a soft glass fill at rest, solid white with black text on focus.
   button: {
@@ -371,8 +391,12 @@ const styles = StyleSheet.create({
   buttonText: { color: "#fff", fontSize: fs(17), fontFamily: font.bold, includeFontPadding: false },
   buttonTextFocused: { color: "#000" },
   rowShade: { position: "absolute", left: 0, right: 0, bottom: 0, height: ROW_SHADE_H },
-  // Centred, just above the first row.
-  dots: { position: "absolute", left: 0, right: 0, bottom: HERO_HEIGHT - FIRST_ROW_TOP + s(16), flexDirection: "row", justifyContent: "center", alignItems: "center", gap: s(9) },
+  pager: { position: "absolute", right: s(44), bottom: COLUMN_BOTTOM },
+  pagerPill: { flexDirection: "row", alignItems: "center", gap: s(12), height: s(52), paddingHorizontal: s(14), borderRadius: s(26), backgroundColor: "rgba(255,255,255,0.001)" },
+  pagerPillFocused: { backgroundColor: "#fff" },
+  dots: { flexDirection: "row", alignItems: "center", gap: s(9) },
+  dotDark: { backgroundColor: "rgba(0,0,0,0.25)" },
+  dotFillDark: { backgroundColor: "#000" },
   dot: { width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: "rgba(255,255,255,0.35)" },
   dotActive: { width: DOT_ACTIVE_W, height: DOT, borderRadius: DOT / 2, backgroundColor: "rgba(255,255,255,0.3)", overflow: "hidden" },
   dotFill: { width: DOT_ACTIVE_W, height: "100%", borderRadius: DOT / 2, backgroundColor: "#fff" },

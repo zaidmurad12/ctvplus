@@ -1,132 +1,124 @@
 import React, { useEffect, useRef } from "react";
-import { Animated, Easing, StyleSheet, Text, View } from "react-native";
-import { ChevronDown, ChevronUp, type LucideIcon } from "lucide-react-native";
-import { font } from "../theme";
+import { Animated, Dimensions, Easing, StyleSheet, Text, View } from "react-native";
+import { Check, type LucideIcon } from "lucide-react-native";
+import { colors, font } from "../theme";
 import { s, fs } from "../scale";
 
-// A short list popping out of a sidebar icon - the same look as the player's settings wheel
-// (PlayerMenu): the option it is on is a white card (with a small tip pointing back at the icon),
-// the others fainter pills above and below it. Sections (Films / Series, v278) and Settings (its
-// parts, v283) both use it. Opened with OK on the icon; Sidebar takes the keys. Nothing in here is
-// focusable, and every view keeps its background for good (only opacity / position change).
+// The list popping out of a sidebar icon: Sections (Films / Series, v278) and Settings (its parts,
+// v283). v303: a panel showing every option at once, each with a line saying what is in it, and a
+// white card that slides to the one the remote is on (it was a wheel showing one card and faint
+// neighbours). Opened with OK on the icon; Sidebar takes the keys. Nothing in here is focusable, and
+// every view keeps its background for good (only opacity / position change).
 
 export interface WheelOption {
   key: string;
   label: string;
+  hint: string;
   Icon: LucideIcon;
 }
 
 interface Props {
   visible: boolean;
+  title: string;
   options: WheelOption[];
   index: number;
-  // The icon's vertical middle on screen - the white card is centred on it.
+  // The option already open (ticked).
+  current: number;
+  // The icon's vertical middle on screen - the panel is centred on it where there is room.
   anchorY: number;
 }
 
-const CARD_H = s(58);
-const CARD_W = s(250);
-const PILL_H = s(42);
-const PILL_GAP = s(8);
+const WIDTH = s(356);
+const PAD = s(10);
+const HEAD_H = s(46);
+const ROW_H = s(70);
+const TIP = s(16);
+const EDGE = s(28);
 
-export default function SidebarWheel({ visible, options, index, anchorY }: Props) {
+function SidebarWheel({ visible, title, options, index, current, anchorY }: Props) {
   const appear = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.timing(appear, { toValue: visible ? 1 : 0, duration: visible ? 170 : 120, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+    Animated.timing(appear, { toValue: visible ? 1 : 0, duration: visible ? 180 : 120, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
   }, [visible, appear]);
-  // Moving to the next option slides the card in from the side it came from.
-  const slide = useRef(new Animated.Value(0)).current;
-  const lastIndex = useRef(index);
+  // The white card: already in place when the panel opens, then slides from option to option.
+  const cardY = useRef(new Animated.Value(0)).current;
+  const wasVisible = useRef(false);
   useEffect(() => {
-    if (lastIndex.current === index) return;
-    slide.setValue(index > lastIndex.current ? s(14) : -s(14));
-    lastIndex.current = index;
-    Animated.timing(slide, { toValue: 0, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-  }, [index, slide]);
+    if (!visible) {
+      wasVisible.current = false;
+      return;
+    }
+    if (wasVisible.current) {
+      Animated.timing(cardY, { toValue: index * ROW_H, duration: 170, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    } else {
+      cardY.setValue(index * ROW_H);
+      wasVisible.current = true;
+    }
+  }, [visible, index, cardY]);
 
-  const current = options[index];
-  if (!current) return null;
-  const Current = current.Icon;
+  if (!options.length) return null;
+  const height = HEAD_H + options.length * ROW_H + PAD;
+  const top = Math.max(EDGE, Math.min(anchorY - height / 2, Dimensions.get("window").height - height - EDGE));
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       {/* The page behind dims while the list is open. */}
-      <Animated.View style={[styles.dim, { opacity: appear.interpolate({ inputRange: [0, 1], outputRange: [0, 0.6] }) }]} />
+      <Animated.View style={[styles.dim, { opacity: appear.interpolate({ inputRange: [0, 1], outputRange: [0, 0.72] }) }]} />
       <Animated.View
         style={[
-          styles.anchor,
-          { top: anchorY - CARD_H / 2 },
-          { opacity: appear, transform: [{ translateX: appear.interpolate({ inputRange: [0, 1], outputRange: [-s(12), 0] }) }] },
+          styles.panel,
+          { top, height, opacity: appear, transform: [{ translateX: appear.interpolate({ inputRange: [0, 1], outputRange: [-s(16), 0] }) }] },
         ]}
       >
-        {options.map((o, j) => {
-          const d = j - index;
-          if (d === 0 || Math.abs(d) > 2) return null;
-          const far = Math.abs(d) === 2;
-          const Icon = o.Icon;
-          const offset = CARD_H / 2 + PILL_GAP + (Math.abs(d) - 1) * (PILL_H + PILL_GAP);
-          return (
-            <View
-              key={o.key}
-              style={[
-                styles.side,
-                far && styles.sideFar,
-                d < 0 ? { bottom: offset + (far ? PILL_H * 0.1 : 0) + CARD_H / 2 } : { top: offset + CARD_H / 2 },
-              ]}
-            >
-              <Icon size={s(15)} color="#fff" strokeWidth={2.2} />
-              <Text style={styles.sideText} numberOfLines={1}>
-                {o.label}
-              </Text>
-            </View>
-          );
-        })}
-        <Animated.View style={[styles.card, { transform: [{ translateY: slide }] }]}>
-          <View style={styles.tip} />
-          <Current size={s(22)} color="#000" strokeWidth={2.2} />
-          <Text style={styles.cardText} numberOfLines={1}>
-            {current.label}
+        <View style={[styles.tip, { top: anchorY - top - TIP / 2 }]} />
+        <View style={styles.body}>
+          <Text style={styles.title} numberOfLines={1}>
+            {title}
           </Text>
-          <View style={styles.arrows}>
-            <ChevronUp size={s(14)} color="#000" strokeWidth={3} style={index === 0 ? styles.off : undefined} />
-            <ChevronDown size={s(14)} color="#000" strokeWidth={3} style={index === options.length - 1 ? styles.off : undefined} />
+          <View>
+            <Animated.View style={[styles.card, { transform: [{ translateY: cardY }] }]} />
+            {options.map((o, i) => {
+              const on = i === index;
+              const { Icon } = o;
+              return (
+                <View key={o.key} style={styles.row}>
+                  <View style={[styles.chip, on && styles.chipOn]}>
+                    <Icon size={s(20)} color="#fff" strokeWidth={2.1} />
+                  </View>
+                  <View style={styles.texts}>
+                    <Text style={[styles.label, on && styles.labelOn]} numberOfLines={1}>
+                      {o.label}
+                    </Text>
+                    <Text style={[styles.hint, on && styles.hintOn]} numberOfLines={1}>
+                      {o.hint}
+                    </Text>
+                  </View>
+                  {i === current && <Check size={s(18)} color={on ? "#000" : "#fff"} strokeWidth={2.6} />}
+                </View>
+              );
+            })}
           </View>
-        </Animated.View>
+        </View>
       </Animated.View>
     </View>
   );
 }
 
+export default React.memo(SidebarWheel);
+
 const styles = StyleSheet.create({
   dim: { position: "absolute", left: s(88), right: 0, top: 0, bottom: 0, backgroundColor: "#000" },
-  anchor: { position: "absolute", left: s(78), width: CARD_W, height: CARD_H },
-  card: {
-    width: CARD_W,
-    height: CARD_H,
-    borderRadius: s(16),
-    backgroundColor: "#fff",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: s(11),
-    paddingHorizontal: s(16),
-  },
-  // The little tip pointing back at the icon.
-  tip: { position: "absolute", left: -s(6), top: CARD_H / 2 - s(7), width: s(14), height: s(14), backgroundColor: "#fff", borderRadius: s(2), transform: [{ rotate: "45deg" }] },
-  cardText: { flex: 1, color: "#000", fontSize: fs(17), fontFamily: font.extraBold, includeFontPadding: false },
-  arrows: { alignItems: "center", marginVertical: -s(2) },
-  off: { opacity: 0.25 },
-  side: {
-    position: "absolute",
-    left: s(10),
-    width: CARD_W - s(34),
-    height: PILL_H,
-    borderRadius: s(12),
-    backgroundColor: "rgba(20,20,22,0.85)",
-    opacity: 0.85,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: s(9),
-    paddingHorizontal: s(14),
-  },
-  sideFar: { left: s(22), width: CARD_W - s(58), height: PILL_H * 0.82, opacity: 0.5 },
-  sideText: { flex: 1, color: "#fff", fontSize: fs(14), fontFamily: font.semiBold, includeFontPadding: false },
+  panel: { position: "absolute", left: s(90), width: WIDTH },
+  // The little tip pointing back at the icon, half hidden under the panel's edge.
+  tip: { position: "absolute", left: -TIP / 2 + 1, width: TIP, height: TIP, backgroundColor: "#1b1b1b", borderRadius: s(3), transform: [{ rotate: "45deg" }] },
+  body: { flex: 1, borderRadius: s(22), backgroundColor: "#1b1b1b", paddingHorizontal: PAD },
+  title: { textAlign: "left", height: HEAD_H, lineHeight: HEAD_H, paddingHorizontal: s(12), color: colors.textMuted, fontSize: fs(14), fontFamily: font.semiBold, includeFontPadding: false },
+  card: { position: "absolute", left: 0, right: 0, top: 0, height: ROW_H, borderRadius: s(15), backgroundColor: "#fff" },
+  row: { height: ROW_H, flexDirection: "row", alignItems: "center", gap: s(14), paddingHorizontal: s(12) },
+  chip: { width: s(44), height: s(44), borderRadius: s(12), backgroundColor: "#2e2e2e", alignItems: "center", justifyContent: "center" },
+  chipOn: { backgroundColor: "#000" },
+  texts: { flex: 1 },
+  label: { color: "#fff", textAlign: "left", fontSize: fs(17), lineHeight: fs(27), fontFamily: font.bold, includeFontPadding: false },
+  labelOn: { color: "#000" },
+  hint: { color: colors.textMuted, textAlign: "left", fontSize: fs(12), lineHeight: fs(20), fontFamily: font.regular, includeFontPadding: false },
+  hintOn: { color: "rgba(0,0,0,0.62)" },
 });

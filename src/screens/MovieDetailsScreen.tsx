@@ -1,5 +1,5 @@
 import React, { startTransition, useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, Image, ScrollView, StyleSheet, Dimensions, ActivityIndicator, Animated, findNodeHandle } from "react-native";
+import { View, Text, Image, ScrollView, StyleSheet, Dimensions, ActivityIndicator, Animated, findNodeHandle, NativeEventEmitter, NativeModules } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
 import { Play, Plus, Check, Languages, RotateCcw, Scissors } from "lucide-react-native";
 import type { Movie, Season, Episode, StreamServer, SubtitleTrack, SourceVersion, PlaybackMapping } from "../api";
@@ -20,8 +20,8 @@ import { s, fs } from "../scale";
 import { seasonCountLabel, Lang, pickText, t, genreName, countryName, formatDate, upcomingLabel } from "../i18n";
 import type { SelectedPerson } from "./PersonScreen";
 import LogoImage from "../components/LogoImage";
-import EpisodeArtwork from "../components/EpisodeArtwork";
-import { seasonLabel } from "../seasonLabel";
+import EpisodeCardFace from "../components/EpisodeCardFace";
+import SeasonPicker from "../components/SeasonPicker";
 import { episodeToPlay, numberedEpisodeName, watchedCountText } from "../nextEpisode";
 import { clockTimeLong, durationMinutes, durationText, positionText } from "../playTime";
 import { loadWatchProgressMap, removeWatchProgress, subscribeWatchProgress, type WatchProgressEntry } from "../watchProgress";
@@ -294,9 +294,9 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
   const setPlayButtonNode = useCallback((node: View | null) => {
     setPlayButtonHandle(node ? findNodeHandle(node) ?? null : null);
   }, []);
-  // Buttons, then the season tabs (when there is more than one season), then the episodes.
-  const hasTabs = isSeries && movie.seasons!.length > 1;
-  const downFromButtons = isSeries ? (hasTabs ? seasonButtonHandle : resumeEpisodeHandle) ?? undefined : undefined;
+  // Beside Play when there is more than one season; DOWN from any button lands on the episodes.
+  const hasSeasonButton = isSeries && movie.seasons!.length > 1;
+  const downFromButtons = isSeries ? resumeEpisodeHandle ?? undefined : undefined;
   // The episode title/story under the cards stays hidden while focus is up on the hero's buttons:
   // it fades in once an episode card is focused, stays while moving on down to the cast, and fades
   // out again on the way back up. An Animated value, not state - toggling it re-renders nothing.
@@ -831,6 +831,17 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
                 onFocusChange={(f) => f && scrollToTop()}
               />
             )}
+            {hasSeasonButton && (
+              <SeasonStepper
+                buttonRef={setSeasonButtonNode}
+                nextFocusDown={downFromButtons}
+                seasons={movie.seasons!}
+                active={activeSeason}
+                onChange={setActiveSeason}
+                lang={lang}
+                onFocused={stableScrollToTop}
+              />
+            )}
             <DetailButton
               label={isFavorite ? t("removeFromFavorites", lang) : t("addToFavorites", lang)}
               // v257: "+" to save, a tick once saved - the same mark as Home's slider.
@@ -895,25 +906,6 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
         )}
         {isSeries && (
           <View style={styles.seasons}>
-            <View style={styles.tabsRow}>
-              {hasTabs ? (
-                <SeasonTabs
-                  seasons={movie.seasons!}
-                  activeId={activeSeason?.id}
-                  onChange={setActiveSeason}
-                  lang={lang}
-                  activeRef={setSeasonButtonNode}
-                  upHandle={playButtonHandle ?? undefined}
-                  downHandle={resumeEpisodeHandle ?? undefined}
-                  onFocused={stableScrollToTop}
-                />
-              ) : (
-                <Text style={styles.onlySeason}>{seasonLabel(movie.seasons![0], lang)}</Text>
-              )}
-              {!!activeSeason?.episodes.length && (
-                <Text style={styles.watchedCount}>{watchedCountText(watchedCount, activeSeason.episodes.length, lang)}</Text>
-              )}
-            </View>
             {activeSeason && activeSeason.episodes.length === 0 ? (
               <View style={styles.emptySeasonBox}>
                 <Text style={styles.emptySeasonText}>
@@ -940,7 +932,8 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
                   onFocusScroll={stableScrollToBottom}
                   isEpisodeWatched={isEpisodeWatched}
                   infoOpacity={episodeInfoOpacity}
-                  seasonButtonHandle={hasTabs ? seasonButtonHandle : playButtonHandle}
+                  watchedCount={watchedCount}
+                  upHandle={hasSeasonButton ? seasonButtonHandle : playButtonHandle}
                   progress={progressMap}
                   resumeEpisodeNumber={resumeEpisodeNumber}
                   onResumeHandle={setResumeEpisodeHandle}
@@ -1033,7 +1026,8 @@ const EpisodeRail = React.memo(function EpisodeRail({
   onFocusScroll,
   isEpisodeWatched,
   infoOpacity,
-  seasonButtonHandle,
+  watchedCount,
+  upHandle,
   resumeEpisodeNumber,
   onResumeHandle,
   progress,
@@ -1052,8 +1046,9 @@ const EpisodeRail = React.memo(function EpisodeRail({
   onFocusScroll: () => void;
   isEpisodeWatched: (movieId: string, seasonNumber: number, episodeNumber: number) => boolean;
   infoOpacity: Animated.Value;
-  // The season button's native handle - up from any episode card goes there.
-  seasonButtonHandle: number | null;
+  watchedCount: number;
+  // The season button (Play when there is only one season) - up from any episode card goes there.
+  upHandle: number | null;
   // The episode last played, when it is in this season: its card is reported up (see onResumeHandle)
   // so down from the buttons above lands on it.
   resumeEpisodeNumber?: number;
@@ -1124,7 +1119,6 @@ const EpisodeRail = React.memo(function EpisodeRail({
             lang={lang}
             watched={isEpisodeWatched(movieId, season.number, ep.number) && !progress[ep.id]}
             fraction={progress[ep.id]?.durationSeconds > 0 ? progress[ep.id].positionSeconds / progress[ep.id].durationSeconds : undefined}
-            current={i === resumeIndex}
             showImage={i < visibleImages}
             resolving={resolvingEpisodeId === ep.id}
             backdrop={backdrop}
@@ -1132,7 +1126,7 @@ const EpisodeRail = React.memo(function EpisodeRail({
             setRef={i === entryIndex ? entrySetRef : clamp.setRef(i)}
             nextFocusLeft={i === 0 ? clamp.clampLeft() : undefined}
             nextFocusRight={i === count - 1 ? clamp.clampRight() : undefined}
-            nextFocusUp={seasonButtonHandle ?? undefined}
+            nextFocusUp={upHandle ?? undefined}
             onPlay={onPlayEpisode}
             onFocusEpisode={handleFocus}
           />
@@ -1148,6 +1142,8 @@ const EpisodeRail = React.memo(function EpisodeRail({
             <Text numberOfLines={1} style={styles.episodeInfoTitle}>{numberedEpisodeName(shownEpisode, clang, lang)}</Text>
             {!!shownDate && <View style={styles.episodeInfoDot} />}
             {!!shownDate && <Text style={styles.episodeInfoDate}>{shownDate}</Text>}
+            {watchedCount > 0 && <View style={styles.episodeInfoDot} />}
+            {watchedCount > 0 && <Text style={styles.episodeInfoDate}>{watchedCountText(watchedCount, count, lang)}</Text>}
           </View>
           {!!(shownEpisode.storyAr || shownEpisode.storyEn) && (
             <Text numberOfLines={2} style={styles.episodeInfoStory}>
@@ -1167,7 +1163,6 @@ const EpisodeCard = React.memo(function EpisodeCard({
   lang,
   watched,
   fraction,
-  current,
   showImage,
   resolving,
   backdrop,
@@ -1181,8 +1176,6 @@ const EpisodeCard = React.memo(function EpisodeCard({
 }: {
   // How far it got (a white bar along the picture's foot), when stopped part-way.
   fraction?: number;
-  // The episode last played.
-  current: boolean;
   ep: Episode;
   index: number;
   lang: Lang;
@@ -1198,8 +1191,6 @@ const EpisodeCard = React.memo(function EpisodeCard({
   onPlay: (ep: Episode) => void;
   onFocusEpisode: (ep: Episode, index: number) => void;
 }) {
-  const clang = useContentLang();
-  const name = numberedEpisodeName(ep, clang, lang);
   const handlePress = useCallback(() => onPlay(ep), [onPlay, ep]);
   const handleFocusChange = useCallback(
     (f: boolean) => {
@@ -1226,43 +1217,19 @@ const EpisodeCard = React.memo(function EpisodeCard({
         <FocusRing visible={focused} radius={s(10)} />
         <View style={styles.episodeCard}>
           <View style={styles.episodeThumbBox}>
-            {showImage && <EpisodeArtwork thumbnail={ep.thumbnail} backdrop={backdrop} poster={poster} />}
-            {watched && !focused && <View style={styles.episodeDim} />}
-            {watched && (
-              <View style={styles.episodeWatchedBadge}>
-                <Check size={s(13)} color="#000" strokeWidth={3.5} />
-              </View>
-            )}
-            {fraction != null && (
-              <View style={styles.episodeTrack}>
-                <View style={[styles.episodeFill, { width: `${Math.max(3, Math.min(100, Math.round(fraction * 100)))}%` }]} />
-              </View>
-            )}
-            {!!ep.duration && (
-              <View style={[styles.episodeDurationBadge, fraction != null && styles.episodeDurationAboveBar]}>
-                <Text style={styles.episodeDurationText}>{durationText(ep.duration, lang)}</Text>
-              </View>
-            )}
-            {!ep.hasPlayableStream && (
-              <View style={styles.episodeComingSoonBadge}>
-                <Text style={styles.episodeComingSoonText}>
-                  {upcomingLabel(ep.airDate, lang) ?? (lang === "ar" ? "قريبًا" : "Coming Soon")}
-                </Text>
-              </View>
-            )}
-            {/* Shown on focus, but also - regardless of focus - while this exact episode is mid-resolve. */}
-            {(focused || resolving) && ep.hasPlayableStream && (
-              <View style={styles.episodePlayOverlay}>
-                {resolving ? <ActivityIndicator color="#fff" /> : <Play size={s(26)} color="#fff" fill="#fff" />}
-              </View>
-            )}
+            <EpisodeCardFace
+              ep={ep}
+              lang={lang}
+              backdrop={backdrop}
+              poster={poster}
+              showImage={showImage}
+              focused={focused}
+              watched={watched}
+              fraction={fraction}
+              resolving={resolving}
+            />
           </View>
         </View>
-        </View>
-        <View style={styles.episodeLine}>
-          <Text numberOfLines={1} style={[styles.episodeName, (focused || current) && styles.episodeNameLit]}>
-            {name}
-          </Text>
         </View>
         </View>
       )}
@@ -1284,73 +1251,100 @@ function targetLabel(target: NonNullable<ReturnType<typeof episodeToPlay>>, lang
 // - it grows, and up/down then switch the season right away (the episode row follows); OK again,
 // left/right, or leaving it deactivates. While it isn't active, D-pad navigation is left entirely
 // to Android, so moving between the hero's buttons works as usual.
-
-// v301: every season in view, as a row of tabs above the episodes (was one button flipped with up/down).
-// Resting on a tab for a moment switches to it (OK switches at once); leaving the tabs before that
-// leaves the season as it was, so the episodes never change under the focus.
-const SeasonTabs = React.memo(function SeasonTabs({
+function SeasonStepper({
+  buttonRef,
   seasons,
-  activeId,
+  active,
   onChange,
   lang,
-  activeRef,
-  upHandle,
-  downHandle,
   onFocused,
+  nextFocusDown,
 }: {
+  nextFocusDown?: number;
+  buttonRef?: (node: View | null) => void;
   seasons: Season[];
-  activeId?: string;
+  active?: Season;
   onChange: (season: Season) => void;
   lang: Lang;
-  // The active season's tab - where UP from the episodes and DOWN from the buttons land.
-  activeRef: (node: View | null) => void;
-  upHandle?: number;
-  downHandle?: number;
   onFocused: () => void;
 }) {
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cancel = () => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-  };
-  useEffect(() => cancel, []);
-  const change = (season: Season) => {
-    cancel();
-    if (season.id !== activeId) startTransition(() => onChange(season));
-  };
+  const [activated, setActivated] = useState(false);
+  // v275: up/down only move the button's own label (a cheap re-render of this button); the page
+  // follows - new pictures, episodes and cast - once the presses stop for a moment, as a
+  // low-priority update. Switching the whole page on every press made fast stepping stutter.
+  const activeIndex = Math.max(0, seasons.findIndex((sn) => sn.id === active?.id));
+  const [pick, setPick] = useState(activeIndex);
+  useEffect(() => setPick(activeIndex), [activeIndex]);
+  const stateRef = useRef({ seasons, onChange, pick });
+  stateRef.current = { seasons, onChange, pick };
+  const commitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const commit = useCallback((index: number) => {
+    if (commitTimer.current) clearTimeout(commitTimer.current);
+    commitTimer.current = null;
+    const { seasons: list, onChange: change } = stateRef.current;
+    if (list[index]) startTransition(() => change(list[index]));
+  }, []);
+  useEffect(() => () => {
+    if (commitTimer.current) clearTimeout(commitTimer.current);
+  }, []);
+  useEffect(() => {
+    if (!activated) return;
+    const { KeyEventBridge } = NativeModules;
+    KeyEventBridge?.setDpadNavActive(true);
+    const emitter = new NativeEventEmitter(KeyEventBridge);
+    const sub = emitter.addListener("onNavKey", (event: any) => {
+      const { direction, action } = event as { direction: "up" | "down" | "left" | "right"; action: "down" | "up" };
+      if (action !== "down") return;
+      const { seasons: list, pick: i } = stateRef.current;
+      let next = i;
+      if (direction === "up") next = Math.max(0, i - 1);
+      else if (direction === "down") next = Math.min(list.length - 1, i + 1);
+      else {
+        setActivated(false);
+        return;
+      }
+      if (next === i) return;
+      stateRef.current.pick = next;
+      setPick(next);
+      if (commitTimer.current) clearTimeout(commitTimer.current);
+      commitTimer.current = setTimeout(() => commit(next), 320);
+    });
+    return () => {
+      sub.remove();
+      KeyEventBridge?.setDpadNavActive(false);
+      // Leaving the button with a pick still pending applies it right away.
+      if (commitTimer.current) commit(stateRef.current.pick);
+    };
+  }, [activated, commit]);
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs} style={styles.tabsScroll}>
-      {seasons.map((season, i) => {
-        const active = season.id === activeId;
-        return (
-          <Focusable
-            key={season.id}
-            ref={active ? activeRef : undefined}
-            nextFocusUp={upHandle}
-            nextFocusDown={downHandle}
-            trapRight={i === seasons.length - 1}
-            onPress={() => change(season)}
-            onFocusChange={(f) => {
-              cancel();
-              if (!f) return;
-              onFocused();
-              timer.current = setTimeout(() => change(season), 350);
-            }}
-            scaleTo={1}
-            focusRadius={radius.button}
-            clipFocusOverflow
-          >
-            {(focused: boolean) => (
-              <View style={[styles.tab, active && styles.tabActive, focused && styles.tabFocused]}>
-                <Text style={[styles.tabText, active && styles.tabTextActive, focused && styles.tabTextFocused]}>{seasonLabel(season, lang)}</Text>
-              </View>
-            )}
-          </Focusable>
-        );
-      })}
-    </ScrollView>
+    <Focusable
+      ref={buttonRef}
+      nextFocusDown={nextFocusDown}
+      onPress={() => setActivated((on) => !on)}
+      onFocusChange={(f) => {
+        if (!f) setActivated(false);
+        if (f) onFocused();
+      }}
+      scaleTo={1}
+      focusRadius={radius.button}
+      clipFocusOverflow
+    >
+      {/* v265: the player's season button (season flips inside it, arrows inside, counter while
+          active) - the same look in both places. */}
+      {(focused: boolean) => (
+        <SeasonPicker
+          season={seasons[pick] ?? active ?? seasons[0]}
+          seasons={seasons}
+          pickIndex={pick}
+          lang={lang}
+          focused={focused}
+          open={activated}
+          height={s(48)}
+        />
+      )}
+    </Focusable>
   );
-});
+}
 
 // "ينتهي في 11:51 مساءً" under a film's buttons, kept right while the page stays open.
 function EndsAt({ minutes, active, lang }: { minutes: number; active: boolean; lang: Lang }) {
@@ -1448,8 +1442,8 @@ const HERO_HEIGHT = Math.max(s(430), SCREEN_H - CAST_BLOCK_ESTIMATE);
 // cards; the chips have since moved into the hero's buttons (SeasonStepper), and that freed space
 // is kept on purpose - the cards sit higher and the episode title shows on the first screen too. Floored so the title/logo, facts
 // and buttons column still fits; the poster shrinks to match.
-// v301: the season tabs are back above the episodes, and the episode's name is under its picture.
-const SERIES_BELOW_HERO = s(330);
+// v304: the cards alone (no tabs above them, no name under them) and the shared title/story block.
+const SERIES_BELOW_HERO = s(268);
 const HERO_HEIGHT_SERIES = Math.min(HERO_HEIGHT, Math.max(s(340), SCREEN_H - SERIES_BELOW_HERO));
 
 const styles = StyleSheet.create({
@@ -1589,17 +1583,6 @@ const styles = StyleSheet.create({
   // No season chips above the cards any more (the season picker moved into the hero's button row),
   // so the cards sit right under the hero, in the space the chips used to take.
   seasons: { marginTop: s(4) },
-  tabsRow: { flexDirection: "row", alignItems: "center", gap: s(16), height: s(44) },
-  tabsScroll: { flexGrow: 0, flexShrink: 1 },
-  tabs: { gap: s(8), alignItems: "center" },
-  tab: { height: s(42), paddingHorizontal: s(18), borderRadius: radius.button, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.001)" },
-  tabActive: { backgroundColor: button.restSolid },
-  tabFocused: { backgroundColor: button.focused },
-  tabText: { color: colors.textMuted, fontSize: fs(15), fontFamily: font.bold, includeFontPadding: false },
-  tabTextActive: { color: "#fff" },
-  tabTextFocused: { color: "#000" },
-  onlySeason: { color: "#fff", fontSize: fs(16), fontFamily: font.bold, includeFontPadding: false },
-  watchedCount: { color: colors.textMuted, fontSize: fs(13), fontFamily: font.semiBold, includeFontPadding: false },
   episodeList: { gap: s(16), marginTop: s(2), paddingVertical: s(12), paddingLeft: s(8), paddingRight: s(40) },
   emptySeasonBox: { marginTop: s(8), paddingVertical: s(28), paddingHorizontal: s(16), alignItems: "center" },
   emptySeasonText: { color: colors.textMuted, fontSize: fs(13), fontFamily: font.semiBold },
@@ -1623,41 +1606,6 @@ const styles = StyleSheet.create({
   episodeSkeletonRow: { flexDirection: "row" },
   episodeSkeletonCard: { width: s(280), aspectRatio: 16 / 9, borderRadius: s(10), backgroundColor: "#27272a" },
   episodeThumbBox: { width: "100%", aspectRatio: 16 / 9, backgroundColor: "#000" },
-  // Filled white circle (not just an outline) so a black check reads clearly regardless of
-  // whatever's behind it in the thumbnail - same treatment as the color-swatch checkmarks in
-  // SettingsScreen.
-  episodeWatchedBadge: {
-    position: "absolute",
-    top: s(6),
-    right: s(6),
-    width: s(22),
-    height: s(22),
-    borderRadius: s(11),
-    backgroundColor: "#fff",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  episodeDim: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.5)" },
-  episodeTrack: { position: "absolute", left: s(12), right: s(12), bottom: s(11), height: s(5), borderRadius: s(3), overflow: "hidden", backgroundColor: "rgba(255,255,255,0.35)" },
-  episodeFill: { height: "100%", borderRadius: s(3), backgroundColor: "#fff" },
-  episodeLine: { width: s(280), flexDirection: "row", alignItems: "center", gap: s(10), marginTop: s(9), paddingHorizontal: s(3) },
-  episodeName: { flex: 1, color: colors.textSecondary, fontSize: fs(14), lineHeight: fs(24), fontFamily: font.bold, textAlign: "left" },
-  episodeNameLit: { color: "#fff" },
-  // How long it is, on the picture's corner - above the progress bar when there is one.
-  episodeDurationBadge: { position: "absolute", bottom: s(6), right: s(6), backgroundColor: "rgba(0,0,0,0.75)", borderRadius: 4, paddingHorizontal: s(6), paddingVertical: s(2) },
-  episodeDurationAboveBar: { bottom: s(22) },
-  episodeDurationText: { color: "#fff", fontSize: fs(12.5), fontFamily: font.bold },
-  episodeComingSoonBadge: {
-    position: "absolute",
-    bottom: s(6),
-    left: s(6),
-    backgroundColor: "rgba(0,0,0,0.75)",
-    borderRadius: 4,
-    paddingHorizontal: s(6),
-    paddingVertical: s(2),
-  },
-  episodeComingSoonText: { color: colors.textSecondary, fontSize: fs(10), fontFamily: font.bold },
-  episodePlayOverlay: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.35)" },
   // One shared block below the whole row instead of per-card text - see focusedEpisodeId's own
   // comment. Bigger type than the old per-card title/story now that it's not competing for space
   // inside a small card.

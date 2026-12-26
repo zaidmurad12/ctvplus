@@ -524,8 +524,8 @@ export default function VideoPlayerScreen({
     seasonPickTimer.current = null;
     setEpisodeRowSeasonNumber(null);
   };
-  // v302: the cards follow the highlighted season tab once the presses stop for a moment (or at once
-  // on OK / DOWN), so running along the tabs doesn't rebuild the cards at every step.
+  // The cards follow the season button once the presses stop for a moment (or at once
+  // on OK / left / right), so flipping through the seasons doesn't rebuild the cards at every step.
   const seasonPickTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (seasonPickTimer.current) clearTimeout(seasonPickTimer.current);
@@ -602,12 +602,6 @@ export default function VideoPlayerScreen({
   });
 
   const title = pickText(movie.titleAr, movie.titleEn, clang);
-  // v301: under the title in the top bar - "الموسم 1، الحلقة 3: ..."
-  const playingName = episode ? episodeName(episode, clang) : "";
-  const playingLine =
-    episode && season
-      ? (lang === "ar" ? `الموسم ${season.number}، الحلقة ${episode.number}` : `Season ${season.number}, Episode ${episode.number}`) + (playingName ? `: ${playingName}` : "")
-      : null;
   // Seconds left while the next-episode card is up (the last NEXT_CARD_SECONDS of an episode), else null.
   const [nextIn, setNextIn] = useState<number | null>(null);
   const nextInRef = useRef<number | null>(null);
@@ -628,6 +622,12 @@ export default function VideoPlayerScreen({
         return true;
       }
       if (episodeRowOpenRef.current) {
+        // An active season button is left first; the row itself closes on the next Back.
+        if (episodeRowZoneRef.current === "seasonPicking") {
+          showPickedSeasonRef.current();
+          setEpisodeRowZone("seasonButton");
+          return true;
+        }
         closeEpisodeRowRef.current();
         return true;
       }
@@ -1373,7 +1373,7 @@ export default function VideoPlayerScreen({
       }
 
       // The episode row owns all four directions while open: left/right walk the cards, up reaches the
-      // season tabs, where left/right switch season and down goes back to the cards.
+      // season button; once OK has made it active, up/down flip the season.
       if (episodeRowOpenRef.current) {
         const seasons = movie.seasons ?? [];
         const seasonIdx = seasons.findIndex((sn) => sn.number === episodeRowSeasonNumberRef.current);
@@ -1381,23 +1381,25 @@ export default function VideoPlayerScreen({
         if (!currentSeason) return;
         wake();
         const zone = episodeRowZoneRef.current;
-        if (zone === "seasons") {
-          if (direction === "down") {
-            showPickedSeasonRef.current();
-            setEpisodeRowZone("cards");
-          } else if (direction === "left" || direction === "right") {
-            const next = Math.max(0, Math.min(seasons.length - 1, seasonPickIndexRef.current + (direction === "right" ? 1 : -1)));
+        if (zone === "seasonPicking") {
+          if (direction === "up" || direction === "down") {
+            const next = Math.max(0, Math.min(seasons.length - 1, seasonPickIndexRef.current + (direction === "down" ? 1 : -1)));
             if (next === seasonPickIndexRef.current) return;
             setSeasonPickIndex(next);
             if (seasonPickTimer.current) clearTimeout(seasonPickTimer.current);
-            seasonPickTimer.current = setTimeout(() => showPickedSeasonRef.current(), 300);
+            seasonPickTimer.current = setTimeout(() => showPickedSeasonRef.current(), 320);
+          } else {
+            showPickedSeasonRef.current();
+            setEpisodeRowZone("seasonButton");
           }
+        } else if (zone === "seasonButton") {
+          if (direction === "down") setEpisodeRowZone("cards");
         } else if (direction === "left") {
           setEpisodeRowIndex((i) => Math.max(0, i - 1));
         } else if (direction === "right") {
           setEpisodeRowIndex((i) => Math.min(currentSeason.episodes.length - 1, i + 1));
         } else if (direction === "up" && seasons.length > 1) {
-          setEpisodeRowZone("seasons");
+          setEpisodeRowZone("seasonButton");
         }
         return;
       }
@@ -1456,7 +1458,16 @@ export default function VideoPlayerScreen({
       // episodeRowIndexRef/episodeRowSeasonNumberRef are the same "always read the live value
       // from a one-time subscription" pattern the rest of this listener already relies on.
       if (episodeRowOpenRef.current) {
-        if (episodeRowZoneRef.current === "seasons") {
+        // On the season button OK makes it active (up/down then flip the season), and OK again goes
+        // to the picked season's episodes.
+        if (episodeRowZoneRef.current === "seasonButton") {
+          const shown = (movie.seasons ?? []).findIndex((sn) => sn.number === episodeRowSeasonNumberRef.current);
+          setSeasonPickIndex(Math.max(0, shown));
+          setEpisodeRowZone("seasonPicking");
+          wake();
+          return;
+        }
+        if (episodeRowZoneRef.current === "seasonPicking") {
           showPickedSeasonRef.current();
           setEpisodeRowZone("cards");
           wake();
@@ -1761,7 +1772,6 @@ export default function VideoPlayerScreen({
                 ) : (
                   <Text style={styles.title} numberOfLines={1}>{title}</Text>
                 )}
-                {!!playingLine && <Text style={styles.playingLine} numberOfLines={1}>{playingLine}</Text>}
               </View>
             </View>
           </Animated.View>
@@ -2190,7 +2200,6 @@ export default function VideoPlayerScreen({
               ) : (
                 <Text style={styles.title} numberOfLines={1}>{title}</Text>
               )}
-              {!!playingLine && <Text style={styles.playingLine} numberOfLines={1}>{playingLine}</Text>}
             </View>
           </View>
         </Animated.View>
@@ -2690,7 +2699,6 @@ const styles = StyleSheet.create({
   topSettingsRow: { flexDirection: "row", alignItems: "center", gap: s(12) },
   headerRight: { position: "absolute", right: 0, top: 0, alignItems: "flex-end", gap: s(6), maxWidth: "60%" },
   playerLogo: { marginBottom: s(4), alignSelf: "flex-end" },
-  playingLine: { color: "rgba(255,255,255,0.9)", fontSize: fs(16), fontFamily: font.semiBold, includeFontPadding: false, textShadowColor: "rgba(0,0,0,0.7)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
   // Stands in for a missing title logo (s(50) tall) - enlarged from fs(18), then 26, then 30, per request.
   title: { color: "#fff", fontSize: fs(32), fontFamily: font.extraBold, includeFontPadding: false },
   seekRow: { flexDirection: "row", alignItems: "center", gap: s(12) },

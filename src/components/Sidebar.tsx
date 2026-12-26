@@ -44,6 +44,9 @@ const BTN = s(46);
 type WheelKind = "sections" | "settings";
 export interface WheelState {
   kind: WheelKind | null;
+  title: string;
+  // The option already open.
+  current: number;
   options: WheelOption[];
   index: number;
   anchorY: number;
@@ -102,13 +105,15 @@ export default function Sidebar({ active, lang, onSelect, sectionsKind, onSectio
   const optionsFor = (kind: WheelKind): WheelOption[] =>
     kind === "sections"
       ? [
-          { key: "movie", label: ar ? "أفلام" : "Films", Icon: Clapperboard },
-          { key: "series", label: ar ? "مسلسلات" : "Series", Icon: TvMinimal },
+          { key: "movie", label: ar ? "أفلام" : "Films", hint: ar ? "كل الأفلام حسب التصنيف" : "Every film by genre", Icon: Clapperboard },
+          { key: "series", label: ar ? "مسلسلات" : "Series", hint: ar ? "كل المسلسلات حسب التصنيف" : "Every series by genre", Icon: TvMinimal },
         ]
-      : SETTINGS_TABS.map((t) => ({ key: t.key, label: ar ? t.ar : t.en, Icon: t.Icon }));
+      : SETTINGS_TABS.map((t) => ({ key: t.key, label: ar ? t.ar : t.en, hint: ar ? t.arHint : t.enHint, Icon: t.Icon }));
 
   // v280/v283: OK on the Sections or Settings icon opens its list; UP/DOWN move through it right
   // away (only the list changes), RIGHT or OK opens the option it is on; LEFT / BACK close it.
+  const currentOf = (kind: WheelKind) =>
+    kind === "sections" ? (sectionsKind === "series" ? 1 : 0) : Math.max(0, SETTINGS_TABS.findIndex((t) => t.key === settingsTab));
   const [wheel, setWheel] = useState<WheelKind | null>(null);
   const [pick, setPick] = useState(0);
   const stateRef = useRef({ wheel, pick });
@@ -116,13 +121,12 @@ export default function Sidebar({ active, lang, onSelect, sectionsKind, onSectio
   useEffect(() => {
     const options = wheel ? optionsFor(wheel) : [];
     const i = wheel ? ITEMS.findIndex((it) => it.section === wheel) : -1;
-    onWheel({ kind: wheel, options, index: pick, anchorY: i >= 0 ? iconY.current[i] ?? 0 : 0 });
+    const title = wheel === "sections" ? (ar ? "الأقسام" : "Sections") : ar ? "الإعدادات" : "Settings";
+    onWheel({ kind: wheel, title, current: wheel ? currentOf(wheel) : 0, options, index: pick, anchorY: i >= 0 ? iconY.current[i] ?? 0 : 0 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wheel, pick, lang]);
   const openWheel = (kind: WheelKind) => {
-    setPick(
-      kind === "sections" ? (sectionsKind === "series" ? 1 : 0) : Math.max(0, SETTINGS_TABS.findIndex((t) => t.key === settingsTab))
-    );
+    setPick(currentOf(kind));
     setWheel(kind);
   };
   const enterPage = () => {

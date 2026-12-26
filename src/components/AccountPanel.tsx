@@ -3,7 +3,7 @@ import { View, Text, ScrollView, StyleSheet, ActivityIndicator, NativeModules, N
 import { LogIn, LogOut, UserPlus, UserRound, KeyRound } from "lucide-react-native";
 import Focusable from "./Focusable";
 import VirtualKeyboard from "./VirtualKeyboard";
-import { button, colors, font, radius } from "../theme";
+import { button, colors, font } from "../theme";
 import { s, fs } from "../scale";
 import { Lang } from "../i18n";
 import { pushBackHandler } from "../backStack";
@@ -79,16 +79,21 @@ export default function AccountPanel({ lang, active, navHandle, firstRowRef }: P
   return (
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>{ar ? "الحساب" : "Account"}</Text>
+        <View style={styles.avatar}>
+          {account ? <Text style={styles.avatarText}>{account.username.slice(0, 1).toUpperCase()}</Text> : <UserRound size={s(30)} color="#000" strokeWidth={2} />}
+        </View>
+        <View style={styles.cardTexts}>
+        <Text style={styles.cardTitle}>{account ? account.username : ar ? "احفظ قائمتك وسجلك" : "Keep your list and history"}</Text>
         <Text style={styles.cardDescription}>
           {account
             ? ar
-              ? `مسجّل الدخول باسم ${account.username}. قائمتي وسجل المشاهدة وأماكن التوقف محفوظة في حسابك، وتعود عند تسجيل الدخول على أي جهاز أو بعد إعادة تثبيت التطبيق.`
-              : `Signed in as ${account.username}. My List, watch history and resume points are saved in your account and come back when you sign in on any TV or after reinstalling the app.`
+              ? "قائمتي وسجل المشاهدة وأماكن التوقف محفوظة في حسابك، وتعود عند تسجيل الدخول على أي جهاز أو بعد إعادة تثبيت التطبيق."
+              : "My List, watch history and resume points are saved in your account and come back when you sign in on any TV or after reinstalling the app."
             : ar
               ? "أنشئ حسابًا باسم مستخدم ورمز من 4 أرقام لتُحفظ قائمتي وسجل المشاهدة وأماكن التوقف، وتعود على أي جهاز أو بعد إعادة تثبيت التطبيق. ما شاهدته على هذا الجهاز يُنقل إلى الحساب الجديد."
               : "Create an account with a username and a 4-digit PIN to keep My List, watch history and resume points - they come back on any TV or after reinstalling the app. What you've watched on this TV moves into the new account."}
         </Text>
+        </View>
       </View>
 
       {account ? (
@@ -353,11 +358,14 @@ const ActionRow = React.forwardRef<
     >
       {(focused: boolean) => (
         <View style={[styles.row, focused && styles.rowFocused]}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.rowLabel, focused && styles.textFocused, statusError && styles.statusError]}>{label}</Text>
-            {!!status && <Text style={[styles.rowStatus, statusError && styles.statusError, focused && !statusError && styles.textFocusedMuted]}>{status}</Text>}
+          <View style={[styles.chip, focused && styles.chipFocused]}>
+            <Icon size={s(19)} color="#fff" strokeWidth={2.1} />
           </View>
-          {busy ? <ActivityIndicator color={focused ? "#000" : "#fff"} size="small" /> : <Icon size={s(18)} color={focused ? "#000" : colors.textMuted} strokeWidth={2.2} />}
+          <View style={styles.rowTexts}>
+            <Text style={[styles.rowLabel, focused && styles.textFocused]}>{label}</Text>
+            {!!status && <Text style={[styles.rowStatus, focused && styles.textFocusedMuted, statusError && (focused ? styles.statusErrorFocused : styles.statusError)]}>{status}</Text>}
+          </View>
+          {busy && <ActivityIndicator color={focused ? "#000" : "#fff"} size="small" />}
         </View>
       )}
     </Focusable>
@@ -366,35 +374,42 @@ const ActionRow = React.forwardRef<
 
 const styles = StyleSheet.create({
   // Same width as the other Settings sections (SettingsScreen content.maxWidth); the form is wider for the keyboard.
-  content: { paddingTop: s(40), paddingBottom: s(56), paddingHorizontal: s(8), maxWidth: s(860) },
+  content: { paddingTop: s(28), paddingBottom: s(56), paddingHorizontal: s(8), maxWidth: s(1040) },
   card: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: s(22),
     backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: "#1f1f1f",
-    borderRadius: s(18),
-    paddingHorizontal: s(28),
-    paddingVertical: s(20),
-    marginBottom: s(18),
-    gap: s(6),
+    borderRadius: s(20),
+    paddingHorizontal: s(26),
+    paddingVertical: s(24),
+    marginBottom: s(20),
   },
-  cardTitle: { color: "#fff", fontSize: fs(16.5), lineHeight: fs(26), fontFamily: font.semiBold },
-  cardDescription: { color: colors.textMuted, fontSize: fs(12.5), lineHeight: fs(21), fontFamily: font.regular },
+  cardTexts: { flex: 1, gap: s(4) },
+  avatar: { width: s(68), height: s(68), borderRadius: s(34), backgroundColor: "#fff", alignItems: "center", justifyContent: "center" },
+  avatarText: { color: "#000", fontSize: fs(30), fontFamily: font.bold, includeFontPadding: false },
+  cardTitle: { color: "#fff", textAlign: "left", fontSize: fs(19), lineHeight: fs(30), fontFamily: font.bold },
+  cardDescription: { color: colors.textMuted, textAlign: "left", fontSize: fs(12.5), lineHeight: fs(21), fontFamily: font.regular },
   row: {
-    marginBottom: s(14),
+    marginBottom: s(12),
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: button.restSolid,
     borderWidth: 1,
     borderColor: button.restSolid,
-    borderRadius: radius.button,
-    paddingHorizontal: s(28),
-    paddingVertical: s(18),
+    borderRadius: s(14),
+    paddingHorizontal: s(18),
+    paddingVertical: s(14),
     gap: s(16),
   },
+  rowTexts: { flex: 1 },
+  chip: { width: s(44), height: s(44), borderRadius: s(12), backgroundColor: "#454545", alignItems: "center", justifyContent: "center" },
+  chipFocused: { backgroundColor: "#000" },
   rowFocused: { backgroundColor: "#fff", borderColor: "#fff" },
-  rowLabel: { color: "#fff", fontSize: fs(15), lineHeight: fs(24), fontFamily: font.semiBold, includeFontPadding: false },
-  rowStatus: { color: colors.textMuted, fontSize: fs(12), lineHeight: fs(19), fontFamily: font.regular },
-  statusError: { color: "#dc2626" },
+  rowLabel: { color: "#fff", textAlign: "left", fontSize: fs(15), lineHeight: fs(24), fontFamily: font.semiBold, includeFontPadding: false },
+  rowStatus: { color: colors.textMuted, textAlign: "left", fontSize: fs(12), lineHeight: fs(19), fontFamily: font.regular },
+  statusError: { color: "#fff", fontFamily: font.bold },
+  statusErrorFocused: { color: "#000", fontFamily: font.bold },
   textFocused: { color: "#000" },
   textFocusedMuted: { color: "rgba(0,0,0,0.6)" },
   formRoot: { flex: 1, flexDirection: "row", paddingTop: s(40), gap: s(28), maxWidth: s(1180) },
@@ -414,7 +429,7 @@ const styles = StyleSheet.create({
   },
   fieldSelected: { borderColor: "#71717a" },
   fieldValue: { color: "#fff", fontSize: fs(16), lineHeight: fs(26), fontFamily: font.semiBold, writingDirection: "ltr", textAlign: "left" },
-  cursor: { color: "#38bdf8" },
-  cursorFocused: { color: "#0369a1" },
+  cursor: { color: "#fff" },
+  cursorFocused: { color: "#000" },
   hint: { color: colors.textFaint, fontSize: fs(11.5), lineHeight: fs(19), fontFamily: font.regular, marginTop: s(4) },
 });

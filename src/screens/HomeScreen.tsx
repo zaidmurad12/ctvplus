@@ -1,14 +1,15 @@
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { View, Text, ScrollView, StyleSheet, ActivityIndicator, Animated, Easing, NativeModules, findNodeHandle } from "react-native";
-import LinearGradient from "react-native-linear-gradient";
+import { View, Text, StyleSheet, ActivityIndicator, Animated, Dimensions, Easing, NativeModules, findNodeHandle } from "react-native";
 import type { Category, Movie } from "../api";
 import { COMING_SOON_CATEGORY_ID, HOME_ROW_MAX_ITEMS, TOP_TEN_CATEGORY_ID } from "../api";
 import Focusable from "../components/Focusable";
 import MovieCard, { ExpandedPanel, WideCard, type ResumeInfo } from "../components/MovieCard";
 import Clock from "../components/Clock";
 import FocusRing from "../components/FocusRing";
-import HomeHero, { HERO_HEIGHT, FIRST_ROW_TOP } from "../components/HomeHero";
-import { colors, font, spacing, SIDEBAR_LOGO } from "../theme";
+import HomeHero, { HERO_HEIGHT, FIRST_ROW_TOP, HOME_ROW_HEIGHT } from "../components/HomeHero";
+import Spotlight, { type SpotlightHandle } from "../components/Spotlight";
+import RowsPane, { type RowsPaneHandle } from "../components/RowsPane";
+import { colors, font, spacing } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, pickText } from "../i18n";
 import { useSidebarHomeHandle, registerHomeEntry, moreCardFocus } from "../focusRefs";
@@ -38,7 +39,7 @@ const CONTINUE_MAX = 12;
 // whatever slack sat between each row's own actual content (title + strip) and this number - the
 // tighter this is to that real content height, the less empty space shows between rows.
 // Poster rows: title + strip (poster + its title/meta underneath).
-const ROW_HEIGHT = s(336);
+const ROW_HEIGHT = HOME_ROW_HEIGHT;
 // A row further than this from the currently-focused row doesn't render its own card Images yet
 // (see revealImages's own use below) - the same lever BrowseScreen's own IMAGE_REVEAL_RADIUS uses
 // for the same reason, just a smaller radius: unlike that screen's grid, only one row here is ever
@@ -67,10 +68,11 @@ const ROW_WINDOW_AHEAD = 7;
 // number to decide whether a row's own "View more" card should appear at all.
 const ROW_MAX_ITEMS = HOME_ROW_MAX_ITEMS;
 const INITIAL_ROWS = 3;
-// Home rows show portrait posters; the focused one turns into a landscape panel in its place (the
-// portrait poster is covered), and the posters after it slide right to make room.
-const RAIL_POSTER_W = s(160);
-const RAIL_POSTER_H = Math.round(RAIL_POSTER_W * 1.5);
+// Home rows show portrait posters; the title focus is on is shown large above them (v304, Spotlight).
+// Only the top ten's cards still open in place into a landscape panel. The poster is as tall as the
+// row box under the spotlight allows (a large UI size would push its foot off the screen).
+const RAIL_POSTER_H = Math.min(s(240), Dimensions.get("window").height - FIRST_ROW_TOP - s(96));
+const RAIL_POSTER_W = Math.round(RAIL_POSTER_H / 1.5);
 const RAIL_CARD_MARGIN = s(8); // MovieCard's own side margin
 const RAIL_STEP = RAIL_POSTER_W + 2 * RAIL_CARD_MARGIN;
 const RAIL_PANEL_W = Math.round((RAIL_POSTER_H * 16) / 9);
@@ -92,17 +94,6 @@ const RANK_SIZE_TEN = s(104);
 const RANK_ASCENT = 1.303;
 // Title + strip padding + card + its two text lines under it.
 const WIDE_ROW_HEIGHT = s(304);
-// Where a row's title lands when focus moves into it: just under the logo line, with the bottom of
-// the row above still showing - the slider has scrolled away by then.
-const ROW_TOP_INSET = s(SIDEBAR_LOGO.top) + SIDEBAR_LOGO.height + s(34);
-// v290: once focus is in the rows, the screen's top edge (the logo's line, above where a focused
-// row's title lands) is painted over in the background colour, fading out just above that title -
-// posters of the rows scrolled up no longer show half-cut behind the logo. Only the edge is covered:
-// at the last rows (where the list can't scroll further) the rows above stay visible. (v289 hid every
-// row above the focused one instead, which left the screen black at the bottom of the list.)
-const TOP_EDGE_HEIGHT = ROW_TOP_INSET - s(6);
-const TOP_EDGE_COLORS = [colors.bg, colors.bg, "rgba(0,0,0,0)"];
-const TOP_EDGE_STOPS = [0, 0.72, 1];
 // Debounce for committing the current row (image reveal) after focus settles - see onRowFocusChange.
 const ROW_SETTLE_MS = 320;
 
@@ -137,19 +128,11 @@ export interface HomeScreenHandle {
   scrollToTop: () => void;
 }
 
-// The page is one vertical list: the slider (HomeHero - the featured titles, with a "View details"
-// button) at the top, then one row per category, every row the same: portrait posters, the focused
-// one opening into a landscape card at the row's start while the row slides along under it. Moving
-// down from the slider scrolls it away; each row then lands just under the logo (ROW_TOP_INSET).
-//
-// Deliberately reuses the exact navigation mechanism the previous design (and BrowseScreen's own
-// rows) already proved reliable rather than inventing a new one: real Android focus search moves
-// between rows (every row stays permanently mounted, nothing is swapped in/out), and a plain
-// reactive, animated scrollTo follows whichever row's card just gained focus, targeting that row's
-// own *measured* position (via its own onLayout, exactly like BrowseScreen's own rows) rather than
-// a computed one - the same mechanism that's already smooth everywhere else it's used in this app,
-// satisfying "the transition between rows should be a smooth slide" without a bespoke animation of
-// its own to get wrong.
+// The page: the slider fills it; under it one row per category - portrait posters, "continue watching"
+// and the first row in wide cards. Moving down from the slider swaps it for the spotlight (the focused
+// title's own picture and details, v304), and the rows move up one at a time in a box over its foot, so
+// the focused row always sits in the same place. Every focus move between rows is explicit
+// (nextFocusUp/Down to a row's first card); the box only follows it.
 const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen(
   { heroMovies, categories, history, lastEpisodes, lang, onSelectMovie, onPlayMovie, savedIds, onToggleSave, onOpenCategory, active, detached = false },
   ref
@@ -268,31 +251,19 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
     // eslint-disable-next-line react-hooks/exhaustive-deps -- rows.length only bounds the steps
   }, [detached, reattachRadius]);
 
-  const scrollRef = useRef<any>(null);
+  const paneRef = useRef<RowsPaneHandle>(null);
+  const spotlightRef = useRef<SpotlightHandle>(null);
   const lastScrolledTo = useRef<number | null>(null);
   // Populated via onLayout on each row below (see CategoryRow's own onRowLayout prop) - real
-  // measured y-offsets *inside this ScrollView's own content*, exactly what scrollTo({y}) expects.
+  // measured y-offsets inside the rows' box.
   // See ROW_HEIGHT's own comment for why this replaced a computed (index * ROW_HEIGHT) offset.
   const rowOffsets = useRef<number[]>([]);
-  // A custom easing was tried here once (an Animated.Value ticked on the JS thread, with a
-  // listener calling the imperative, non-animated scrollTo on every frame - useNativeDriver:false
-  // is unavoidable for a ScrollView's own contentOffset) to get a duration/curve plain
-  // scrollTo({animated:true}) doesn't expose any control over. Reported as choppier, not smoother
-  // - every one of those per-frame ticks runs on the JS thread and crosses the bridge into a real
-  // native scrollTo call, competing with this same transition's own state updates
-  // (revealImages/currentRowIndex changing) for the same
-  // thread right when it matters most. Reverted back to plain native animated scrollTo - Android's
-  // own UI-thread-driven smooth scroll, the same mechanism this app already trusts everywhere
-  // else - rather than keep tuning an approach that made this measurably worse.
   const scrollToRow = useCallback((index: number) => {
     if (lastScrolledTo.current === index) return;
+    const y = index < 0 ? 0 : rowOffsets.current[index];
+    if (y == null) return;
     lastScrolledTo.current = index;
-    if (index < 0) {
-      scrollRef.current?.scrollTo({ y: 0, animated: true });
-      return;
-    }
-    const y = rowOffsets.current[index];
-    if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - ROW_TOP_INSET), animated: true });
+    paneRef.current?.scrollTo(y);
   }, []);
   const onRowLayout = useCallback((index: number, e: { nativeEvent: { layout: { y: number } } }) => {
     rowOffsets.current[index] = e.nativeEvent.layout.y;
@@ -321,11 +292,13 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
     setOpenCell((c) => (c && (c.row !== row || c.index !== index) ? null : c));
     openTimerRef.current = setTimeout(() => setOpenCell({ row, index }), RAIL_EXPAND_DELAY_MS);
   }, []);
-  // The cards no longer drive a banner (the slider shows its own titles), so a card focus only moves
-  // the page; the current row (image reveal) is committed once focus has settled - a re-render landing
-  // mid scroll animation is what made moving between rows stutter.
+  // A card focus moves the rows and hands its title to the spotlight; the current row (image reveal) is
+  // committed once focus has settled - a re-render landing mid animation is what made moving between
+  // rows stutter.
   const onRowFocusChange = useCallback(
-    (index: number, _movie: Movie, card: number) => {
+    (index: number, movie: Movie, card: number) => {
+      // Coming down from the slider it is shown at once - there is nothing in it yet, or an old title.
+      spotlightRef.current?.show(movie, focusedCell.current == null);
       focusedCell.current = { row: index, card };
       setRailRow(index);
       scrollToRow(index);
@@ -409,7 +382,7 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
       // back as black cards until focus moved into them.
       if (heroUpdateTimerRef.current) clearTimeout(heroUpdateTimerRef.current);
       setCurrentRowIndex(0);
-      scrollRef.current?.scrollTo({ y: 0, animated: true });
+      paneRef.current?.scrollTo(0);
       retryFocusRef.current?.();
       retryFocusRef.current = retryFocus(heroButtonRef);
     },
@@ -436,7 +409,7 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
     setRailRow(-1);
     setCurrentRowIndex(0);
     setOpenCell(null);
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    paneRef.current?.scrollTo(0, false);
     const timers = [60, 250, 500].map((ms) =>
       setTimeout(() => {
         const tag = heroButtonRef.current ? findNodeHandle(heroButtonRef.current) : null;
@@ -461,30 +434,32 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
 
   return (
     <View style={styles.root}>
-      {/* Root cause of the choppy vertical scrolling: on focus, Android's own ScrollView (RN's
-          ReactScrollView.requestChildFocus -> scrollToChild -> scrollBy) INSTANTLY jumps to reveal the
-          newly focused card, and then this screen's own animated scrollTo (see scrollToRow) starts a second
-          scroll from that jumped position - a jump followed by a re-animation is exactly the stutter seen
-          between rows. scrollsChildToFocus={false} removes the native jump so the one animated scroll is
-          the only thing that moves. */}
-      <ScrollView ref={scrollRef} style={styles.rowsScroll} showsVerticalScrollIndicator={false} scrollsChildToFocus={false}>
-        {hasHero && (
-          <HomeHero
-            movies={heroMovies}
-            lang={lang}
-            active={active && !detached}
-            onOpen={onSelectMovie}
-            onPlay={onPlayMovie}
-            savedIds={savedIds}
-            onToggleSave={onToggleSave}
-            buttonRef={setHeroButton}
-            nextFocusLeft={homeHandle ?? undefined}
-            nextFocusDown={firstCardHandle}
-            hasTVPreferredFocus
-            onFocusChange={onHeroFocus}
-            shown={railRow < 0}
-          />
-        )}
+      {hasHero && (
+        <HomeHero
+          movies={heroMovies}
+          lang={lang}
+          active={active && !detached}
+          onOpen={onSelectMovie}
+          onPlay={onPlayMovie}
+          savedIds={savedIds}
+          onToggleSave={onToggleSave}
+          buttonRef={setHeroButton}
+          nextFocusLeft={homeHandle ?? undefined}
+          nextFocusDown={firstCardHandle}
+          hasTVPreferredFocus
+          onFocusChange={onHeroFocus}
+          shown={railRow < 0}
+        />
+      )}
+      <Spotlight
+        ref={spotlightRef}
+        lang={lang}
+        visible={railRow >= 0 || !hasHero}
+        active={active && !detached}
+        left={spacing.contentStart + s(6)}
+        bottom={HERO_HEIGHT - FIRST_ROW_TOP + s(22)}
+      />
+      <RowsPane ref={paneRef} top={FIRST_ROW_TOP}>
         {rows.slice(0, builtRows).map((cat, index) => (
           <CategoryRow
             key={cat.id}
@@ -515,15 +490,11 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
             // The first row sits on the slider's picture as wide cards (see FIRST_ROW_TOP);
             // "continue watching" has the same cards wherever it is.
             wide={(index === 0 && hasHero) || cat.id === CONTINUE_CATEGORY_ID}
-            overHero={index === 0 && hasHero}
             windowed
             detached={detached || (reattachRadius != null && Math.abs(index - currentRowIndex) > reattachRadius)}
           />
         ))}
-      </ScrollView>
-      {railRow >= 0 && (
-        <LinearGradient pointerEvents="none" colors={TOP_EDGE_COLORS} locations={TOP_EDGE_STOPS} style={styles.topEdge} />
-      )}
+      </RowsPane>
       <Clock lang={lang} active={active} />
     </View>
   );
@@ -558,15 +529,12 @@ const CategoryRow = React.memo(function CategoryRow({
   detached,
   windowed,
   wide = false,
-  overHero = false,
   openIndex,
   onCardOpenFocus,
   resume,
   ranked = false,
 }: {
   wide?: boolean;
-  // Pulled up onto the slider's picture (the first row).
-  overHero?: boolean;
   // The "continue watching" row: how far each item got, by position.
   resume?: ResumeInfo[];
   // The top ten row: a big numeral before each poster.
@@ -651,6 +619,10 @@ const CategoryRow = React.memo(function CategoryRow({
   const shifts = useRef<Animated.Value[]>([]);
   const shiftCount = items.length + 1;
   if (shifts.current.length !== shiftCount) shifts.current = Array.from({ length: shiftCount }, (_, i) => shifts.current[i] ?? new Animated.Value(0));
+  // v304: a top-ten card opening to the left covered its own numeral. The numeral now slides left with
+  // the cards before it, into the gap they leave, and stands before the open card.
+  const rankShifts = useRef<Animated.Value[]>([]);
+  if (ranked && rankShifts.current.length !== items.length) rankShifts.current = items.map((_, i) => rankShifts.current[i] ?? new Animated.Value(0));
   const panelOpacity = useRef(new Animated.Value(0)).current;
   const [panelIndex, setPanelIndex] = useState<number | null>(null);
   const pendingOpenRef = useRef<number | null>(null);
@@ -691,19 +663,21 @@ const CategoryRow = React.memo(function CategoryRow({
   const [panelLeft, setPanelLeft] = useState(false);
   // Where each card is headed, so only the ones that actually change get an animation.
   const shiftTargets = useRef<number[]>([]);
+  const rankTargets = useRef<number[]>([]);
   const animateOpen = useCallback(
     (index: number | null, done?: () => void) => {
       const delta = RAIL_PANEL_W - RAIL_POSTER_W;
       const left = index != null && opensLeft(index);
       const anims: Animated.CompositeAnimation[] = [];
-      shifts.current.forEach((v, k) => {
-        const to = index == null ? 0 : left ? (k < index ? -delta : 0) : k > index ? delta : 0;
-        if ((shiftTargets.current[k] ?? 0) === to) return;
-        shiftTargets.current[k] = to;
+      const move = (v: Animated.Value, k: number, to: number, targets: number[]) => {
+        if ((targets[k] ?? 0) === to) return;
+        targets[k] = to;
         anims.push(
           Animated.timing(v, { toValue: to, duration: index == null ? 160 : 300, easing: Easing.bezier(0.22, 1, 0.36, 1), useNativeDriver: true })
         );
-      });
+      };
+      shifts.current.forEach((v, k) => move(v, k, index == null ? 0 : left ? (k < index ? -delta : 0) : k > index ? delta : 0, shiftTargets.current));
+      rankShifts.current.forEach((v, k) => move(v, k, left && k === index ? -delta : 0, rankTargets.current));
       anims.push(Animated.timing(panelOpacity, { toValue: index == null ? 0 : 1, duration: index == null ? 140 : 240, useNativeDriver: true }));
       Animated.parallel(anims).start(({ finished }) => finished && done?.());
     },
@@ -782,8 +756,8 @@ const CategoryRow = React.memo(function CategoryRow({
 
   const handleCardFocusChange = useCallback(
     (index: number, focused: boolean) => {
-      // Wide cards are already landscape - they never open into a panel.
-      if (!wide) onCardOpenFocus(rowIndex, index, focused);
+      // v304: only the top ten's cards open - every other title is shown in the spotlight.
+      if (ranked) onCardOpenFocus(rowIndex, index, focused);
       noteFocus(focused);
       if (focused) focusIdxRef.current = index;
       if (!focused) return;
@@ -798,7 +772,7 @@ const CategoryRow = React.memo(function CategoryRow({
         setBuiltCards((n) => Math.min(items.length, n + ROW_WINDOW_STEP));
       }
     },
-    [onRowFocusChange, onCardOpenFocus, rowIndex, items, wide, followFocus, noteFocus]
+    [onRowFocusChange, onCardOpenFocus, rowIndex, items, ranked, followFocus, noteFocus]
   );
 
   const cardFocusHandlers = useMemo(
@@ -819,7 +793,7 @@ const CategoryRow = React.memo(function CategoryRow({
 
   return (
     <View
-      style={[wide ? styles.wideRowBlock : styles.rowBlock, overHero && styles.rowOverHero]}
+      style={wide ? styles.wideRowBlock : styles.rowBlock}
       onLayout={(e) => onRowLayout(rowIndex, e)}
     >
       {/* Back to stacked (was side by side: title beside the strip) - per explicit follow-up
@@ -869,9 +843,13 @@ const CategoryRow = React.memo(function CategoryRow({
             ) : (
             <Animated.View key={movie.id} style={[ranked && styles.rankedCard, { transform: [{ translateX: shifts.current[i] }] }]}>
             {ranked && (
-              <Text allowFontScaling={false} numberOfLines={1} style={[styles.rank, i === 0 && styles.rankFirst, i >= 9 && styles.rankTen]}>
+              <Animated.Text
+                allowFontScaling={false}
+                numberOfLines={1}
+                style={[styles.rank, i === 0 && styles.rankFirst, i >= 9 && styles.rankTen, { transform: [{ translateX: rankShifts.current[i] }] }]}
+              >
                 {i + 1}
-              </Text>
+              </Animated.Text>
             )}
             <MovieCard
               ref={cardRefs[i]}
@@ -978,20 +956,8 @@ function RowCounter({ setterRef, total, lang }: { setterRef: React.MutableRefObj
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   loadingRoot: { flex: 1, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center" },
-  // One scrollable list (slider, then the rows), not clipped to one row at a time - per explicit
-  // request, the rows *below* the current one need to stay visible (a normal, familiar rail-list
-  // feel), with the "smooth slide" ask covered by the scrollTo below already being animated. Each
-  // row's own real position is measured via its own onLayout (see rowOffsets/scrollToRow above),
-  // not computed from this fixed height - ROW_HEIGHT is only for consistent visual sizing.
-  rowsScroll: { flex: 1 },
-  // Back to a plain column (was a row: title beside the strip) - per explicit follow-up request.
   rowBlock: { height: ROW_HEIGHT },
-  // Pulled up from the bottom of the (full-screen) slider onto its picture - drawn after the
-  // slider, so it paints on top of it without any zIndex.
-  // v290: the strip at the top of the screen (the logo's line) - see the TOP_EDGE comment.
-  topEdge: { position: "absolute", top: 0, left: 0, right: 0, height: TOP_EDGE_HEIGHT },
   wideRowBlock: { height: WIDE_ROW_HEIGHT },
-  rowOverHero: { marginTop: FIRST_ROW_TOP - HERO_HEIGHT },
   railTitleRow: { flexDirection: "row", alignItems: "center", gap: s(8), marginLeft: spacing.contentStart, marginBottom: s(6) },
   // Starts exactly where the sidebar's own column ends - anything a horizontal scroll would
   // have carried further left than this is now outside the ScrollView's box entirely, not

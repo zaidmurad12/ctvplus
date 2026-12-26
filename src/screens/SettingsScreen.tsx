@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, Image, ScrollView, StyleSheet, findNodeHandle, NativeEventEmitter, NativeModules, Linking, ActivityIndicator } from "react-native";
-import { Check, Download, RefreshCw, Trash2 } from "lucide-react-native";
+import { ALargeSmall, Bold, Captions, CircleCheck, Download, FileText, Languages, Palette, PanelBottom, RefreshCw, Scaling, ShieldCheck, Trash2, Type, type LucideIcon } from "lucide-react-native";
 import AccountPanel from "../components/AccountPanel";
 import Toggle from "../components/Toggle";
 import Focusable from "../components/Focusable";
@@ -204,8 +204,8 @@ function SettingsScreen({ tab, lang, onChangeLang, contentLang, onChangeContentL
       <View style={styles.panel}>
         {tab === "system" ? (
           <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-            <SettingsCard title={t("settingsLanguage", lang)} description={t("settingsLanguageDesc", lang)}>
-              <SettingsRow>
+            <SettingsGroup title={t("settingsLanguage", lang)}>
+              <SettingsRow icon={Languages} title={lang === "ar" ? "لغة التطبيق" : "App language"} description={t("settingsLanguageDesc", lang)}>
                 <SegmentedControl
                   ref={system.setRef("lang")}
                   options={[
@@ -221,6 +221,7 @@ function SettingsScreen({ tab, lang, onChangeLang, contentLang, onChangeContentL
               </SettingsRow>
               {/* Titles, stories and episode names can be in another language than the menus. */}
               <SettingsRow
+                icon={FileText}
                 title={lang === "ar" ? "لغة المحتوى" : "Content language"}
                 description={lang === "ar" ? "لغة أسماء الأعمال والوصف وأسماء الحلقات." : "The language of titles, stories and episode names."}
               >
@@ -238,15 +239,22 @@ function SettingsScreen({ tab, lang, onChangeLang, contentLang, onChangeContentL
                   nextFocusLeft={sidebarSettings ?? undefined}
                 />
               </SettingsRow>
-            </SettingsCard>
+            </SettingsGroup>
 
             {/* Three automatic per-device size formulas each got some real device wrong in a
                 different way - this hands the choice to the viewer instead. It can't apply
                 live (every screen's styles are computed once, the moment that screen is first
-                opened - see scale.ts) so the note below is doing real work, not just being
-                cautious: silently doing nothing until a reopen would read as a broken button. */}
-            <SettingsCard title={t("settingsUiSize", lang)} description={t("settingsUiSizeDesc", lang)}>
-              <SettingsRow>
+                opened - see scale.ts), which is what the row's description says. */}
+            <SettingsGroup title={lang === "ar" ? "العرض" : "Display"}>
+              <SettingsRow
+                icon={Scaling}
+                title={t("settingsUiSize", lang)}
+                description={
+                  lang === "ar"
+                    ? "اضغط OK للتعديل، ثم يمين ويسار، ثم OK للتطبيق. يعيد التطبيق التشغيل عند الخروج من الإعدادات."
+                    : "Press OK to adjust, then left/right, then OK to apply. The app restarts when you leave Settings."
+                }
+              >
                 <StopsSlider
                   ref={system.setRef("uiSize")}
                   count={UI_SCALE_OPTIONS.length}
@@ -260,13 +268,9 @@ function SettingsScreen({ tab, lang, onChangeLang, contentLang, onChangeContentL
                   nextFocusLeft={sidebarSettings ?? undefined}
                 />
               </SettingsRow>
-            </SettingsCard>
-            <Text style={styles.uiScaleNote}>
-              {lang === "ar"
-                ? "اضغط OK على الشريط لتعديل الحجم، ثم يمين ويسار، ثم OK للتطبيق. يعيد التطبيق التشغيل تلقائيًا عند الخروج من الإعدادات لتطبيق الحجم الجديد."
-                : "Press OK on the bar to adjust, then left/right, then OK to apply. The app restarts automatically when you leave Settings to apply the new size."}
-            </Text>
+            </SettingsGroup>
 
+            <SettingsGroup title={lang === "ar" ? "التطبيق" : "App"}>
             <UpdateRow
               ref={system.setRef("update")}
               lang={lang}
@@ -275,52 +279,46 @@ function SettingsScreen({ tab, lang, onChangeLang, contentLang, onChangeContentL
               nextFocusDown={system.handleOf("update")}
               nextFocusLeft={sidebarSettings ?? undefined}
             />
-
+            </SettingsGroup>
           </ScrollView>
         ) : tab === "account" ? (
           <AccountPanel lang={lang} active={active} navHandle={sidebarSettings ?? undefined} firstRowRef={accountRows.setRef("first")} />
         ) : tab === "content" ? (
           <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-            <SettingsCard
-              title={lang === "ar" ? "عرض الأعمال المتوفرة فقط" : "Show available titles only"}
-              description={
-                lang === "ar"
-                  ? "يخفي من كل القوائم الأعمال غير المتوفرة على مصادر التشغيل (حسب فحص التوافق في لوحة التحكم)."
-                  : "Hides titles that aren't on the playback sources from every list (per the admin panel's compatibility check)."
-              }
-            >
-              <SettingsRow>
-                <ToggleSwitch
-                  ref={content.setRef("onlyAvailable")}
-                  value={onlyAvailable}
-                  onChange={onChangeOnlyAvailable}
-                  nextFocusUp={content.handleOf("onlyAvailable")}
-                  nextFocusDown={content.handleOf("familyFilter")}
-                  nextFocusLeft={sidebarSettings ?? undefined}
-                />
-              </SettingsRow>
-            </SettingsCard>
+            <SettingsGroup title={lang === "ar" ? "ما يُعرض" : "What is shown"}>
+              <ToggleRow
+                ref={content.setRef("onlyAvailable")}
+                icon={CircleCheck}
+                title={lang === "ar" ? "عرض الأعمال المتوفرة فقط" : "Show available titles only"}
+                description={
+                  lang === "ar"
+                    ? "يخفي من كل القوائم الأعمال غير المتوفرة على مصادر التشغيل."
+                    : "Hides titles that aren't on the playback sources from every list."
+                }
+                value={onlyAvailable}
+                onChange={onChangeOnlyAvailable}
+                nextFocusUp={content.handleOf("onlyAvailable")}
+                nextFocusDown={content.handleOf("familyFilter")}
+                nextFocusLeft={sidebarSettings ?? undefined}
+              />
+              <ToggleRow
+                ref={content.setRef("familyFilter")}
+                icon={ShieldCheck}
+                title={lang === "ar" ? "المشاهدة العائلية" : "Family viewing"}
+                description={
+                  lang === "ar"
+                    ? "يتخطى تلقائيًا المشاهد غير اللائقة التي يحددها مصدر التشغيل (سينمانا وسي). يمكن إيقافه مؤقتًا من زر الدرع داخل المشغل، ويعود للعمل مع كل عمل جديد."
+                    : "Automatically skips the inappropriate scenes marked by the playback source (Cinemana and CEE). It can be paused from the shield button in the player and turns back on with every new title."
+                }
+                value={familyFilter}
+                onChange={onChangeFamilyFilter}
+                nextFocusUp={content.handleOf("onlyAvailable")}
+                nextFocusDown={content.handleOf("clearHistory")}
+                nextFocusLeft={sidebarSettings ?? undefined}
+              />
+            </SettingsGroup>
 
-            <SettingsCard
-              title={lang === "ar" ? "المشاهدة العائلية" : "Family viewing"}
-              description={
-                lang === "ar"
-                  ? "يتخطى تلقائيًا المشاهد غير اللائقة التي يحددها مصدر التشغيل (سينمانا وسي). يمكن إيقافه مؤقتًا من زر الدرع داخل المشغل، ويعود للعمل مع كل عمل جديد."
-                  : "Automatically skips the inappropriate scenes marked by the playback source (Cinemana and CEE). It can be paused from the shield button in the player and turns back on with every new title."
-              }
-            >
-              <SettingsRow>
-                <ToggleSwitch
-                  ref={content.setRef("familyFilter")}
-                  value={familyFilter}
-                  onChange={onChangeFamilyFilter}
-                  nextFocusUp={content.handleOf("onlyAvailable")}
-                  nextFocusDown={content.handleOf("clearHistory")}
-                  nextFocusLeft={sidebarSettings ?? undefined}
-                />
-              </SettingsRow>
-            </SettingsCard>
-
+            <SettingsGroup title={lang === "ar" ? "سجل المشاهدة" : "Watch history"}>
             <ClearHistoryRow
               ref={content.setRef("clearHistory")}
               lang={lang}
@@ -331,9 +329,11 @@ function SettingsScreen({ tab, lang, onChangeLang, contentLang, onChangeContentL
               nextFocusDown={content.handleOf("clearHistory")}
               nextFocusLeft={sidebarSettings ?? undefined}
             />
+            </SettingsGroup>
           </ScrollView>
         ) : (
-          <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+          <>
+            {/* v303: stays in place while the options scroll under it, so every change is seen. */}
             <View style={styles.previewBox}>
               <View style={styles.previewFrame}>
                 <Image
@@ -371,8 +371,9 @@ function SettingsScreen({ tab, lang, onChangeLang, contentLang, onChangeContentL
               </View>
             </View>
 
-            <SettingsCard title={t("settingsTabSubtitles", lang)} description={t("subtitleGroupDesc", lang)}>
-              <SettingsRow title={t("subtitleLanguage", lang)} description={t("subtitleLanguageDesc", lang)}>
+            <ScrollView style={styles.underPreview} contentContainerStyle={styles.contentUnderPreview} showsVerticalScrollIndicator={false}>
+            <SettingsGroup title={lang === "ar" ? "النص" : "Text"}>
+              <SettingsRow icon={Captions} title={t("subtitleLanguage", lang)} description={t("subtitleLanguageDesc", lang)}>
                 <SegmentedControl
                   ref={subtitle.setRef("language")}
                   options={[
@@ -387,7 +388,7 @@ function SettingsScreen({ tab, lang, onChangeLang, contentLang, onChangeContentL
                 />
               </SettingsRow>
 
-              <SettingsRow title={t("subtitleFont", lang)} description={t("subtitleFontDesc", lang)}>
+              <SettingsRow icon={Type} title={t("subtitleFont", lang)} description={t("subtitleFontDesc", lang)}>
                 <SegmentedControl
                   ref={subtitle.setRef("font")}
                   options={SUBTITLE_FONTS.map((f) => ({ key: f.key, label: lang === "ar" ? f.labelAr : f.labelEn, fontFamily: f.family }))}
@@ -402,7 +403,7 @@ function SettingsScreen({ tab, lang, onChangeLang, contentLang, onChangeContentL
               </SettingsRow>
 
               {/* Only the weights the chosen font actually has (its bundled files). */}
-              <SettingsRow title={lang === "ar" ? "وزن الخط" : "Font weight"} description={lang === "ar" ? "سماكة حروف الترجمة - حسب الأوزان المتوفرة للخط المختار." : "How thick the subtitle letters are - the weights the chosen font has."}>
+              <SettingsRow icon={Bold} title={lang === "ar" ? "وزن الخط" : "Font weight"} description={lang === "ar" ? "سماكة حروف الترجمة - حسب الأوزان المتوفرة للخط المختار." : "How thick the subtitle letters are - the weights the chosen font has."}>
                 <SegmentedControl
                   // Rebuilt for each font (its option count changes) instead of re-shaped in place.
                   key={subtitleSettings.font}
@@ -420,7 +421,7 @@ function SettingsScreen({ tab, lang, onChangeLang, contentLang, onChangeContentL
               </SettingsRow>
 
 
-              <SettingsRow title={t("subtitleSize", lang)} description={t("subtitleSizeDesc", lang)}>
+              <SettingsRow icon={ALargeSmall} title={t("subtitleSize", lang)} description={t("subtitleSizeDesc", lang)}>
                 <StopsSlider
                   ref={subtitle.setRef("size")}
                   count={SUBTITLE_SIZES.length}
@@ -434,7 +435,7 @@ function SettingsScreen({ tab, lang, onChangeLang, contentLang, onChangeContentL
               </SettingsRow>
 
 
-              <SettingsRow title={t("subtitleColor", lang)} description={t("subtitleColorDesc", lang)}>
+              <SettingsRow icon={Palette} title={t("subtitleColor", lang)} description={t("subtitleColorDesc", lang)}>
                 <ColorWheel
                   setRef={subtitle.setRef("color")}
                   value={subtitleSettings.color}
@@ -446,18 +447,20 @@ function SettingsScreen({ tab, lang, onChangeLang, contentLang, onChangeContentL
                 />
               </SettingsRow>
 
-              <SettingsRow title={t("subtitleBackgroundTitle", lang)} description={t("subtitleBackground", lang)}>
-                <ToggleSwitch
-                  ref={subtitle.setRef("background")}
-                  value={subtitleSettings.background}
-                  onChange={(v) => patch({ background: v })}
-                  nextFocusUp={subtitle.handleOf("color")}
-                  nextFocusDown={subtitle.handleOf("background")}
-                  nextFocusLeft={sidebarSettings ?? undefined}
-                />
-              </SettingsRow>
-            </SettingsCard>
-          </ScrollView>
+              <ToggleRow
+                ref={subtitle.setRef("background")}
+                icon={PanelBottom}
+                title={t("subtitleBackgroundTitle", lang)}
+                description={t("subtitleBackground", lang)}
+                value={subtitleSettings.background}
+                onChange={(v) => patch({ background: v })}
+                nextFocusUp={subtitle.handleOf("color")}
+                nextFocusDown={subtitle.handleOf("background")}
+                nextFocusLeft={sidebarSettings ?? undefined}
+              />
+            </SettingsGroup>
+            </ScrollView>
+          </>
         )}
       </View>
     </View>
@@ -613,39 +616,32 @@ const UpdateRow = React.forwardRef<
       clipFocusOverflow
     >
       {(focused: boolean) => (
-        <View style={[styles.versionCard, focused && styles.versionCardFocused]}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.versionLabel, focused && styles.versionLabelFocused]}>
-              {lang === "ar" ? "الإصدار الحالي" : "Current version"} · v{CURRENT_VERSION_NAME}
-            </Text>
-            <Text
-              style={[
-                styles.versionValue,
-                focused && styles.versionValueFocused,
-                (state === "available" || state === "installPrompted") && styles.versionValueAvailable,
-              ]}
-            >
-              {statusText}
-            </Text>
-            {state === "downloading" && (
-              <View style={styles.progressTrack}>
-                <View style={[styles.progressFill, { width: `${Math.max(4, Math.round(progress * 100))}%` }]} />
+        <RowFace
+          icon={state === "available" || state === "installPrompted" ? Download : RefreshCw}
+          title={statusText}
+          description={`${lang === "ar" ? "الإصدار الحالي" : "Current version"} \u200E${CURRENT_VERSION_NAME}\u200E`}
+          focused={focused}
+          right={
+            state === "checking" || state === "downloading" ? (
+              <ActivityIndicator color={focused ? "#000" : "#fff"} size="small" />
+            ) : state === "available" ? (
+              <View style={[styles.newTag, focused && styles.newTagFocused]}>
+                <Text style={[styles.newTagText, focused && styles.newTagTextFocused]}>{lang === "ar" ? "جديد" : "New"}</Text>
               </View>
-            )}
-            {state === "available" && !!notes && (
-              <Text style={[styles.versionNotes, focused && styles.versionValueFocused]} numberOfLines={2}>
-                {notes}
-              </Text>
-            )}
-          </View>
-          {state === "checking" || state === "downloading" ? (
-            <ActivityIndicator color={focused ? "#000" : "#fff"} size="small" />
-          ) : state === "available" || state === "installPrompted" ? (
-            <Download size={s(18)} color={focused ? "#000" : "#fff"} strokeWidth={2.2} />
-          ) : (
-            <RefreshCw size={s(16)} color={focused ? "#000" : colors.textMuted} strokeWidth={2.2} />
+            ) : null
+          }
+        >
+          {state === "downloading" && (
+            <View style={[styles.progressTrack, focused && styles.progressTrackFocused]}>
+              <View style={[styles.progressFill, focused && styles.progressFillFocused, { width: `${Math.max(4, Math.round(progress * 100))}%` }]} />
+            </View>
           )}
-        </View>
+          {state === "available" && !!notes && (
+            <Text style={[styles.settingsRowDesc, focused && styles.rowDescFocused]} numberOfLines={2}>
+              {notes}
+            </Text>
+          )}
+        </RowFace>
       )}
     </Focusable>
   );
@@ -696,73 +692,65 @@ const ClearHistoryRow = React.forwardRef<
       clipFocusOverflow
     >
       {(focused: boolean) => (
-        <View style={[styles.versionCard, focused && styles.versionCardFocused]}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.versionValue, focused && styles.versionValueFocused, state === "confirm" && styles.dangerText]}>
-              {ar ? "حذف سجل المشاهدة بالكامل" : "Delete all watch history"}
-            </Text>
-            <Text style={[styles.versionLabel, focused && styles.versionLabelFocused, state === "confirm" && styles.dangerText]}>{status}</Text>
-          </View>
-          {state === "done" ? (
-            <Check size={s(18)} color={focused ? "#000" : "#4ade80"} strokeWidth={2.4} />
-          ) : (
-            <Trash2 size={s(18)} color={state === "confirm" ? "#dc2626" : focused ? "#000" : colors.textMuted} strokeWidth={2.2} />
-          )}
-        </View>
+        <RowFace
+          icon={state === "done" ? CircleCheck : Trash2}
+          title={state === "confirm" ? status : ar ? "حذف سجل المشاهدة بالكامل" : "Delete all watch history"}
+          description={
+            state === "confirm"
+              ? ar ? "لا يمكن التراجع عن الحذف." : "This can't be undone."
+              : status
+          }
+          focused={focused}
+        />
       )}
     </Focusable>
   );
 });
 
-// One card per settings group - a bold title + gray description at the top (matches the
-// referenced subtitle-settings design), then each individual setting as its own row below,
-// separated by a hairline divider instead of every control living in its own boxed section.
-function SettingsCard({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
-  let rows = React.Children.toArray(children);
-  // v297: a first row without its own label (the app language, the UI size, the content toggles)
-  // puts its control on the card title's line, at the far side - not on a line of its own under it.
-  let headerControl: React.ReactNode = null;
-  const first = rows[0];
-  if (React.isValidElement<{ title?: string; children: React.ReactNode }>(first) && first.type === SettingsRow && !first.props.title) {
-    headerControl = first.props.children;
-    rows = rows.slice(1);
-  }
+// v303: a small heading, then the group's rows together on one rounded surface.
+function SettingsGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <View style={styles.card}>
-      <View style={[styles.cardHeader, headerControl != null && styles.cardHeaderWithControl, rows.length === 0 && styles.cardHeaderOnly]}>
-        <View style={styles.cardHeaderText}>
-          <Text style={styles.cardTitle}>{title}</Text>
-          {!!description && <Text style={styles.cardDescription}>{description}</Text>}
-        </View>
-        {headerControl != null && <View style={styles.settingsRowControl}>{headerControl}</View>}
-      </View>
-      {rows.map((row, i) => (
-        <View key={i} style={[styles.settingsRow, i === rows.length - 1 && styles.settingsRowLast]}>
-          {row}
-        </View>
-      ))}
+    <View style={styles.group}>
+      <Text style={styles.groupTitle}>{title}</Text>
+      <View style={styles.groupBody}>{children}</View>
     </View>
   );
 }
 
-// A row's own title+description is optional - the language/UI-size cards above only have one
-// setting each, so their own row skips a second, redundant label and just holds the control.
-function SettingsRow({ title, description, children }: { title?: string; description?: string; children: React.ReactNode }) {
+// Every row's look: its icon, what it is and a line about it, and its control at the far side. A row
+// that is itself the button (a switch, the update, deleting the history) turns white on focus.
+function RowFace({
+  icon: Icon,
+  title,
+  description,
+  focused = false,
+  right,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description?: string;
+  focused?: boolean;
+  right?: React.ReactNode;
+  children?: React.ReactNode;
+}) {
   return (
-    <>
-      {/* v294: a row without its own label still pushes its control to the row's far side, so every
-          control on the page lines up on the same side (they used to sit left when unlabelled). */}
-      {title ? (
-        <View style={styles.settingsRowText}>
-          <Text style={styles.settingsRowTitle}>{title}</Text>
-          {!!description && <Text style={styles.settingsRowDesc}>{description}</Text>}
-        </View>
-      ) : (
-        <View style={styles.settingsRowText} />
-      )}
-      <View style={styles.settingsRowControl}>{children}</View>
-    </>
+    <View style={[styles.settingsRow, focused && styles.settingsRowFocused]}>
+      <View style={[styles.chip, focused && styles.chipFocused]}>
+        <Icon size={s(19)} color="#fff" strokeWidth={2.1} />
+      </View>
+      <View style={styles.settingsRowText}>
+        <Text style={[styles.settingsRowTitle, focused && styles.rowTitleFocused]}>{title}</Text>
+        {!!description && <Text style={[styles.settingsRowDesc, focused && styles.rowDescFocused]}>{description}</Text>}
+        {children}
+      </View>
+      {right != null && <View style={styles.settingsRowControl}>{right}</View>}
+    </View>
   );
+}
+
+function SettingsRow({ icon, title, description, children }: { icon: LucideIcon; title: string; description?: string; children: React.ReactNode }) {
+  return <RowFace icon={icon} title={title} description={description} right={children} />;
 }
 
 interface SegmentedControlProps<T extends string> {
@@ -976,25 +964,33 @@ const StopsSlider = React.forwardRef<
   );
 });
 
-const ToggleSwitch = React.forwardRef<
+// An on/off setting: the whole row is the button.
+const ToggleRow = React.forwardRef<
   View,
-  { value: boolean; onChange: (v: boolean) => void; nextFocusUp?: number; nextFocusDown?: number; nextFocusLeft?: number; onFocusChange?: (focused: boolean) => void }
->(function ToggleSwitch({ value, onChange, nextFocusUp, nextFocusDown, nextFocusLeft, onFocusChange }, ref) {
+  {
+    icon: LucideIcon;
+    title: string;
+    description?: string;
+    value: boolean;
+    onChange: (v: boolean) => void;
+    nextFocusUp?: number;
+    nextFocusDown?: number;
+    nextFocusLeft?: number;
+  }
+>(function ToggleRow({ icon, title, description, value, onChange, nextFocusUp, nextFocusDown, nextFocusLeft }, ref) {
   return (
     <Focusable
       ref={ref}
       onPress={() => onChange(!value)}
-      onFocusChange={onFocusChange}
       nextFocusUp={nextFocusUp}
       nextFocusDown={nextFocusDown}
       nextFocusLeft={nextFocusLeft}
-      scaleTo={1.04}
-      focusRadius={s(13)}
+      scaleTo={1}
+      focusRadius={s(14)}
+      clipFocusOverflow
     >
       {(focused: boolean) => (
-        <View style={[styles.toggleFocusRing, focused && styles.toggleFocusRingFocused]}>
-          <Toggle value={value} />
-        </View>
+        <RowFace icon={icon} title={title} description={description} focused={focused} right={<Toggle value={value} focused={focused} />} />
       )}
     </Focusable>
   );
@@ -1030,8 +1026,10 @@ const styles = StyleSheet.create({
   tabTag: { flexDirection: "row", alignItems: "center", gap: s(7), height: s(30), paddingHorizontal: s(13), borderRadius: s(15), backgroundColor: "#fff" },
   tabTagText: { color: "#000", fontSize: fs(14), fontFamily: font.bold, includeFontPadding: false },
   // v285: wider (was 860) - per request.
-  content: { paddingTop: s(40), paddingBottom: s(56), paddingHorizontal: s(8), maxWidth: s(1040) },
-  previewBox: { marginBottom: s(20) },
+  content: { paddingTop: s(24), paddingBottom: s(56), paddingHorizontal: s(8), maxWidth: s(1040) },
+  previewBox: { marginTop: s(24), paddingHorizontal: s(8), width: "100%", maxWidth: s(1040) },
+  underPreview: { flex: 1 },
+  contentUnderPreview: { paddingTop: s(18), paddingBottom: s(56), paddingHorizontal: s(8), maxWidth: s(1040) },
   // Taller (was s(84)) now that it shows a real still, with the line near the bottom the way the
   // player places subtitles.
   // A small strip again (the full-height picture was too big), showing only the image's bottom
@@ -1065,41 +1063,28 @@ const styles = StyleSheet.create({
   },
   previewBadgeText: { color: "#fff", fontSize: fs(11.5), fontFamily: font.semiBold },
   previewText: { textAlign: "center", paddingHorizontal: s(12), paddingVertical: s(4), textShadowColor: "rgba(0,0,0,0.9)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
-  // Each settings group now reads as its own card (subtle fill + hairline border) instead of
-  // floating options directly on the black background - grouping via a bounded surface rather
-  // than spacing alone is what makes a settings screen read as "designed" vs "a stack of rows".
-  card: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: "#1f1f1f",
-    borderRadius: s(18),
-    paddingVertical: s(22),
-    paddingHorizontal: s(28),
-    marginBottom: s(18),
-  },
-  cardHeader: { marginBottom: s(8) },
-  cardHeaderText: { flex: 1, gap: s(4) },
-  cardHeaderWithControl: { flexDirection: "row", alignItems: "center", gap: s(28) },
-  cardHeaderOnly: { marginBottom: 0 },
-  cardTitle: { color: "#fff", fontSize: fs(16.5), lineHeight: fs(26), fontFamily: font.semiBold },
-  cardDescription: { color: colors.textMuted, fontSize: fs(12.5), lineHeight: fs(21), fontFamily: font.regular },
-  // One row per individual setting - title+description on one side, its control on the other,
-  // with a hairline divider between rows instead of each control living in its own boxed
-  // section. The last row in a card skips the divider (settingsRowLast).
+  group: { marginBottom: s(22) },
+  groupTitle: { color: colors.textMuted, textAlign: "left", fontSize: fs(13.5), lineHeight: fs(22), fontFamily: font.semiBold, marginBottom: s(8), marginHorizontal: s(18) },
+  groupBody: { backgroundColor: colors.surface, borderRadius: s(20), padding: s(6), gap: s(2) },
   settingsRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    gap: s(28),
-    paddingVertical: s(16),
-    borderBottomWidth: 1,
-    borderBottomColor: "#202020",
+    gap: s(16),
+    minHeight: s(72),
+    paddingVertical: s(12),
+    paddingHorizontal: s(14),
+    borderRadius: s(14),
+    backgroundColor: colors.surface,
   },
-  settingsRowLast: { borderBottomWidth: 0, paddingBottom: 0 },
-  settingsRowText: { flex: 1, gap: s(2) },
-  settingsRowTitle: { color: "#fff", fontSize: fs(14.5), lineHeight: fs(23), fontFamily: font.semiBold },
-  settingsRowDesc: { color: colors.textMuted, fontSize: fs(12), lineHeight: fs(19), fontFamily: font.regular },
-  settingsRowControl: { alignItems: "flex-end" },
+  settingsRowFocused: { backgroundColor: "#fff" },
+  chip: { width: s(44), height: s(44), borderRadius: s(12), backgroundColor: "#2a2a2a", alignItems: "center", justifyContent: "center" },
+  chipFocused: { backgroundColor: "#000" },
+  settingsRowText: { flex: 1, gap: s(1) },
+  settingsRowTitle: { color: "#fff", textAlign: "left", fontSize: fs(15.5), lineHeight: fs(25), fontFamily: font.semiBold, includeFontPadding: false },
+  settingsRowDesc: { color: colors.textMuted, textAlign: "left", fontSize: fs(12.5), lineHeight: fs(20), fontFamily: font.regular, includeFontPadding: false },
+  rowTitleFocused: { color: "#000" },
+  rowDescFocused: { color: "rgba(0,0,0,0.62)" },
+  settingsRowControl: { alignItems: "flex-end", marginLeft: s(12) },
   segmented: {
     flexDirection: "row",
     backgroundColor: "#0b0b0b",
@@ -1144,37 +1129,14 @@ const styles = StyleSheet.create({
     height: s(18),
     borderRadius: s(9),
   },
-  // A ring *around* the track (not a border on the track itself) - the track's own fill turns
-  // solid white when active (see toggleTrackActive), and focusShadowTight (a no-op, see theme.ts)
-  // used to be the only focus feedback here, so a focused-but-on toggle looked identical to an
-  // unfocused one. Drawn on this screen's own dark background instead, the ring stays visible
-  // regardless of whether the toggle is on or off.
-  toggleFocusRing: { borderRadius: s(19), borderWidth: 2, borderColor: "transparent", padding: s(3) },
-  toggleFocusRingFocused: { borderColor: "#fff" },
-  versionCard: {
-    marginBottom: s(18),
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    backgroundColor: button.restSolid,
-    borderWidth: 1,
-    borderColor: button.restSolid,
-    borderRadius: radius.button,
-    paddingHorizontal: s(28),
-    paddingVertical: s(20),
-    gap: s(16),
-  },
-  versionCardFocused: { backgroundColor: "#fff", borderColor: "#fff" },
-  versionLabel: { color: colors.textMuted, fontSize: fs(12), lineHeight: fs(19), fontFamily: font.regular, marginBottom: s(2), includeFontPadding: false },
-  versionLabelFocused: { color: "rgba(0,0,0,0.6)" },
-  versionValue: { color: "#fff", fontSize: fs(15), lineHeight: fs(24), fontFamily: font.semiBold, includeFontPadding: false },
-  versionValueAvailable: { color: "#4ade80" },
-  versionValueFocused: { color: "#000" },
-  dangerText: { color: "#dc2626" },
-  versionNotes: { color: colors.textMuted, fontSize: fs(12), lineHeight: fs(19), fontFamily: font.regular, marginTop: s(4) },
+  newTag: { height: s(28), paddingHorizontal: s(12), borderRadius: s(14), backgroundColor: "#fff", justifyContent: "center" },
+  newTagFocused: { backgroundColor: "#000" },
+  newTagText: { color: "#000", fontSize: fs(12.5), fontFamily: font.bold, includeFontPadding: false },
+  newTagTextFocused: { color: "#fff" },
   progressTrack: { height: s(4), borderRadius: 2, backgroundColor: "rgba(255,255,255,0.15)", marginTop: s(8), overflow: "hidden" },
-  progressFill: { height: "100%", borderRadius: 2, backgroundColor: colors.accentRed },
-  uiScaleNote: { color: colors.textFaint, fontSize: fs(12), lineHeight: fs(19), fontFamily: font.regular, marginTop: -s(8), marginBottom: s(18), paddingHorizontal: s(8) },
+  progressTrackFocused: { backgroundColor: "rgba(0,0,0,0.18)" },
+  progressFill: { height: "100%", borderRadius: 2, backgroundColor: "#fff" },
+  progressFillFocused: { backgroundColor: "#000" },
 });
 
 // v288: App re-renders on every app-level change (a sidebar list move, a page switch) - memo keeps

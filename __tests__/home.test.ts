@@ -22,6 +22,20 @@ test("a failed rows request keeps the admin's rows instead of the default ones",
   expect((await fetchMovies()).categories.map((c) => c.id)).toEqual(["row"]);
 });
 
+test("the admin's Top 10 replaces the automatic one, in its own place, and can be hidden", async () => {
+  const ten = Array.from({ length: 10 }, (_, i) => ({ ...movie(`p${i}`), artwork: { poster: "https://p/1.jpg" } }));
+  const withRows = (rows: unknown[]) => (url: string) => (url.includes("/home/sections") ? ok(rows) : url.includes("comingSoon") ? ok([]) : ok(ten));
+  const mine = { ...row, id: "s10", titleAr: "أفضل 10", topTen: true, items: ten.slice(0, 3).map((m) => ({ ...m, type: "movie" })) };
+  respond = withRows([row, row]);
+  expect((await fetchMovies()).categories.map((c) => c.id)).toEqual(["row", "top-ten", "row"]);
+  respond = withRows([mine, row]);
+  const home = await fetchMovies();
+  expect(home.categories.map((c) => c.id)).toEqual(["top-ten", "row"]);
+  expect(home.categories[0].titleAr).toBe("أفضل 10");
+  respond = withRows([{ ...mine, items: [] }, row]);
+  expect((await fetchMovies()).categories.map((c) => c.id)).toEqual(["row"]);
+});
+
 test("Home fails when the server answers nothing, even with a saved copy", async () => {
   respond = healthy;
   await fetchMovies();

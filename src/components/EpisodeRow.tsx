@@ -1,26 +1,24 @@
 import React, { useEffect, useRef, useState } from "react";
-import { View, Text, ScrollView, ActivityIndicator, Pressable, StyleSheet, Animated, useWindowDimensions } from "react-native";
-import { Check, Play } from "lucide-react-native";
+import { View, Text, ScrollView, Pressable, StyleSheet, Animated, useWindowDimensions } from "react-native";
 import type { Episode, Season } from "../api";
-import EpisodeArtwork from "./EpisodeArtwork";
+import EpisodeCardFace from "./EpisodeCardFace";
+import SeasonPicker from "./SeasonPicker";
 import FocusRing from "./FocusRing";
-import { button, colors, font, radius } from "../theme";
-import { seasonLabel } from "../seasonLabel";
+import { colors, font } from "../theme";
 import { numberedEpisodeName, watchedCountText } from "../nextEpisode";
-import { durationText } from "../playTime";
 import { loadWatchProgressMap, type WatchProgressEntry } from "../watchProgress";
 import { s, fs } from "../scale";
-import { Lang, formatDate, pickText, upcomingLabel } from "../i18n";
+import { Lang, formatDate, pickText } from "../i18n";
 import { useContentLang } from "../contentLang";
 
-// v302: the season tabs above the cards (left/right switches season), or the cards.
-export type EpisodeRowZone = "cards" | "seasons";
+// The cards, the season button above them, or that button while it is active (up/down flip the season).
+export type EpisodeRowZone = "cards" | "seasonButton" | "seasonPicking";
 
 interface Props {
   season: Season;
-  // Every season of the show: the tabs above the cards.
+  // Every season of the show: the season button above the cards.
   seasons: Season[];
-  // The highlighted tab (index into `seasons`) - the season shown follows it a moment later.
+  // The season the button shows while active (index into `seasons`) - the cards follow a moment later.
   seasonPickIndex: number;
   backdrop?: string;
   poster?: string;
@@ -84,61 +82,23 @@ const EpisodeCard = React.memo(function EpisodeCard({
   lang: Lang;
   onSelect: (episode: Episode) => void;
 }) {
-  const name = numberedEpisodeName(ep, useContentLang(), lang);
   return (
     <Pressable style={[styles.cardSlot, { left }]} onPress={() => onSelect(ep)}>
       <View style={styles.frame}>
         <FocusRing visible={isActive} radius={s(10)} />
         <View style={styles.thumbBox}>
-          <EpisodeArtwork thumbnail={ep.thumbnail} backdrop={backdrop} poster={poster} />
-          {watched && !isActive && !isPlayingNow && <View style={styles.dim} />}
-          {watched && !isPlayingNow && (
-            <View style={styles.watchedBadge}>
-              <Check size={s(13)} color="#000" strokeWidth={3.5} />
-            </View>
-          )}
-          {fraction != null && (
-            <View style={styles.progressTrack}>
-              <View style={[styles.progressFill, { width: `${Math.max(3, Math.min(100, Math.round(fraction * 100)))}%` }]} />
-            </View>
-          )}
-          {!!ep.duration && (
-            <View style={[styles.durationBadge, fraction != null && styles.durationAboveBar]}>
-              <Text style={styles.durationText}>{durationText(ep.duration, lang)}</Text>
-            </View>
-          )}
-          {!ep.hasPlayableStream && (
-            <View style={styles.comingSoonBadge}>
-              <Text style={styles.comingSoonText}>{upcomingLabel(ep.airDate, lang) ?? (lang === "ar" ? "قريبًا" : "Coming Soon")}</Text>
-            </View>
-          )}
-          {/* Keyed off which episode is actually resolving, not the highlighted one: a tapped card
-              isn't necessarily the D-pad-highlighted one. */}
-          {resolving ? (
-            <View style={styles.playOverlay}>
-              <ActivityIndicator color="#fff" />
-            </View>
-          ) : (
-            !isPlayingNow &&
-            isActive &&
-            ep.hasPlayableStream && (
-              <View style={styles.playOverlay}>
-                <Play size={s(26)} color="#fff" fill="#fff" />
-              </View>
-            )
-          )}
-          {isPlayingNow && (
-            <View style={styles.nowPill} pointerEvents="none">
-              <Play size={s(11)} color="#000" fill="#000" />
-              <Text style={styles.nowText}>{lang === "ar" ? "تُعرض الآن" : "Now playing"}</Text>
-            </View>
-          )}
+          <EpisodeCardFace
+            ep={ep}
+            lang={lang}
+            backdrop={backdrop}
+            poster={poster}
+            focused={isActive}
+            watched={watched}
+            fraction={fraction}
+            resolving={resolving}
+            playingNow={isPlayingNow}
+          />
         </View>
-      </View>
-      <View style={styles.line}>
-        <Text numberOfLines={1} style={[styles.name, (isActive || isPlayingNow) && styles.nameLit]}>
-          {name}
-        </Text>
       </View>
     </Pressable>
   );
@@ -174,13 +134,6 @@ function EpisodeRow({
       alive = false;
     };
   }, []);
-  // The highlighted tab is kept in view when the seasons are wider than the screen.
-  const tabsRef = useRef<any>(null);
-  const tabX = useRef<number[]>([]);
-  useEffect(() => {
-    tabsRef.current?.scrollTo({ x: Math.max(0, (tabX.current[seasonPickIndex] ?? 0) - viewportWidth / 3), animated: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- follows the tab only
-  }, [seasonPickIndex]);
   const scrollRef = useRef<any>(null);
   const scrollXRef = useRef(0);
   const previousSeasonIdRef = useRef(season.id);
@@ -245,24 +198,18 @@ function EpisodeRow({
       pointerEvents={hidden ? "none" : "box-none"}
       onLayout={(e) => onHeightChange?.(e.nativeEvent.layout.height)}
     >
-      <View style={styles.tabsRow} pointerEvents="none">
-        {seasons.length > 1 ? (
-          <ScrollView ref={tabsRef} horizontal scrollEnabled={false} showsHorizontalScrollIndicator={false} style={styles.tabsScroll} contentContainerStyle={styles.tabs}>
-            {seasons.map((item, i) => {
-              const picked = i === seasonPickIndex;
-              const lit = picked && focusZone === "seasons";
-              return (
-                <View key={item.id} onLayout={(e) => (tabX.current[i] = e.nativeEvent.layout.x)} style={[styles.tab, picked && styles.tabPicked, lit && styles.tabLit]}>
-                  <Text style={[styles.tabText, picked && styles.tabTextPicked, lit && styles.tabTextLit]}>{seasonLabel(item, lang)}</Text>
-                </View>
-              );
-            })}
-          </ScrollView>
-        ) : (
-          <Text style={styles.onlySeason}>{seasonLabel(season, lang)}</Text>
-        )}
-        {count > 0 && <Text style={styles.watchedCount}>{watchedCountText(watchedCount, count, lang)}</Text>}
-      </View>
+      {seasons.length > 1 && (
+        <View style={styles.seasonRow} pointerEvents="none">
+          <SeasonPicker
+            season={season}
+            seasons={seasons}
+            pickIndex={seasonPickIndex}
+            lang={lang}
+            focused={focusZone !== "cards"}
+            open={focusZone === "seasonPicking"}
+          />
+        </View>
+      )}
       <Animated.View style={{ transform: [{ translateY: slideAnim }], opacity: fadeAnim }}>
         <ScrollView
           ref={scrollRef}
@@ -303,6 +250,8 @@ function EpisodeRow({
             <Text numberOfLines={1} style={styles.infoTitle}>{numberedEpisodeName(shownEpisode, clang, lang)}</Text>
             {!!shownDate && <View style={styles.infoDot} />}
             {!!shownDate && <Text style={styles.infoDate}>{shownDate}</Text>}
+            {watchedCount > 0 && <View style={styles.infoDot} />}
+            {watchedCount > 0 && <Text style={styles.infoDate}>{watchedCountText(watchedCount, count, lang)}</Text>}
           </View>
         )}
         {!!shownStory && (
@@ -318,23 +267,11 @@ function EpisodeRow({
 export default React.memo(EpisodeRow);
 
 const thumbHeight = Math.round((s(CARD_WIDTH) * 9) / 16);
-const LINE_HEIGHT = fs(24);
-const LINE_GAP = s(9);
 
 const styles = StyleSheet.create({
   wrap: { position: "absolute", left: 0, right: 0, bottom: s(22), paddingBottom: s(18), paddingTop: s(28) },
   hiddenWrap: { opacity: 0 },
-  tabsRow: { flexDirection: "row", alignItems: "center", gap: s(16), height: s(42), marginHorizontal: s(LIST_PADDING), marginBottom: s(4) },
-  tabsScroll: { flexGrow: 0, flexShrink: 1 },
-  tabs: { gap: s(8), alignItems: "center" },
-  tab: { height: s(42), paddingHorizontal: s(18), borderRadius: radius.button, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.001)" },
-  tabPicked: { backgroundColor: button.rest },
-  tabLit: { backgroundColor: button.focused },
-  tabText: { color: colors.textMuted, fontSize: fs(15), fontFamily: font.bold, includeFontPadding: false },
-  tabTextPicked: { color: "#fff" },
-  tabTextLit: { color: "#000" },
-  onlySeason: { color: "#fff", fontSize: fs(16), fontFamily: font.bold, includeFontPadding: false },
-  watchedCount: { color: colors.textMuted, fontSize: fs(13), fontFamily: font.semiBold, includeFontPadding: false },
+  seasonRow: { marginHorizontal: s(LIST_PADDING), marginBottom: s(4) },
   infoBlock: { marginTop: s(2), marginHorizontal: s(LIST_PADDING), maxWidth: "72%", height: fs(30) + 2 * fs(23), overflow: "hidden" },
   infoHead: { flexDirection: "row", alignItems: "center", gap: s(10), height: fs(30) },
   infoTitle: { flexShrink: 1, color: "#fff", fontSize: fs(18), lineHeight: fs(30), fontFamily: font.bold },
@@ -343,54 +280,8 @@ const styles = StyleSheet.create({
   infoStory: { color: colors.textSecondary, fontSize: fs(14.5), lineHeight: fs(23), fontFamily: font.semiBold },
   // Vertical room so the highlight ring outside the card isn't clipped by the scroll view.
   list: { paddingHorizontal: s(LIST_PADDING), paddingVertical: s(12) },
-  track: { height: thumbHeight + LINE_GAP + LINE_HEIGHT },
+  track: { height: thumbHeight },
   cardSlot: { position: "absolute", top: 0, width: s(CARD_WIDTH) },
   frame: { width: s(CARD_WIDTH), height: thumbHeight, borderRadius: s(10), backgroundColor: "#000" },
   thumbBox: { flex: 1, borderRadius: s(10), overflow: "hidden", backgroundColor: "#000" },
-  dim: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.5)" },
-  watchedBadge: {
-    position: "absolute",
-    top: s(6),
-    right: s(6),
-    width: s(22),
-    height: s(22),
-    borderRadius: s(11),
-    backgroundColor: "#fff",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  progressTrack: { position: "absolute", left: s(12), right: s(12), bottom: s(11), height: s(5), borderRadius: s(3), overflow: "hidden", backgroundColor: "rgba(255,255,255,0.35)" },
-  progressFill: { height: "100%", borderRadius: s(3), backgroundColor: "#fff" },
-  line: { flexDirection: "row", alignItems: "center", gap: s(10), marginTop: LINE_GAP, paddingHorizontal: s(3) },
-  name: { flex: 1, color: colors.textSecondary, fontSize: fs(14), lineHeight: LINE_HEIGHT, fontFamily: font.bold, textAlign: "left" },
-  nameLit: { color: "#fff" },
-  // How long it is, on the picture's corner - above the progress bar when there is one.
-  durationBadge: { position: "absolute", bottom: s(6), right: s(6), backgroundColor: "rgba(0,0,0,0.75)", borderRadius: 4, paddingHorizontal: s(6), paddingVertical: s(2) },
-  durationAboveBar: { bottom: s(22) },
-  durationText: { color: "#fff", fontSize: fs(12.5), fontFamily: font.bold },
-  comingSoonBadge: {
-    position: "absolute",
-    left: s(6),
-    bottom: s(6),
-    backgroundColor: "rgba(0,0,0,0.75)",
-    borderRadius: 4,
-    paddingHorizontal: s(6),
-    paddingVertical: s(2),
-  },
-  comingSoonText: { color: colors.textSecondary, fontSize: fs(10), fontFamily: font.bold },
-  playOverlay: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.35)" },
-  // The episode playing now.
-  nowPill: {
-    position: "absolute",
-    top: s(8),
-    left: s(8),
-    flexDirection: "row",
-    alignItems: "center",
-    gap: s(6),
-    height: s(24),
-    paddingHorizontal: s(9),
-    borderRadius: s(12),
-    backgroundColor: "#fff",
-  },
-  nowText: { color: "#000", fontSize: fs(11.5), fontFamily: font.bold, includeFontPadding: false },
 });

@@ -299,7 +299,7 @@ export default function App() {
   const [sectionsKind, setSectionsKindState] = useState<SectionKind>("movie");
   const [selectedGenre, setSelectedGenre] = useState<Genre | null>(null);
   // The list popping out of the Sections / Settings icon (see Sidebar / SidebarWheel).
-  const [wheel, setWheel] = useState<WheelState>({ kind: null, options: [], index: 0, anchorY: 0 });
+  const [wheel, setWheel] = useState<WheelState>({ kind: null, title: "", current: 0, options: [], index: 0, anchorY: 0 });
   // v283: which part of Settings is open (picked from the Settings icon's list).
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("system");
   // Closing keeps the last options so the list can fade out instead of vanishing.
@@ -1090,7 +1090,7 @@ export default function App() {
                   <>
                     <FocusBlockView blocked={!!selectedGenre} style={StyleSheet.absoluteFill}>
                       <Suspense fallback={<ScreenLoader />}>
-                        <SectionsScreen kind={sectionsKind} lang={lang} onOpenGenre={setSelectedGenre} onTileFocus={onGenreTileFocus} covered={!!selectedGenre} />
+                        <SectionsScreen kind={sectionsKind} lang={lang} onKind={setSectionsKind} onOpenGenre={setSelectedGenre} onTileFocus={onGenreTileFocus} covered={!!selectedGenre} />
                       </Suspense>
                     </FocusBlockView>
                     {selectedGenre && (
@@ -1163,7 +1163,7 @@ export default function App() {
             {/* v278/v283: the list popping out of the sidebar's Sections / Settings icon - drawn last so it sits
                 over the page (it holds nothing focusable; Sidebar takes the keys). */}
             <Suspense fallback={null}>
-              <SidebarWheel visible={wheel.kind != null} options={wheel.options} index={wheel.index} anchorY={wheel.anchorY} />
+              <SidebarWheel visible={wheel.kind != null} title={wheel.title} current={wheel.current} options={wheel.options} index={wheel.index} anchorY={wheel.anchorY} />
             </Suspense>
           </View>
           </FocusScopeContext.Provider>

@@ -19,6 +19,22 @@ export function clockTime(date: Date): string {
   return `${date.getHours() % 12 || 12}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
+// "ص" / "م"
+export function periodText(date: Date, lang: Lang): string {
+  const morning = date.getHours() < 12;
+  return lang === "ar" ? (morning ? "ص" : "م") : morning ? "AM" : "PM";
+}
+
+const DAYS_AR = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const MONTHS_AR = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+const DAYS_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+export function dayText(date: Date, lang: Lang): { weekday: string; date: string } {
+  const ar = lang === "ar";
+  return { weekday: (ar ? DAYS_AR : DAYS_EN)[date.getDay()], date: `${date.getDate()} ${(ar ? MONTHS_AR : MONTHS_EN)[date.getMonth()]}` };
+}
+
 export function clockTimeLong(date: Date, lang: Lang): string {
   const morning = date.getHours() < 12;
   return `${clockTime(date)} ${lang === "ar" ? (morning ? "صباحًا" : "مساءً") : morning ? "AM" : "PM"}`;

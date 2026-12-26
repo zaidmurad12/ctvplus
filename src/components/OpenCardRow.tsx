@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Easing, View, findNodeHandle } from "react-native";
+import { Animated, Easing, View } from "react-native";
 import type { Movie } from "../api";
 import MovieCard, { ExpandedPanel } from "./MovieCard";
+import { useRowHandles } from "../useRowHandles";
 import { s } from "../scale";
 import type { Lang } from "../i18n";
 
-// The "open card" used across the app's poster rows: once focus rests on a poster, a landscape panel
+// The "open card" of the poster rows that have no spotlight above them (Library, an artist's page, a
+// film's other parts - Home, genres and "View more" use Spotlight, v304): once focus rests on a poster, a landscape panel
 // (backdrop + logo/title + facts) takes its place and the row's other posters slide aside to make
 // room. Transforms only (native-driven), nothing re-ordered, no zIndex - so D-pad focus is never
 // disturbed (see the ctv zIndex lesson: toggling zIndex threw focus off the card).
@@ -135,25 +137,7 @@ export default function OpenCardRow({
       }),
     [items, row, onCardFocus]
   );
-  // Every card's LEFT/RIGHT points explicitly at its neighbour in THIS row (first card: the given
-  // left target, e.g. the sidebar; last card: itself) - nothing is left to Android's geometric guess,
-  // which from a scrolled row could land in another row.
-  const nodes = useRef<Array<View | null>>([]);
-  const [handles, setHandles] = useState<Array<number | undefined>>([]);
-  const cardRefRef = useRef(cardRef);
-  cardRefRef.current = cardRef;
-  const refFns = useMemo(
-    () =>
-      items.map((_, i) => (node: View | null) => {
-        nodes.current[i] = node;
-        cardRefRef.current?.(i, node);
-      }),
-    [items]
-  );
-  useEffect(() => {
-    const t = setTimeout(() => setHandles(items.map((_, i) => (nodes.current[i] ? findNodeHandle(nodes.current[i]) ?? undefined : undefined))), 0);
-    return () => clearTimeout(t);
-  }, [items]);
+  const { handles, refFns } = useRowHandles(items, cardRef);
 
   const openMovie = panelCol != null ? items[panelCol] : undefined;
   const left =
