@@ -2252,7 +2252,7 @@ export default function VideoPlayerScreen({
               always present behind the seek bar/controls regardless of whether the row has ever
               been opened this session. */}
           <LinearGradient colors={["transparent", "rgba(0,0,0,0.75)"]} style={StyleSheet.absoluteFill} pointerEvents="none" />
-          <SeekBar currentTime={holdSeekPreview ?? currentTime} duration={duration} isSeeking={holdSeekPreview != null} picture={seekPicture} />
+          <SeekBar currentTime={holdSeekPreview ?? currentTime} duration={duration} isSeeking={holdSeekPreview != null} withPicture={!!previewUrl} picture={seekPicture} />
 
           <View style={styles.controlsRow}>
             <CtrlButton
@@ -2422,8 +2422,9 @@ function EpisodeHint() {
 }
 
 // Display only: left/right on the remote move through the video from the play/pause button, so
-// nothing here takes focus. While seeking, a small white card above the thumb shows the position.
-function SeekBar({ currentTime, duration, isSeeking, picture }: { currentTime: number; duration: number; isSeeking: boolean; picture?: string | null }) {
+// nothing here takes focus. While seeking, a card above the thumb shows the picture there with the time on
+// it (v305: black until the picture is in); a small white one with the time alone where there can be none.
+function SeekBar({ currentTime, duration, isSeeking, withPicture = false, picture }: { currentTime: number; duration: number; isSeeking: boolean; withPicture?: boolean; picture?: string | null }) {
   const playedPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   return (
     <View style={styles.seekRow}>
@@ -2431,12 +2432,14 @@ function SeekBar({ currentTime, duration, isSeeking, picture }: { currentTime: n
       <View style={styles.seekTrack}>
         <View style={styles.seekTrackBg} pointerEvents="none" />
         <View style={[styles.seekTrackFill, isSeeking && styles.seekTrackFillFocused, { width: `${playedPct}%` }]} pointerEvents="none" />
-        {isSeeking && !!picture && (
+        {isSeeking && withPicture && (
           <View style={[styles.seekPicture, { left: `${playedPct}%` }]} pointerEvents="none">
-            <SeekPicture uri={picture} />
+            {!!picture && <SeekPicture uri={picture} />}
+            <LinearGradient colors={["rgba(0,0,0,0)", "rgba(0,0,0,0.8)"]} style={styles.seekPictureShade} />
+            <Text style={styles.seekPictureTime}>{formatTime(currentTime)}</Text>
           </View>
         )}
-        {isSeeking && (
+        {isSeeking && !withPicture && (
           <View style={[styles.seekBubble, { left: `${playedPct}%` }]} pointerEvents="none">
             <Text style={styles.seekBubbleText}>{formatTime(currentTime)}</Text>
           </View>
@@ -2728,11 +2731,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
   },
   seekThumbActive: { width: s(18), height: s(18), borderRadius: s(9), marginTop: -s(9), marginLeft: -s(9) },
-  // Above the time bubble. Half its width fits between the track's ends and the screen's edges.
+  // Half its width fits between the track's ends and the screen's edges.
   seekPicture: {
     position: "absolute",
     bottom: "100%",
-    marginBottom: s(48),
+    marginBottom: s(10),
     marginLeft: -s(120),
     width: s(240),
     height: s(135),
@@ -2742,6 +2745,8 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: "#000",
   },
+  seekPictureShade: { position: "absolute", left: 0, right: 0, bottom: 0, height: s(52) },
+  seekPictureTime: { position: "absolute", left: 0, right: 0, bottom: s(6), textAlign: "center", color: "#fff", fontSize: fs(17), fontFamily: font.black, includeFontPadding: false },
   seekBubble: {
     position: "absolute",
     bottom: "100%",

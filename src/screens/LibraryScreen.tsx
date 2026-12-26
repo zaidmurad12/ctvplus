@@ -33,7 +33,7 @@ interface Props {
   onRemoveFromList: (movie: Movie) => void;
 }
 
-const CONTINUE_W = s(340);
+const CONTINUE_W = s(366);
 
 // The library: what you were watching (with how far you got), your favourites, and your history.
 function LibraryScreen({ lang, watchLater, history, lastEpisodes, active, onSelect, onRemoveFromHistory, onRemoveFromList }: Props) {

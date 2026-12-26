@@ -1,4 +1,5 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import LinearGradient from "react-native-linear-gradient";
 import { View, Text, StyleSheet, ActivityIndicator, findNodeHandle, NativeModules } from "react-native";
 import { fetchMoviesPage, type Movie } from "../api";
 import PosterGrid, { GridPlaceholder, type PosterGridHandle } from "../components/PosterGrid";
@@ -179,7 +180,15 @@ function GenreScreen({ genre, kind, lang, onSelectMovie, onBack }: Props) {
       <View style={styles.header}>
         <PageTitle title={ar ? "الأقسام" : "Sections"} offsetLeft={GRID_START}>
           <View style={styles.genreTag}>
-            <Icon size={s(16)} color="#000" strokeWidth={2.3} />
+            {/* v305: the same colours as the genre's tile. */}
+            <LinearGradient
+              colors={[genre.glow, genre.mid, genre.deep]}
+              locations={[0, 0.5, 1]}
+              start={{ x: ar ? 1 : 0, y: 0 }}
+              end={{ x: ar ? 0 : 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <Icon size={s(16)} color="#fff" strokeWidth={2.3} />
             <Text style={styles.genreTagText}>{ar ? genre.ar : genre.en}</Text>
           </View>
           <Text style={styles.kind}>{kindLabel}</Text>
@@ -211,8 +220,8 @@ const styles = StyleSheet.create({
     marginLeft: Math.max(0, PAGE_TITLE_LEFT - GRID_START),
     marginRight: s(32),
   },
-  genreTag: { flexDirection: "row", alignItems: "center", gap: s(6), height: s(34), paddingHorizontal: s(14), borderRadius: s(17), backgroundColor: "#fff" },
-  genreTagText: { color: "#000", fontSize: fs(15), fontFamily: font.bold, includeFontPadding: false },
+  genreTag: { flexDirection: "row", alignItems: "center", gap: s(6), height: s(34), paddingHorizontal: s(14), borderRadius: s(17), overflow: "hidden", backgroundColor: "#111" },
+  genreTagText: { color: "#fff", fontSize: fs(15), fontFamily: font.bold, includeFontPadding: false },
   kind: { color: colors.textSecondary, fontSize: fs(15), fontFamily: font.semiBold },
   dot: { width: s(4), height: s(4), borderRadius: s(2), backgroundColor: colors.textMuted },
   count: { color: colors.textMuted, fontSize: fs(13), fontFamily: font.bold },

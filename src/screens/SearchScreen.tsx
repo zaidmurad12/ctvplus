@@ -25,10 +25,10 @@ const GRID_GAP = s(32);
 // body's own `gap` now separates three children (keyboardCol, the divider line, resultsCol),
 // not two - it applies twice, plus the divider's own 1px width, so both have to come off here
 // too or the grid's column count would be computed one column too generous.
-const NUM_COLUMNS = Math.max(
-  2,
-  Math.floor((Dimensions.get("window").width - spacing.contentStart - KEYBOARD_COL_WIDTH - GRID_GAP * 2 - 1 - GRID_END_PADDING) / CARD_TOTAL_WIDTH)
-);
+const GRID_W = Dimensions.get("window").width - spacing.contentStart - KEYBOARD_COL_WIDTH - GRID_GAP * 2 - 1 - GRID_END_PADDING;
+const NUM_COLUMNS = Math.max(2, Math.floor(GRID_W / CARD_TOTAL_WIDTH));
+// Each card widened so the row ends exactly at the edge (s(16): its own side margins).
+const RESULT_CARD_W = Math.floor(GRID_W / NUM_COLUMNS) - s(16);
 const ROW_GAP = s(30);
 
 type TypeFilter = "all" | "movie" | "series";
@@ -347,7 +347,7 @@ const Row = React.memo(function Row({
   return (
     <View style={styles.row} onLayout={(e) => onRowLayout(rowIndex, e)}>
       {items.map((movie, i) => (
-        <MovieCard key={movie.id} movie={movie} lang={lang} onSelect={onSelect} onFocusChange={(f) => onCardFocusChange(rowIndex, f)} trapRight={i === items.length - 1} />
+        <MovieCard key={movie.id} width={RESULT_CARD_W} movie={movie} lang={lang} onSelect={onSelect} onFocusChange={(f) => onCardFocusChange(rowIndex, f)} trapRight={i === items.length - 1} />
       ))}
     </View>
   );

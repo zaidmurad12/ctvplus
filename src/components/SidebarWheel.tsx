@@ -1,19 +1,21 @@
 import React, { useEffect, useRef } from "react";
 import { Animated, Dimensions, Easing, StyleSheet, Text, View } from "react-native";
+import LinearGradient from "react-native-linear-gradient";
 import { Check, type LucideIcon } from "lucide-react-native";
-import { colors, font } from "../theme";
+import { font } from "../theme";
+import { blackFade } from "../fades";
 import { s, fs } from "../scale";
 
 // The list popping out of a sidebar icon: Sections (Films / Series, v278) and Settings (its parts,
-// v283). v303: a panel showing every option at once, each with a line saying what is in it, and a
-// white card that slides to the one the remote is on (it was a wheel showing one card and faint
-// neighbours). Opened with OK on the icon; Sidebar takes the keys. Nothing in here is focusable, and
-// every view keeps its background for good (only opacity / position change).
+// v283). v305: no box - the sidebar itself seems to widen: a tall black shade melts into the page, the
+// name on top and every option under it in plain large text, and a white bar slides to the one the
+// remote is on (v303's boxed panel with a chip and a hint line per option looked crowded). Opened with
+// OK on the icon; Sidebar takes the keys. Nothing in here is focusable, and every view keeps its
+// background for good (only opacity / position change).
 
 export interface WheelOption {
   key: string;
   label: string;
-  hint: string;
   Icon: LucideIcon;
 }
 
@@ -24,24 +26,24 @@ interface Props {
   index: number;
   // The option already open (ticked).
   current: number;
-  // The icon's vertical middle on screen - the panel is centred on it where there is room.
+  // The icon's vertical middle on screen - the options are centred on it where there is room.
   anchorY: number;
 }
 
-const WIDTH = s(356);
-const PAD = s(10);
-const HEAD_H = s(46);
-const ROW_H = s(70);
-const TIP = s(16);
-const EDGE = s(28);
+const LEFT = s(88); // the sidebar's own column
+const WIDTH = s(300);
+const HEAD_H = s(62);
+const ROW_H = s(56);
+const EDGE = s(32);
+const SHADE = blackFade(0.97, 0.45, 0.24, 0.72);
 
 function SidebarWheel({ visible, title, options, index, current, anchorY }: Props) {
   const appear = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.timing(appear, { toValue: visible ? 1 : 0, duration: visible ? 180 : 120, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+    Animated.timing(appear, { toValue: visible ? 1 : 0, duration: visible ? 220 : 140, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [visible, appear]);
-  // The white card: already in place when the panel opens, then slides from option to option.
-  const cardY = useRef(new Animated.Value(0)).current;
+  // The white bar: already in place when the list opens, then slides from option to option.
+  const barY = useRef(new Animated.Value(0)).current;
   const wasVisible = useRef(false);
   useEffect(() => {
     if (!visible) {
@@ -49,54 +51,44 @@ function SidebarWheel({ visible, title, options, index, current, anchorY }: Prop
       return;
     }
     if (wasVisible.current) {
-      Animated.timing(cardY, { toValue: index * ROW_H, duration: 170, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+      Animated.timing(barY, { toValue: index * ROW_H, duration: 170, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
     } else {
-      cardY.setValue(index * ROW_H);
+      barY.setValue(index * ROW_H);
       wasVisible.current = true;
     }
-  }, [visible, index, cardY]);
+  }, [visible, index, barY]);
 
   if (!options.length) return null;
-  const height = HEAD_H + options.length * ROW_H + PAD;
-  const top = Math.max(EDGE, Math.min(anchorY - height / 2, Dimensions.get("window").height - height - EDGE));
+  const listH = options.length * ROW_H;
+  const height = HEAD_H + listH;
+  const top = Math.max(EDGE, Math.min(anchorY - listH / 2 - HEAD_H, Dimensions.get("window").height - height - EDGE));
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      {/* The page behind dims while the list is open. */}
-      <Animated.View style={[styles.dim, { opacity: appear.interpolate({ inputRange: [0, 1], outputRange: [0, 0.72] }) }]} />
+      <Animated.View style={[styles.shade, { opacity: appear }]}>
+        <LinearGradient colors={SHADE.colors} locations={SHADE.locations} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
+      </Animated.View>
       <Animated.View
-        style={[
-          styles.panel,
-          { top, height, opacity: appear, transform: [{ translateX: appear.interpolate({ inputRange: [0, 1], outputRange: [-s(16), 0] }) }] },
-        ]}
+        style={[styles.list, { top, height, opacity: appear, transform: [{ translateX: appear.interpolate({ inputRange: [0, 1], outputRange: [-s(20), 0] }) }] }]}
       >
-        <View style={[styles.tip, { top: anchorY - top - TIP / 2 }]} />
-        <View style={styles.body}>
-          <Text style={styles.title} numberOfLines={1}>
-            {title}
-          </Text>
-          <View>
-            <Animated.View style={[styles.card, { transform: [{ translateY: cardY }] }]} />
-            {options.map((o, i) => {
-              const on = i === index;
-              const { Icon } = o;
-              return (
-                <View key={o.key} style={styles.row}>
-                  <View style={[styles.chip, on && styles.chipOn]}>
-                    <Icon size={s(20)} color="#fff" strokeWidth={2.1} />
-                  </View>
-                  <View style={styles.texts}>
-                    <Text style={[styles.label, on && styles.labelOn]} numberOfLines={1}>
-                      {o.label}
-                    </Text>
-                    <Text style={[styles.hint, on && styles.hintOn]} numberOfLines={1}>
-                      {o.hint}
-                    </Text>
-                  </View>
-                  {i === current && <Check size={s(18)} color={on ? "#000" : "#fff"} strokeWidth={2.6} />}
-                </View>
-              );
-            })}
-          </View>
+        <Text style={styles.title} numberOfLines={1}>
+          {title}
+        </Text>
+        <View>
+          <Animated.View style={[styles.bar, { transform: [{ translateY: barY }] }]} />
+          {options.map((o, i) => {
+            const on = i === index;
+            const { Icon } = o;
+            const tint = on ? "#000" : "rgba(255,255,255,0.78)";
+            return (
+              <View key={o.key} style={styles.row}>
+                <Icon size={s(21)} color={tint} strokeWidth={2.1} />
+                <Text style={[styles.label, { color: tint }, on && styles.labelOn]} numberOfLines={1}>
+                  {o.label}
+                </Text>
+                {i === current && <Check size={s(17)} color={tint} strokeWidth={2.8} />}
+              </View>
+            );
+          })}
         </View>
       </Animated.View>
     </View>
@@ -106,19 +98,11 @@ function SidebarWheel({ visible, title, options, index, current, anchorY }: Prop
 export default React.memo(SidebarWheel);
 
 const styles = StyleSheet.create({
-  dim: { position: "absolute", left: s(88), right: 0, top: 0, bottom: 0, backgroundColor: "#000" },
-  panel: { position: "absolute", left: s(90), width: WIDTH },
-  // The little tip pointing back at the icon, half hidden under the panel's edge.
-  tip: { position: "absolute", left: -TIP / 2 + 1, width: TIP, height: TIP, backgroundColor: "#1b1b1b", borderRadius: s(3), transform: [{ rotate: "45deg" }] },
-  body: { flex: 1, borderRadius: s(22), backgroundColor: "#1b1b1b", paddingHorizontal: PAD },
-  title: { textAlign: "left", height: HEAD_H, lineHeight: HEAD_H, paddingHorizontal: s(12), color: colors.textMuted, fontSize: fs(14), fontFamily: font.semiBold, includeFontPadding: false },
-  card: { position: "absolute", left: 0, right: 0, top: 0, height: ROW_H, borderRadius: s(15), backgroundColor: "#fff" },
-  row: { height: ROW_H, flexDirection: "row", alignItems: "center", gap: s(14), paddingHorizontal: s(12) },
-  chip: { width: s(44), height: s(44), borderRadius: s(12), backgroundColor: "#2e2e2e", alignItems: "center", justifyContent: "center" },
-  chipOn: { backgroundColor: "#000" },
-  texts: { flex: 1 },
-  label: { color: "#fff", textAlign: "left", fontSize: fs(17), lineHeight: fs(27), fontFamily: font.bold, includeFontPadding: false },
-  labelOn: { color: "#000" },
-  hint: { color: colors.textMuted, textAlign: "left", fontSize: fs(12), lineHeight: fs(20), fontFamily: font.regular, includeFontPadding: false },
-  hintOn: { color: "rgba(0,0,0,0.62)" },
+  shade: { position: "absolute", left: LEFT, right: 0, top: 0, bottom: 0 },
+  list: { position: "absolute", left: LEFT + s(8), width: WIDTH },
+  title: { textAlign: "left", height: HEAD_H, lineHeight: s(46), paddingHorizontal: s(18), color: "#fff", fontSize: fs(26), fontFamily: font.extraBold, includeFontPadding: false },
+  bar: { position: "absolute", left: 0, right: 0, top: s(2), height: ROW_H - s(4), borderRadius: s(14), backgroundColor: "#fff" },
+  row: { height: ROW_H, flexDirection: "row", alignItems: "center", gap: s(15), paddingHorizontal: s(18) },
+  label: { flex: 1, textAlign: "left", fontSize: fs(17), lineHeight: fs(28), fontFamily: font.semiBold, includeFontPadding: false },
+  labelOn: { fontFamily: font.bold },
 });

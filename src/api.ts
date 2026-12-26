@@ -4,6 +4,7 @@
 // @Public()), and admin-entered streams/subtitles are real, admin-managed links (no seed/demo
 // data left in the database) - so both movies and shows read their real `streams` straight
 // through into `servers` below instead of forcing it empty.
+import type { SeasonPictures } from "./seasonArt";
 import {
   fetchCinemanaEpisodeVideos,
   fetchCinemanaEpisodes,
@@ -1279,12 +1280,17 @@ export async function fetchShowDetail(id: string, playback?: PlaybackMapping, pl
 // movies - a source is skipped, not trusted blindly, when it actually has nothing to play.
 // Just the pictures of each season of a series (one light request, no episodes) - the Library's
 // season pictures (see seasonArt.ts).
-export async function fetchSeasonArt(showId: string): Promise<Record<number, { poster?: string; backdrop?: string }>> {
+export async function fetchSeasonArt(showId: string): Promise<Record<number, SeasonPictures>> {
   if (isCinemanaId(showId)) return {};
   const { data } = await apiGet<ShowDetailDto>(`/shows/${showId}`);
-  const out: Record<number, { poster?: string; backdrop?: string }> = {};
+  const out: Record<number, SeasonPictures> = {};
   for (const season of data.seasons ?? []) {
-    if (season.poster || season.backdrop) out[season.seasonNumber] = { poster: season.poster ?? undefined, backdrop: season.backdrop ?? undefined };
+    out[season.seasonNumber] = {
+      poster: season.poster ?? undefined,
+      backdrop: season.backdrop ?? undefined,
+      year: season.airDate ? new Date(season.airDate).getFullYear() || undefined : undefined,
+      episodes: season.episodeCount ?? 0,
+    };
   }
   return out;
 }

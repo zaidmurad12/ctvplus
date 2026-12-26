@@ -28,7 +28,7 @@ const WINDOW = Dimensions.get("window");
 export const HERO_HEIGHT = WINDOW.height;
 // Where the focused row's title starts, from the top of the screen: high enough for a whole poster row,
 // but never above the middle - with a large UI size the posters shrink instead (see HomeScreen).
-export const HOME_ROW_HEIGHT = s(336);
+export const HOME_ROW_HEIGHT = s(392);
 export const FIRST_ROW_TOP = Math.round(Math.max(WINDOW.height * 0.56, Math.min(WINDOW.height * 0.655, WINDOW.height - HOME_ROW_HEIGHT)));
 const PICTURE_W = WINDOW.width;
 const PICTURE_H = Math.max(HERO_HEIGHT, Math.round((PICTURE_W * 9) / 16));

@@ -12,18 +12,18 @@ import { s, fs } from "../scale";
 import type { Lang } from "../i18n";
 import { genresFor, type Genre, type SectionKind } from "../genres";
 
-// The Sections page - one coloured tile per genre, for films or series. v303: wide tiles, five to a
-// row, sized so all twenty show at once without scrolling; the kind is switched right here (Films |
-// Series, beside the page's name) as well as from the list at the sidebar's icon. The tile the remote
-// is on shows its colours in full and the rest rest a step darker, plus the white ring every card
-// uses; nothing grows. The jewel colours and icons are the owner's pick (see genres.ts).
+// The Sections page - one coloured square tile per genre, for films or series, seven to a row (v305: the
+// owner found v303's wide tiles too big). The kind is switched right here (Films | Series, beside the
+// page's name) as well as from the list at the sidebar's icon. Focus is the white ring every card uses;
+// nothing grows. The jewel colours and icons are the owner's pick (see genres.ts).
 
-const COLUMNS = 5;
-const ROWS = 4;
+const COLUMNS = 7;
 const GAP = s(16);
 // Room kept clear at the screen's right edge (v282: the tiles came too close to it).
-const EDGE = s(56);
+const EDGE = s(76);
 const RADIUS = s(16);
+// The spare width is left at the row's end.
+const TILE_SCALE = 0.95;
 
 interface Props {
   kind: SectionKind;
@@ -40,10 +40,7 @@ interface Props {
 function SectionsScreen({ kind, lang, onKind, onOpenGenre, onTileFocus, covered }: Props) {
   const genres = useMemo(() => genresFor(kind), [kind]);
   const sidebarHandle = useSidebarSectionsHandle();
-  const { width, height } = Dimensions.get("window");
-  const tileW = Math.floor((width - GRID_START - EDGE - s(8) - GAP * (COLUMNS - 1)) / COLUMNS);
-  const roomForRows = height - HEADER_TOP - HEADER_H - GRID_TOP - s(30) - GAP * (ROWS - 1);
-  const tileH = Math.min(Math.round(tileW * 0.66), Math.floor(roomForRows / ROWS));
+  const tile = Math.floor(((Dimensions.get("window").width - GRID_START - EDGE - s(8) - GAP * (COLUMNS - 1)) / COLUMNS) * TILE_SCALE);
   const scrollRef = useRef<any>(null);
   const firstTile = useRef<any>(null);
   const [firstHandle, setFirstHandle] = useState<number | undefined>(undefined);
@@ -67,9 +64,9 @@ function SectionsScreen({ kind, lang, onKind, onOpenGenre, onTileFocus, covered 
   const onRowFocus = useCallback(
     (row: number, tag: number) => {
       onTileFocus(tag);
-      scrollRef.current?.scrollTo({ y: Math.max(0, row * (tileH + GAP) - GAP), animated: true });
+      scrollRef.current?.scrollTo({ y: Math.max(0, row * (tile + GAP) - GAP), animated: true });
     },
-    [onTileFocus, tileH]
+    [onTileFocus, tile]
   );
 
   const ar = lang === "ar";
@@ -109,14 +106,13 @@ function SectionsScreen({ kind, lang, onKind, onOpenGenre, onTileFocus, covered 
           </View>
         </PageTitle>
       </View>
-      <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={[styles.grid, { width: s(8) + COLUMNS * tileW + GAP * (COLUMNS - 1) + EDGE + 1 }]} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={[styles.grid, { width: s(8) + COLUMNS * tile + GAP * (COLUMNS - 1) + EDGE + 1 }]} showsVerticalScrollIndicator={false}>
         {genres.map((g, i) => (
           <GenreTile
             key={`${kind}-${g.key}`}
             genre={g}
             lang={lang}
-            width={tileW}
-            height={tileH}
+            size={tile}
             upHandle={i < COLUMNS ? tabHandles[kind] : undefined}
             tileRef={i === 0 ? setFirstTile : undefined}
             leftHandle={i % COLUMNS === 0 ? sidebarHandle ?? undefined : undefined}
@@ -132,8 +128,7 @@ function SectionsScreen({ kind, lang, onKind, onOpenGenre, onTileFocus, covered 
 const GenreTile = React.memo(function GenreTile({
   genre,
   lang,
-  width,
-  height,
+  size,
   upHandle,
   tileRef,
   leftHandle,
@@ -142,8 +137,7 @@ const GenreTile = React.memo(function GenreTile({
 }: {
   genre: Genre;
   lang: Lang;
-  width: number;
-  height: number;
+  size: number;
   upHandle?: number;
   tileRef?: (node: any) => void;
   leftHandle?: number;
@@ -161,7 +155,7 @@ const GenreTile = React.memo(function GenreTile({
       onFocus={(e: any) => onFocusRow(e?.nativeEvent?.target)}
       nextFocusLeft={leftHandle}
       nextFocusUp={upHandle}
-      style={{ width, height }}
+      style={{ width: size, height: size }}
       focusRadius={RADIUS}
     >
       {(focused: boolean) => (
@@ -176,10 +170,9 @@ const GenreTile = React.memo(function GenreTile({
               end={{ x: ar ? 0 : 1, y: 1 }}
               style={StyleSheet.absoluteFill}
             />
-            <View style={[styles.rest, focused && styles.restLit]} />
             <View style={styles.center}>
-              <Icon size={Math.round(height * 0.32)} color="#fff" strokeWidth={2} />
-              <Text style={styles.main} numberOfLines={1}>
+              <Icon size={Math.round(size * 0.3)} color="#fff" strokeWidth={2} />
+              <Text style={styles.main} numberOfLines={2}>
                 {main}
               </Text>
             </View>
@@ -220,19 +213,16 @@ const styles = StyleSheet.create({
     paddingLeft: s(8),
     paddingRight: EDGE,
     paddingTop: GRID_TOP,
-    paddingBottom: s(30),
+    paddingBottom: s(48),
   },
   fill: { flex: 1 },
   tileInner: { flex: 1, borderRadius: RADIUS, overflow: "hidden", backgroundColor: "#111" },
-  // A shade over the tiles the remote isn't on.
-  rest: { ...StyleSheet.absoluteFill, backgroundColor: "#000", opacity: 0.3 },
-  restLit: { opacity: 0 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: s(8) },
   main: {
-    marginTop: s(8),
+    marginTop: s(10),
     color: "#fff",
-    fontSize: fs(18),
-    lineHeight: fs(28),
+    fontSize: fs(15),
+    lineHeight: fs(19),
     textAlign: "center",
     fontFamily: font.extraBold,
     includeFontPadding: false,

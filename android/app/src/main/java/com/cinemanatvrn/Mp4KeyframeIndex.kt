@@ -70,6 +70,77 @@ class Mp4KeyframeIndex private constructor(
       return found
     }
 
+    // The boxes parseTrack reads. The rest - above all the sound track and `ctts` - is most of a film's
+    // index (4-10 MB in all), and is never downloaded.
+    private val WANTED = setOf("stsd", "stts", "stss", "stsc", "stsz", "stco", "co64")
+    private const val STEP = 64 * 1024
+    private const val MAX_TRACK = 24L * 1024 * 1024
+
+    /**
+     * The same index, reading only what it needs: `at` / `size` say where the `moov` box's content is in
+     * the file, `read(offset, length)` returns exactly those bytes. The video track is laid out in memory
+     * at its full size with the skipped boxes left empty, so parseTrack sees it as it is in the file.
+     */
+    fun load(at: Long, size: Long, read: (Long, Int) -> ByteArray): Mp4KeyframeIndex? {
+      val end = at + size
+      var pos = at
+      while (pos + 8 <= end) {
+        val head = ByteBuffer.wrap(read(pos, 8))
+        val boxSize = head.getInt(0).toLong() and 0xffffffffL
+        if (boxSize < 8 || boxSize > end - pos) return null
+        if (typeAt(head, 4) == "trak" && boxSize <= MAX_TRACK) {
+          loadTrack(pos + 8, (boxSize - 8).toInt(), read)?.let { return it }
+        }
+        pos += boxSize
+      }
+      return null
+    }
+
+    private fun loadTrack(at: Long, size: Int, read: (Long, Int) -> ByteArray): Mp4KeyframeIndex? {
+      val bytes = ByteArray(size)
+      val buf = ByteBuffer.wrap(bytes)
+      var from = 0
+      var to = 0
+      // Makes these bytes present; what is read runs on to at least STEP, as the small boxes sit together.
+      fun need(start: Int, length: Int) {
+        val end = minOf(size, start + length)
+        if (start >= from && end <= to) return
+        if (start < from || start > to) {
+          from = start
+          to = start
+        }
+        val until = minOf(size, maxOf(end, to + STEP))
+        read(at + to, until - to).copyInto(bytes, to)
+        to = until
+      }
+      fun walk(box: Box, visit: (String, Box) -> Unit) {
+        var p = box.start
+        while (p + 8 <= box.end) {
+          need(p, 8)
+          val boxSize = buf.getInt(p)
+          if (boxSize < 8 || boxSize > box.end - p) return
+          visit(typeAt(buf, p + 4), Box(p + 8, p + boxSize))
+          p += boxSize
+        }
+      }
+      var video = false
+      walk(Box(0, size)) { type, mdia ->
+        if (type == "mdia") walk(mdia) { inner, box ->
+          when (inner) {
+            "mdhd" -> need(box.start, box.end - box.start)
+            "hdlr" -> {
+              need(box.start, 12)
+              video = typeAt(buf, box.start + 8) == "vide"
+            }
+            "minf" -> if (video) walk(box) { name, stbl ->
+              if (name == "stbl") walk(stbl) { table, content -> if (table in WANTED) need(content.start, content.end - content.start) }
+            }
+          }
+        }
+      }
+      return if (video) parseTrack(buf, Box(0, size)) else null
+    }
+
     /** `moov`: the box's content, without its own 8-byte header. Null for anything but H.264. */
     fun parse(moov: ByteArray): Mp4KeyframeIndex? {
       val buf = ByteBuffer.wrap(moov)

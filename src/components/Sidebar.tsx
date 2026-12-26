@@ -105,10 +105,10 @@ export default function Sidebar({ active, lang, onSelect, sectionsKind, onSectio
   const optionsFor = (kind: WheelKind): WheelOption[] =>
     kind === "sections"
       ? [
-          { key: "movie", label: ar ? "أفلام" : "Films", hint: ar ? "كل الأفلام حسب التصنيف" : "Every film by genre", Icon: Clapperboard },
-          { key: "series", label: ar ? "مسلسلات" : "Series", hint: ar ? "كل المسلسلات حسب التصنيف" : "Every series by genre", Icon: TvMinimal },
+          { key: "movie", label: ar ? "أفلام" : "Films", Icon: Clapperboard },
+          { key: "series", label: ar ? "مسلسلات" : "Series", Icon: TvMinimal },
         ]
-      : SETTINGS_TABS.map((t) => ({ key: t.key, label: ar ? t.ar : t.en, hint: ar ? t.arHint : t.enHint, Icon: t.Icon }));
+      : SETTINGS_TABS.map((t) => ({ key: t.key, label: ar ? t.ar : t.en, Icon: t.Icon }));
 
   // v280/v283: OK on the Sections or Settings icon opens its list; UP/DOWN move through it right
   // away (only the list changes), RIGHT or OK opens the option it is on; LEFT / BACK close it.

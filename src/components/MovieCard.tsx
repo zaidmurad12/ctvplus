@@ -12,14 +12,14 @@ import { s, fs } from "../scale";
 import { Lang, genreName, seasonCountLabel, pickText, t } from "../i18n";
 import { useContentLang } from "../contentLang";
 
-const CARD_WIDTH = s(128);
+const CARD_WIDTH = s(144);
 
 // Card width + its own horizontal margins - grids that need to know how many columns fit a
 // given row width (BrowseScreen, SearchScreen) import this instead of guessing/duplicating it.
 export const CARD_TOTAL_WIDTH = CARD_WIDTH + s(16);
 // The smallest card the full-page grids (Movies/Series, Library) use - see gridLayout.ts, which
 // widens it further to fill each row exactly and passes the result in as `width`.
-const CARD_WIDTH_LARGE = s(148);
+const CARD_WIDTH_LARGE = s(170);
 export const CARD_TOTAL_WIDTH_LARGE = CARD_WIDTH_LARGE + s(16);
 
 interface Props {
@@ -296,6 +296,9 @@ export interface ResumeInfo {
   left: string | null;
   // The wide picture of the season reached (series), when known.
   backdrop?: string;
+  // That season's own facts, for the spotlight above the rows.
+  year?: number;
+  episodes?: number;
 }
 export const WideCard = React.memo(
   React.forwardRef<View, Omit<Props, "width"> & { width: number; height: number; resume?: ResumeInfo }>(function WideCard(

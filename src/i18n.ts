@@ -371,3 +371,10 @@ export function seasonCountLabel(n: number, lang: Lang): string {
   if (n === 2) return "موسمان";
   return n <= 10 ? `${n} مواسم` : `${n} موسماً`;
 }
+
+export function episodeCountLabel(n: number, lang: Lang): string {
+  if (lang !== "ar") return `${n} ${n === 1 ? "Episode" : "Episodes"}`;
+  if (n === 1) return "حلقة واحدة";
+  if (n === 2) return "حلقتان";
+  return n <= 10 ? `${n} حلقات` : `${n} حلقة`;
+}

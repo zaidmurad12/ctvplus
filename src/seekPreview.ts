@@ -5,9 +5,13 @@ import { qualityRank } from "./quality";
 
 // Pictures shown over the seek bar while moving through the video (v302) - see SeekPreviewModule.kt.
 
-// How long after playback starts the light file's index is read (a few MB, once): the video's own
+// How long after playback starts the light file's index is read (about 1 MB, once): the video's own
 // first seconds of buffering come first. Seeking before that starts it right away.
-const OPEN_DELAY_MS = 12000;
+const OPEN_DELAY_MS = 8000;
+// Reading the index can fail while the video itself is taking the whole connection: tried again a few
+// times (v305 - one failure used to mean no pictures for the rest of the film).
+const OPEN_TRIES = 4;
+const OPEN_RETRY_MS = 6000;
 
 // The lightest mp4 there is, from the same host as the one playing when that has one.
 export function previewServerUrl(servers: StreamServer[], playingUrl?: string): string | null {
@@ -27,6 +31,7 @@ export function useSeekPreview(fileUrl: string | null, seconds: number | null, s
   const [uri, setUri] = useState<string | null>(null);
   const openedRef = useRef<string | null>(null);
   const readyRef = useRef(false);
+  const retryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const busyRef = useRef(false);
   const wantedRef = useRef<number | null>(null);
   wantedRef.current = seconds;
@@ -53,17 +58,21 @@ export function useSeekPreview(fileUrl: string | null, seconds: number | null, s
   useEffect(() => {
     const native = NativeModules.SeekPreview;
     if (!native?.open || !fileUrl || !started || openedRef.current === fileUrl) return;
+    const open = (triesLeft: number) => {
+      native
+        .open(fileUrl)
+        .catch(() => false)
+        .then((ready: boolean) => {
+          if (openedRef.current !== fileUrl) return;
+          readyRef.current = ready;
+          if (ready) pump.current();
+          else if (triesLeft > 1) retryRef.current = setTimeout(() => openedRef.current === fileUrl && open(triesLeft - 1), OPEN_RETRY_MS);
+        });
+    };
     const timer = setTimeout(
       () => {
         openedRef.current = fileUrl;
-        native
-          .open(fileUrl)
-          .catch(() => false)
-          .then((ready: boolean) => {
-            if (openedRef.current !== fileUrl) return;
-            readyRef.current = ready;
-            pump.current();
-          });
+        open(OPEN_TRIES);
       },
       seeking ? 0 : OPEN_DELAY_MS
     );
@@ -73,6 +82,8 @@ export function useSeekPreview(fileUrl: string | null, seconds: number | null, s
   // Another film or episode, or leaving the player: let the index and the pictures go.
   useEffect(
     () => () => {
+      if (retryRef.current) clearTimeout(retryRef.current);
+      retryRef.current = null;
       if (openedRef.current) NativeModules.SeekPreview?.close?.();
       openedRef.current = null;
       readyRef.current = false;

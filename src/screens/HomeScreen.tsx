@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, ActivityIndicator, Animated, Dimensions, Easing
 import type { Category, Movie } from "../api";
 import { COMING_SOON_CATEGORY_ID, HOME_ROW_MAX_ITEMS, TOP_TEN_CATEGORY_ID } from "../api";
 import Focusable from "../components/Focusable";
-import MovieCard, { ExpandedPanel, WideCard, type ResumeInfo } from "../components/MovieCard";
+import MovieCard, { WideCard, type ResumeInfo } from "../components/MovieCard";
 import Clock from "../components/Clock";
 import FocusRing from "../components/FocusRing";
 import HomeHero, { HERO_HEIGHT, FIRST_ROW_TOP, HOME_ROW_HEIGHT } from "../components/HomeHero";
@@ -69,31 +69,28 @@ const ROW_WINDOW_AHEAD = 7;
 const ROW_MAX_ITEMS = HOME_ROW_MAX_ITEMS;
 const INITIAL_ROWS = 3;
 // Home rows show portrait posters; the title focus is on is shown large above them (v304, Spotlight).
-// Only the top ten's cards still open in place into a landscape panel. The poster is as tall as the
-// row box under the spotlight allows (a large UI size would push its foot off the screen).
-const RAIL_POSTER_H = Math.min(s(240), Dimensions.get("window").height - FIRST_ROW_TOP - s(96));
+// No card opens in place (v305: the top ten's neither). The poster is as tall as the row box under the spotlight allows (a large UI size would push its foot off the screen).
+const RAIL_POSTER_H = Math.min(s(268), Dimensions.get("window").height - FIRST_ROW_TOP - s(122));
 const RAIL_POSTER_W = Math.round(RAIL_POSTER_H / 1.5);
 const RAIL_CARD_MARGIN = s(8); // MovieCard's own side margin
 const RAIL_STEP = RAIL_POSTER_W + 2 * RAIL_CARD_MARGIN;
-const RAIL_PANEL_W = Math.round((RAIL_POSTER_H * 16) / 9);
 const RAIL_PAD_TOP = s(16);
 const STRIP_PAD_RIGHT = s(24);
-const RAIL_EXPAND_DELAY_MS = 420;
 // v286: the focused row no longer grows (v279-v285) - scaling a whole row of pictures was heavy on
 // the TV, softened the posters, and its geometry is what sent the outline off screen.
 // The first row (v255, Apple TV style): wide 16:9 cards drawn over the slider's faded bottom.
-const WIDE_W = s(330);
+const WIDE_W = s(360);
 const WIDE_H = Math.round((WIDE_W * 9) / 16);
 const WIDE_STEP = WIDE_W + 2 * RAIL_CARD_MARGIN;
 // v300: the top ten row - a big numeral stands before each poster, its edge tucked behind it. The
 // numeral's box is placed by the font's own ascent (1.303 em) so its foot sits on the poster's.
-const RANK_LEAD = s(96);
+const RANK_LEAD = s(106);
 const RANK_BOX_W = RANK_LEAD + RAIL_CARD_MARGIN + s(16);
-const RANK_SIZE = s(170);
-const RANK_SIZE_TEN = s(104);
+const RANK_SIZE = s(190);
+const RANK_SIZE_TEN = s(116);
 const RANK_ASCENT = 1.303;
 // Title + strip padding + card + its two text lines under it.
-const WIDE_ROW_HEIGHT = s(304);
+const WIDE_ROW_HEIGHT = s(321);
 // Debounce for committing the current row (image reveal) after focus settles - see onRowFocusChange.
 const ROW_SETTLE_MS = 320;
 
@@ -169,6 +166,8 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
         where: continueWhere(item, lang),
         left: continueLeft(item, lang),
         backdrop: seasonArt[item.movie.id]?.backdrop,
+        year: seasonArt[item.movie.id]?.year,
+        episodes: seasonArt[item.movie.id]?.episodes,
       })),
     [continueItems, seasonArt, lang]
   );
@@ -265,40 +264,31 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
     lastScrolledTo.current = index;
     paneRef.current?.scrollTo(y);
   }, []);
+  // The card focus was last on in the rows (null: the slider) - see the continue-row effect below.
+  const focusedCell = useRef<{ row: number; card: number } | null>(null);
   const onRowLayout = useCallback((index: number, e: { nativeEvent: { layout: { y: number } } }) => {
     rowOffsets.current[index] = e.nativeEvent.layout.y;
-  }, []);
+    // Focus got to this row before it was measured: the rows move to it now.
+    if (focusedCell.current?.row === index) scrollToRow(index);
+  }, [scrollToRow]);
   // One shared callback for every row (its own behavior never depends on *which* row, only "did
   // one of its cards just gain focus") - stable via useCallback, same reasoning as every other
   // screen's own identically-shaped callback (see BrowseScreen's own handleCardFocusChange).
   //
 
   const heroUpdateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // The card focus was last on in the rows (null: the slider) - see the continue-row effect below.
-  const focusedCell = useRef<{ row: number; card: number } | null>(null);
 
-  // Which card is open - one value for the whole page (see BrowseScreen's openCell for why).
-  const [openCell, setOpenCell] = useState<{ row: number; index: number } | null>(null);
-  const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (openTimerRef.current) clearTimeout(openTimerRef.current);
-  }, []);
-  const onCardOpenFocus = useCallback((row: number, index: number, focused: boolean) => {
-    if (openTimerRef.current) clearTimeout(openTimerRef.current);
-    if (!focused) {
-      setOpenCell((c) => (c && c.row === row && c.index === index ? null : c));
-      return;
-    }
-    setOpenCell((c) => (c && (c.row !== row || c.index !== index) ? null : c));
-    openTimerRef.current = setTimeout(() => setOpenCell({ row, index }), RAIL_EXPAND_DELAY_MS);
-  }, []);
   // A card focus moves the rows and hands its title to the spotlight; the current row (image reveal) is
   // committed once focus has settled - a re-render landing mid animation is what made moving between
   // rows stutter.
+  // A "continue watching" title is shown at the season it was left on (v305).
+  const live = useRef({ rows, resumeInfo });
+  live.current = { rows, resumeInfo };
+  const resumeAt = (row: number, card: number) => (live.current.rows[row]?.id === CONTINUE_CATEGORY_ID ? live.current.resumeInfo[card] : undefined);
   const onRowFocusChange = useCallback(
     (index: number, movie: Movie, card: number) => {
       // Coming down from the slider it is shown at once - there is nothing in it yet, or an old title.
-      spotlightRef.current?.show(movie, focusedCell.current == null);
+      spotlightRef.current?.show(movie, focusedCell.current == null, resumeAt(index, card));
       focusedCell.current = { row: index, card };
       setRailRow(index);
       scrollToRow(index);
@@ -307,6 +297,13 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
     },
     [scrollToRow]
   );
+  // The season's picture and facts can arrive (or the progress change) while its card has focus.
+  useEffect(() => {
+    const cell = focusedCell.current;
+    const resume = cell && resumeAt(cell.row, cell.card);
+    const movie = cell && live.current.rows[cell.row]?.items[cell.card];
+    if (resume && movie) spotlightRef.current?.show(movie, true, resume);
+  }, [resumeInfo]);
   const onHeroFocus = useCallback(
     (focused: boolean) => {
       if (!focused) return;
@@ -408,7 +405,6 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
     lastScrolledTo.current = -1;
     setRailRow(-1);
     setCurrentRowIndex(0);
-    setOpenCell(null);
     paneRef.current?.scrollTo(0, false);
     const timers = [60, 250, 500].map((ms) =>
       setTimeout(() => {
@@ -464,8 +460,6 @@ const HomeScreen = React.forwardRef<HomeScreenHandle, Props>(function HomeScreen
           <CategoryRow
             key={cat.id}
             title={pickText(cat.titleAr, cat.titleEn, lang)}
-            openIndex={openCell && openCell.row === index ? openCell.index : null}
-            onCardOpenFocus={onCardOpenFocus}
             items={rowItems[index]}
             // A row shows a head of ROW_MAX_ITEMS; the card at its end opens the rest. `cat.loadAll` is
             // only ever set when there's actually more to fetch - see api.ts's sectionsToCategories.
@@ -529,8 +523,6 @@ const CategoryRow = React.memo(function CategoryRow({
   detached,
   windowed,
   wide = false,
-  openIndex,
-  onCardOpenFocus,
   resume,
   ranked = false,
 }: {
@@ -540,8 +532,6 @@ const CategoryRow = React.memo(function CategoryRow({
   // The top ten row: a big numeral before each poster.
   ranked?: boolean;
 
-  openIndex: number | null;
-  onCardOpenFocus: (row: number, index: number, focused: boolean) => void;
   title: string;
   items: Movie[];
   // Set only when this row has a "View more" card at its end.
@@ -613,22 +603,6 @@ const CategoryRow = React.memo(function CategoryRow({
   }, [windowed, items.length, windowStart]);
   const builtCardsRef = useRef(builtCards);
   builtCardsRef.current = builtCards;
-  // The open card: a bigger copy of the card (picture + details) drawn over the strip as its last
-  // child, the cards after it sliding right to make room - transforms only, native-driven, started
-  // once the bigger picture has loaded (see BrowseScreen's Row for the same reasoning).
-  const shifts = useRef<Animated.Value[]>([]);
-  const shiftCount = items.length + 1;
-  if (shifts.current.length !== shiftCount) shifts.current = Array.from({ length: shiftCount }, (_, i) => shifts.current[i] ?? new Animated.Value(0));
-  // v304: a top-ten card opening to the left covered its own numeral. The numeral now slides left with
-  // the cards before it, into the gap they leave, and stands before the open card.
-  const rankShifts = useRef<Animated.Value[]>([]);
-  if (ranked && rankShifts.current.length !== items.length) rankShifts.current = items.map((_, i) => rankShifts.current[i] ?? new Animated.Value(0));
-  const panelOpacity = useRef(new Animated.Value(0)).current;
-  const [panelIndex, setPanelIndex] = useState<number | null>(null);
-  const pendingOpenRef = useRef<number | null>(null);
-  // Only the cards that actually move are animated - those after the card opening, or after the one
-  // that was open (every card before both stays at 0). It used to start one animation per card in the
-  // row (20+) on every open and close.
   // v282: the row's end is worked out from its full length (cards + "View more"), not from what
   // is built so far - the strip builds its cards a few at a time, and measuring the built part
   // made the outline leave the row's start long before the real end.
@@ -656,54 +630,6 @@ const CategoryRow = React.memo(function CategoryRow({
     },
     [step, maxScrollX, wide, lead]
   );
-  // At the row's end a card opens to the LEFT - the cards before it slide left and everything after
-  // it, "View more" included, stays where it is - but only when the outline has moved far enough
-  // from the row's start for the wider card to fit on that side; otherwise it opens to the right.
-  const opensLeft = useCallback((index: number) => place(index).frame >= RAIL_PANEL_W - RAIL_POSTER_W, [place]);
-  const [panelLeft, setPanelLeft] = useState(false);
-  // Where each card is headed, so only the ones that actually change get an animation.
-  const shiftTargets = useRef<number[]>([]);
-  const rankTargets = useRef<number[]>([]);
-  const animateOpen = useCallback(
-    (index: number | null, done?: () => void) => {
-      const delta = RAIL_PANEL_W - RAIL_POSTER_W;
-      const left = index != null && opensLeft(index);
-      const anims: Animated.CompositeAnimation[] = [];
-      const move = (v: Animated.Value, k: number, to: number, targets: number[]) => {
-        if ((targets[k] ?? 0) === to) return;
-        targets[k] = to;
-        anims.push(
-          Animated.timing(v, { toValue: to, duration: index == null ? 160 : 300, easing: Easing.bezier(0.22, 1, 0.36, 1), useNativeDriver: true })
-        );
-      };
-      shifts.current.forEach((v, k) => move(v, k, index == null ? 0 : left ? (k < index ? -delta : 0) : k > index ? delta : 0, shiftTargets.current));
-      rankShifts.current.forEach((v, k) => move(v, k, left && k === index ? -delta : 0, rankTargets.current));
-      anims.push(Animated.timing(panelOpacity, { toValue: index == null ? 0 : 1, duration: index == null ? 140 : 240, useNativeDriver: true }));
-      Animated.parallel(anims).start(({ finished }) => finished && done?.());
-    },
-    [panelOpacity, opensLeft]
-  );
-  const startOpen = useCallback(() => {
-    const index = pendingOpenRef.current;
-    if (index == null) return;
-    pendingOpenRef.current = null;
-    animateOpen(index);
-  }, [animateOpen]);
-  useEffect(() => {
-    if (openIndex == null) {
-      pendingOpenRef.current = null;
-      animateOpen(null, () => setPanelIndex(null));
-      return;
-    }
-    panelOpacity.setValue(0);
-    setPanelLeft(opensLeft(openIndex));
-    setPanelIndex(openIndex);
-    pendingOpenRef.current = openIndex;
-    const fallback = setTimeout(startOpen, 600);
-    return () => clearTimeout(fallback);
-  }, [openIndex, animateOpen, startOpen, panelOpacity, opensLeft]);
-  const panelMovie = panelIndex != null ? items[panelIndex] : undefined;
-
   // v281: the selection outline stays put at the row's start (next to the sidebar) and the cards
   // slide under it; only once the row can't scroll any further (its last cards) does the outline
   // move right onto them. One outline per row, drawn over the strip - the cards' own rings are off.
@@ -752,12 +678,8 @@ const CategoryRow = React.memo(function CategoryRow({
     },
     [frameX, stripX, place]
   );
-  const posterRingOpacity = useMemo(() => panelOpacity.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), [panelOpacity]);
-
   const handleCardFocusChange = useCallback(
     (index: number, focused: boolean) => {
-      // v304: only the top ten's cards open - every other title is shown in the spotlight.
-      if (ranked) onCardOpenFocus(rowIndex, index, focused);
       noteFocus(focused);
       if (focused) focusIdxRef.current = index;
       if (!focused) return;
@@ -772,7 +694,7 @@ const CategoryRow = React.memo(function CategoryRow({
         setBuiltCards((n) => Math.min(items.length, n + ROW_WINDOW_STEP));
       }
     },
-    [onRowFocusChange, onCardOpenFocus, rowIndex, items, ranked, followFocus, noteFocus]
+    [onRowFocusChange, rowIndex, items, followFocus, noteFocus]
   );
 
   const cardFocusHandlers = useMemo(
@@ -841,15 +763,15 @@ const CategoryRow = React.memo(function CategoryRow({
                 ringHidden
               />
             ) : (
-            <Animated.View key={movie.id} style={[ranked && styles.rankedCard, { transform: [{ translateX: shifts.current[i] }] }]}>
+            <View key={movie.id} style={ranked && styles.rankedCard}>
             {ranked && (
-              <Animated.Text
+              <Text
                 allowFontScaling={false}
                 numberOfLines={1}
-                style={[styles.rank, i === 0 && styles.rankFirst, i >= 9 && styles.rankTen, { transform: [{ translateX: rankShifts.current[i] }] }]}
+                style={[styles.rank, i === 0 && styles.rankFirst, i >= 9 && styles.rankTen]}
               >
                 {i + 1}
-              </Animated.Text>
+              </Text>
             )}
             <MovieCard
               ref={cardRefs[i]}
@@ -870,11 +792,10 @@ const CategoryRow = React.memo(function CategoryRow({
               // key can never run past it into the row below; only the real end hands over to "more".
               trapRight={i === builtCards - 1 && !(hasMore && builtCards >= items.length)}
             />
-            </Animated.View>
+            </View>
             )
           ))}
           {hasMore && builtCards >= items.length && (
-            <Animated.View style={{ transform: [{ translateX: shifts.current[items.length] }] }}>
             <Focusable
               ref={clamp.setRef(items.length)}
               nextFocusUp={upHandle}
@@ -898,20 +819,6 @@ const CategoryRow = React.memo(function CategoryRow({
                 </View>
               )}
             </Focusable>
-            </Animated.View>
-          )}
-          {!!panelMovie && panelIndex != null && (
-            <ExpandedPanel
-              movie={panelMovie}
-              lang={lang}
-              width={RAIL_PANEL_W}
-              height={RAIL_POSTER_H}
-              left={spacing.contentStart - spacing.sidebarWidth + panelIndex * step + lead + RAIL_CARD_MARGIN - (panelLeft ? RAIL_PANEL_W - RAIL_POSTER_W : 0)}
-              top={RAIL_PAD_TOP}
-              opacity={panelOpacity}
-              onReady={startOpen}
-              ring={false}
-            />
           )}
         </Animated.View>
         {rowFocused && !detached && (
@@ -921,16 +828,9 @@ const CategoryRow = React.memo(function CategoryRow({
                 <FocusRing visible radius={s(14)} />
               </View>
             ) : (
-              <>
-                <Animated.View style={[styles.posterSlot, { opacity: panelIndex != null && panelIndex === focusIdxRef.current ? posterRingOpacity : 1 }]}>
-                  <FocusRing visible radius={s(8)} />
-                </Animated.View>
-                {panelIndex != null && panelIndex === focusIdxRef.current && (
-                  <Animated.View style={[styles.panelSlot, panelLeft && styles.panelSlotLeft, { opacity: panelOpacity }]}>
-                    <FocusRing visible radius={s(10)} />
-                  </Animated.View>
-                )}
-              </>
+              <View style={styles.posterSlot}>
+                <FocusRing visible radius={s(8)} />
+              </View>
             )}
           </Animated.View>
         )}
@@ -969,7 +869,6 @@ const styles = StyleSheet.create({
   // Where the row's first card sits inside railClip - the fixed outline's home (see followFocus).
   frameSlot: { position: "absolute", left: spacing.contentStart - spacing.sidebarWidth + RAIL_CARD_MARGIN, top: RAIL_PAD_TOP },
   posterSlot: { position: "absolute", left: 0, top: 0, width: RAIL_POSTER_W, height: RAIL_POSTER_H },
-  panelSlot: { position: "absolute", left: 0, top: 0, width: RAIL_PANEL_W, height: RAIL_POSTER_H },
   frameSlotRanked: { left: spacing.contentStart - spacing.sidebarWidth + RAIL_CARD_MARGIN + RANK_LEAD },
   rankedCard: { paddingLeft: RANK_LEAD },
   rank: {
@@ -986,7 +885,6 @@ const styles = StyleSheet.create({
   rankFirst: { color: "#fff" },
   rankTen: { fontSize: RANK_SIZE_TEN, top: Math.round(RAIL_POSTER_H - RANK_ASCENT * RANK_SIZE_TEN) - s(4) },
   railCounter: { color: "rgba(255,255,255,0.5)", fontSize: fs(14), fontFamily: font.semiBold, marginLeft: s(4) },
-  panelSlotLeft: { left: RAIL_POSTER_W - RAIL_PANEL_W },
   railTitle: { color: "#fff", fontSize: fs(20), fontFamily: font.bold, letterSpacing: 0.2 },
   // paddingLeft here is contentStart *minus* the sidebarWidth railClip's own marginLeft above
   // already accounts for - without it the first card sits flush against this box's own x=0 with

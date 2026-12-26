@@ -11,6 +11,8 @@ import { loadJson, saveJson, storageKeys } from "./storage";
 export interface SeasonPictures {
   poster?: string;
   backdrop?: string;
+  year?: number;
+  episodes?: number;
 }
 type SeasonArtMap = Record<string, Record<number, SeasonPictures>>;
 
@@ -43,7 +45,12 @@ export function rememberSeasonArt(movie: Movie): void {
   if (movie.type !== "series" || !movie.seasons?.length) return;
   const pictures: Record<number, SeasonPictures> = {};
   for (const season of movie.seasons) {
-    if (season.poster || season.backdrop) pictures[season.number] = { poster: season.poster, backdrop: season.backdrop };
+    pictures[season.number] = {
+      poster: season.poster,
+      backdrop: season.backdrop,
+      year: season.airDate ? new Date(season.airDate).getFullYear() || undefined : undefined,
+      episodes: season.episodes.length,
+    };
   }
   store(movie.id, pictures);
 }
@@ -60,7 +67,9 @@ export function useSeasonArt(seasons: Record<string, number>): Record<string, Se
       if (!alive) return;
       bump();
       for (const id of Object.keys(seasons)) {
-        if (map[id] || inFlight.has(id) || failed.has(id)) continue;
+        // (Kept before v305 without the seasons' facts: asked for once more.)
+        const known = map[id] && Object.values(map[id]).every((p) => p.episodes != null);
+        if (known || inFlight.has(id) || failed.has(id)) continue;
         inFlight.add(id);
         fetchSeasonArt(id)
           .then((pictures) => store(id, pictures))

@@ -709,8 +709,18 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
         <LinearGradient colors={SIDE_SHADE.colors} locations={SIDE_SHADE.locations} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
         <LinearGradient colors={BOTTOM_SHADE.colors} locations={BOTTOM_SHADE.locations} style={StyleSheet.absoluteFill} />
 
-        {/* v301: no poster beside the text - the picture has the whole width. */}
-        <View style={styles.infoCol}>
+        {/* v305: the poster is back (owner's request), standing on the buttons' line at the far side; a
+            series shows the picked season's own, crossfading as the season changes. */}
+        {!!(movie.poster || activeSeason?.poster) && (
+          <>
+            <LinearGradient colors={POSTER_SHADE.colors} locations={POSTER_SHADE.locations} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={StyleSheet.absoluteFill} />
+            <View style={[styles.posterCard, movie.type === "series" && styles.posterCardSeries]}>
+              <CrossfadeImage uri={covered ? undefined : posterUrl(activeSeason?.poster || movie.poster, "w500")} style={StyleSheet.absoluteFill} />
+              <View style={styles.posterEdge} />
+            </View>
+          </>
+        )}
+        <View style={[styles.infoCol, movie.type === "series" && styles.infoColSeries]}>
           {movie.logoUrl || movie.titleLogo ? (
             <LogoImage uri={posterUrl(movie.logoUrl || movie.titleLogo, "w780")} height={movie.type === "series" ? s(80) : s(95)} maxWidth={s(460)} style={styles.titleLogo} />
           ) : (
@@ -1435,6 +1445,8 @@ const CAST_BLOCK_ESTIMATE = s(238);
 // into the page's black - the slider's look (HomeHero).
 const SIDE_SHADE = blackFade(0.82, 0, 0, 0.62);
 const BOTTOM_SHADE = blackFade(0, 1, 0.5, 1);
+// Behind the poster: just enough to lift it off a bright picture.
+const POSTER_SHADE = blackFade(0, 0.5, 0.66, 1);
 const HERO_HEIGHT = Math.max(s(430), SCREEN_H - CAST_BLOCK_ESTIMATE);
 // A series' hero is shorter, so its season chips and episode cards show in full on the first screen
 // without scrolling (with the film-sized hero - its height floored by the big poster - only the top
@@ -1446,8 +1458,29 @@ const HERO_HEIGHT = Math.max(s(430), SCREEN_H - CAST_BLOCK_ESTIMATE);
 const SERIES_BELOW_HERO = s(268);
 const HERO_HEIGHT_SERIES = Math.min(HERO_HEIGHT, Math.max(s(340), SCREEN_H - SERIES_BELOW_HERO));
 
+// As tall as the page's top part allows, leaving the picture some air above it.
+const POSTER_H = Math.min(s(380), HERO_HEIGHT - s(70));
+const POSTER_W = Math.round((POSTER_H * 2) / 3);
+const POSTER_H_SERIES = Math.min(POSTER_H, HERO_HEIGHT_SERIES - s(70));
+const POSTER_W_SERIES = Math.round((POSTER_H_SERIES * 2) / 3);
+const POSTER_RIGHT = s(56);
+const POSTER_GAP = s(48);
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
+  posterCard: {
+    position: "absolute",
+    right: POSTER_RIGHT,
+    bottom: s(14),
+    width: POSTER_W,
+    height: POSTER_H,
+    borderRadius: s(16),
+    overflow: "hidden",
+    backgroundColor: colors.cardBg,
+  },
+  posterCardSeries: { width: POSTER_W_SERIES, height: POSTER_H_SERIES },
+  // A fine light edge, so a dark poster still reads as a card on a dark picture.
+  posterEdge: { ...StyleSheet.absoluteFill, borderRadius: s(16), borderWidth: 1, borderColor: "rgba(255,255,255,0.22)" },
   // A real (not flush-to-the-edge) gap below the cast row for a plain movie - factored into
   // CAST_BLOCK_ESTIMATE above so the hero still shrinks to leave exactly this much room, not
   // more (which would force a needless scroll) or less (which would crowd the bottom edge).
@@ -1470,16 +1503,17 @@ const styles = StyleSheet.create({
     position: "absolute",
     bottom: s(14),
     left: spacing.contentStart,
-    right: s(48),
+    right: POSTER_RIGHT + POSTER_W + POSTER_GAP,
     gap: s(10),
   },
+  infoColSeries: { right: POSTER_RIGHT + POSTER_W_SERIES + POSTER_GAP },
   titleLogo: { marginBottom: s(2) },
   // Stands in for a missing title logo - enlarged (was fs(28), then 38, then 44) to hold its own against the s(95)
   // logo it replaces, per request.
   // Only shown for titles with no logo - bigger and in capitals so it reads like one (per request).
   title: { color: "#fff", fontSize: fs(58), lineHeight: fs(66), fontFamily: font.black, textTransform: "uppercase", maxWidth: s(680) },
   metaDot: { width: s(3), height: s(3), borderRadius: s(2), backgroundColor: "rgba(255,255,255,0.45)" },
-  endsAt: { color: colors.textSecondary, fontSize: fs(13), fontFamily: font.semiBold, includeFontPadding: false },
+  endsAt: { alignSelf: "flex-start", color: colors.textSecondary, fontSize: fs(13), fontFamily: font.semiBold, includeFontPadding: false },
   metaRow: { flexDirection: "row", gap: s(9), flexWrap: "wrap", alignItems: "center" },
   ageBadge: { borderWidth: 1.5, borderColor: "rgba(255,255,255,0.5)", borderRadius: 4, paddingHorizontal: s(6), paddingVertical: s(1) },
   ageBadgeText: { color: "#fff", fontSize: fs(11), fontFamily: font.black },

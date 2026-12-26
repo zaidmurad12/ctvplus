@@ -23,7 +23,7 @@ import java.util.concurrent.Executors
 
 /**
  * Pictures of the film while seeking. The sources send none, but every title has a light 240p file:
- * its index is read once (a few MB), then each picture is one keyframe (about 10 KB), decoded alone.
+ * the part of its index that lists the keyframes is read once (about 1 MB), then each picture is one keyframe (about 10 KB), decoded alone.
  *
  * Only ever a *software* decoder: the TV has few hardware ones and the film is using one. One thread,
  * one picture at a time (JS asks for the next only once it has this one). Any failure is just "no picture".
@@ -129,8 +129,8 @@ class SeekPreviewModule(private val context: ReactApplicationContext) :
       }
       val type = String(head.array(), 4, 4, Charsets.ISO_8859_1)
       if (type == "moov") {
-        if (size > MAX_INDEX || size <= headerSize) return null
-        return Mp4KeyframeIndex.parse(download(from, at + headerSize, (size - headerSize).toInt(), mine))
+        if (size <= headerSize) return null
+        return Mp4KeyframeIndex.load(at + headerSize, size - headerSize) { offset, length -> download(from, offset, length, mine) }
       }
       if (size < headerSize) return null
       at += size
@@ -141,6 +141,7 @@ class SeekPreviewModule(private val context: ReactApplicationContext) :
   /** Exactly these bytes. A server that ignores the range is refused, never read whole. */
   private fun download(from: String, offset: Long, length: Int, mine: Int): ByteArray {
     val connection = URL(from).openConnection() as HttpURLConnection
+    var complete = false
     try {
       connection.connectTimeout = 8000
       connection.readTimeout = 10000
@@ -157,9 +158,11 @@ class SeekPreviewModule(private val context: ReactApplicationContext) :
           got += n
         }
       }
+      complete = true
       return out
     } finally {
-      connection.disconnect()
+      // A finished answer leaves the connection open for the next request (reading the index takes several).
+      if (!complete) connection.disconnect()
     }
   }
 
@@ -251,7 +254,6 @@ class SeekPreviewModule(private val context: ReactApplicationContext) :
   }
 
   companion object {
-    private const val MAX_INDEX = 16L * 1024 * 1024
     private const val MAX_FRAME = 512 * 1024
   }
 }
