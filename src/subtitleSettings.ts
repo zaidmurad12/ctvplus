@@ -105,13 +105,14 @@ function subtitleTrackLanguage(label: string | undefined): SubtitleLanguage | nu
 
 // The track to show: the preferred language if the title has it, else the other of the two, else
 // whatever single track exists.
-export function pickSubtitleTrack<T extends { language: string }>(tracks: T[] | undefined, preferred: SubtitleLanguage | undefined): T | undefined {
-  if (!tracks?.length) return undefined;
+//
+// A language usually comes as several files (srt and vtt): `chosen` is every file of the language to
+// show, `others` the rest - so one file that won't download isn't the end of it (see subtitleLoader).
+export function subtitleTracksInOrder<T extends { language: string }>(tracks: T[] | undefined, preferred: SubtitleLanguage | undefined): { chosen: T[]; others: T[] } {
+  if (!tracks?.length) return { chosen: [], others: [] };
   const want = preferred ?? "ar";
   const other: SubtitleLanguage = want === "ar" ? "en" : "ar";
-  return (
-    tracks.find((t) => subtitleTrackLanguage(t.language) === want) ??
-    tracks.find((t) => subtitleTrackLanguage(t.language) === other) ??
-    tracks[0]
-  );
+  const of = (language: SubtitleLanguage) => tracks.filter((t) => subtitleTrackLanguage(t.language) === language);
+  const chosen = [of(want), of(other)].find((list) => list.length) ?? tracks;
+  return { chosen, others: tracks.filter((t) => !chosen.includes(t)) };
 }

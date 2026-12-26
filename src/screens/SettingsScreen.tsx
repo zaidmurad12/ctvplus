@@ -307,8 +307,8 @@ function SettingsScreen({ tab, lang, onChangeLang, contentLang, onChangeContentL
                 title={lang === "ar" ? "المشاهدة العائلية" : "Family viewing"}
                 description={
                   lang === "ar"
-                    ? "يتخطى تلقائيًا المشاهد غير اللائقة التي يحددها مصدر التشغيل (سينمانا وسي). يمكن إيقافه مؤقتًا من زر الدرع داخل المشغل، ويعود للعمل مع كل عمل جديد."
-                    : "Automatically skips the inappropriate scenes marked by the playback source (Cinemana and CEE). It can be paused from the shield button in the player and turns back on with every new title."
+                    ? "يتخطى تلقائيًا المشاهد غير اللائقة التي يحددها مصدر التشغيل (سينمانا وسي). يمكن إيقافه مؤقتًا من قائمة إعدادات المشغّل، ويعود للعمل مع كل عمل جديد."
+                    : "Automatically skips the inappropriate scenes marked by the playback source (Cinemana and CEE). It can be paused from the settings menu in the player and turns back on with every new title."
                 }
                 value={familyFilter}
                 onChange={onChangeFamilyFilter}
@@ -990,7 +990,7 @@ const ToggleRow = React.forwardRef<
       clipFocusOverflow
     >
       {(focused: boolean) => (
-        <RowFace icon={icon} title={title} description={description} focused={focused} right={<Toggle value={value} focused={focused} />} />
+        <RowFace icon={icon} title={title} description={description} focused={focused} right={<Toggle value={value} />} />
       )}
     </Focusable>
   );

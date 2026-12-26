@@ -7,12 +7,13 @@ export function durationMinutes(duration?: string): number | null {
   return Number(match[1] ?? 0) * 60 + Number(match[2] ?? 0);
 }
 
+// "2:02" from an hour up; "47 د" / "47m" below it, where "0:47" would read as seconds.
 export function durationText(duration: string | undefined, lang: Lang): string | undefined {
   const total = durationMinutes(duration);
-  if (total == null || lang !== "ar") return duration;
+  if (total == null) return duration;
   const hours = Math.floor(total / 60);
-  const minutes = total % 60;
-  return [hours ? `${hours} س` : "", minutes ? `${minutes} د` : ""].filter(Boolean).join(" ");
+  if (hours) return `${hours}:${String(total % 60).padStart(2, "0")}`;
+  return lang === "ar" ? `${total} د` : `${total}m`;
 }
 
 export function clockTime(date: Date): string {

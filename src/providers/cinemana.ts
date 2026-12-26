@@ -130,10 +130,6 @@ export function fetchCinemanaEpisodes(id: string): Promise<CinemanaEpisode[]> {
   return request<CinemanaEpisode[] | { data?: CinemanaEpisode[] }>(`/videoSeason/id/${encodeURIComponent(rawCinemanaId(id))}`).then(asArray);
 }
 
-export function fetchCinemanaEpisodeVideos(id: string): Promise<CinemanaVideo[]> {
-  return fetchCinemanaVideos(id);
-}
-
 // The source's own "newly added" lists - films and series (series as their root entry).
 export interface CinemanaLatestItem extends CinemanaSearchItem {
   other_title?: string;

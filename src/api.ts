@@ -6,18 +6,18 @@
 // through into `servers` below instead of forcing it empty.
 import type { SeasonPictures } from "./seasonArt";
 import {
-  fetchCinemanaEpisodeVideos,
   fetchCinemanaEpisodes,
   fetchCinemanaInfo,
   fetchCinemanaVideos,
   isCinemanaId,
+  rawCinemanaId,
   makeCinemanaId,
   searchCinemana,
   type CinemanaEpisode,
   type CinemanaInfo,
   type CinemanaSearchItem,
 } from "./providers/cinemana";
-import { searchCee, makeCeeId, fetchCeeEpisodes, fetchCeeInfo, fetchCeeVideos, type CeeSearchItem, type CeeInfo } from "./providers/cee";
+import { searchCee, makeCeeId, rawCeeId, fetchCeeEpisodes, fetchCeeInfo, fetchCeeVideos, type CeeSearchItem } from "./providers/cee";
 import { qualityRank, qualityLabel } from "./quality";
 import { getJson } from "./http";
 import { firstUsable } from "./race";
@@ -719,9 +719,7 @@ async function fetchCeePlaybackAs(rawCeeId: string, kind: "movie" | "series"): P
     if (!nb) return { servers: [], subtitles: [] };
     ceeId = makeCeeId(nb);
   }
-  // The info request only carries subtitles - its failing must not throw away the videos.
-  const [videos, info] = await Promise.all([fetchCeeVideos(ceeId), fetchCeeInfo(ceeId).catch(() => ({}) as CeeInfo)]);
-  return { servers: mapCinemanaVideos(videos, info), subtitles: mapCinemanaSubtitles(info) };
+  return fetchEntryPlayback("cee", ceeId);
 }
 
 // A pinned link records which section the source files the entry under, and that is easy to get wrong by
@@ -758,6 +756,45 @@ function mapCinemanaInfo(info: CinemanaInfo, id: string, type: "movie" | "series
     trailerUrl: info.trailer,
     servers: [],
   };
+}
+
+// Everything a source says about an entry besides its video files.
+export interface EntryExtras {
+  subtitles: SubtitleTrack[];
+  skips?: PlaybackSkips;
+}
+
+// How long the other source is left out while the first hasn't answered.
+const INFO_PATIENCE_MS = 2500;
+// How long a found video waits for its details before starting without them.
+const INFO_GRACE_MS = 5000;
+
+// An entry's details from whichever source answers: both carry the same entries under the same
+// numbers, so one failing (or slow) source no longer means no subtitles and no family filter.
+function fetchEntryInfo(entryId: string, first: "cinemana" | "cee"): Promise<CinemanaInfo | null> {
+  const cinemana = () => fetchCinemanaInfo(makeCinemanaId(entryId));
+  const cee = () => fetchCeeInfo(makeCeeId(entryId)) as Promise<CinemanaInfo>;
+  return firstUsable<CinemanaInfo>(first === "cee" ? [cee, cinemana] : [cinemana, cee], (info) => !!info && info.nb != null, INFO_PATIENCE_MS);
+}
+
+// Asked again during playback (see useSourceExtras, subtitleLoader): the sources take turns at going
+// first, as their files sit on different hosts. Null when neither answered.
+export async function fetchEntryExtras(entryId: string, round: number): Promise<EntryExtras | null> {
+  const info = await fetchEntryInfo(entryId, round % 2 ? "cinemana" : "cee");
+  return info && { subtitles: mapCinemanaSubtitles(info), skips: mapCinemanaSkips(info) };
+}
+
+// One entry's video files with its details. The details never cost the film its start: they get a few
+// seconds after the files are known, and the player fetches them itself if they didn't make it.
+async function fetchEntryPlayback(source: "cinemana" | "cee", id: string): Promise<{ servers: StreamServer[]; subtitles: SubtitleTrack[] }> {
+  const entryId = source === "cee" ? rawCeeId(id) : rawCinemanaId(id);
+  const infoRequest = fetchEntryInfo(entryId, source).catch(() => null);
+  const videos = await (source === "cee" ? fetchCeeVideos(id) : fetchCinemanaVideos(id));
+  const info = videos.length
+    ? await Promise.race([infoRequest, new Promise<null>((resolve) => setTimeout(() => resolve(null), INFO_GRACE_MS))])
+    : null;
+  const servers = mapCinemanaVideos(videos, info).map((server) => ({ ...server, entryId, ...(info ? {} : { extrasMissing: true }) }));
+  return { servers, subtitles: info ? mapCinemanaSubtitles(info) : [] };
 }
 
 function mapCinemanaVideos(videos: Array<{ resolution?: string; videoUrl?: string; url?: string; name?: string }>, info?: CinemanaInfo | null): StreamServer[] {
@@ -901,6 +938,11 @@ export interface StreamServer {
   // qualityRank() for how this gets turned into a sortable number.
   quality: string;
   skips?: PlaybackSkips;
+  // The source's own number for the entry this file belongs to (the same on Cinemana and CEE).
+  entryId?: string;
+  // The entry's details (subtitles, family scenes, intro) couldn't be had before playback started -
+  // the player keeps asking for them (see useSourceExtras).
+  extrasMissing?: boolean;
 }
 
 function mapStreams(streams: StreamDto[]): StreamServer[] {
@@ -1304,18 +1346,11 @@ export async function fetchEpisodePlayback(
 ): Promise<{ servers: StreamServer[]; subtitles: SubtitleTrack[] }> {
   const attempts: Array<() => Promise<{ servers: StreamServer[]; subtitles: SubtitleTrack[] }>> = [];
   if (ceeId) {
-    attempts.push(async () => {
-      // The info request only carries subtitles - its failing must not throw away the videos.
-      const [videos, info] = await Promise.all([fetchCeeVideos(ceeId), fetchCeeInfo(ceeId).catch(() => ({}) as CeeInfo)]);
-      return { servers: mapCinemanaVideos(videos, info), subtitles: mapCinemanaSubtitles(info) };
-    });
+    attempts.push(() => fetchEntryPlayback("cee", ceeId));
   }
   const providerId = cinemanaId || (isCinemanaId(episodeId) ? episodeId : undefined);
   if (providerId) {
-    attempts.push(async () => {
-      const [videos, info] = await Promise.all([fetchCinemanaEpisodeVideos(providerId), fetchCinemanaInfo(providerId).catch(() => ({}) as CinemanaInfo)]);
-      return { servers: mapCinemanaVideos(videos, info), subtitles: mapCinemanaSubtitles(info) };
-    });
+    attempts.push(() => fetchEntryPlayback("cinemana", providerId));
   }
   // The second source also starts when the first is merely slow - one that hung used to hold the
   // episode back for its whole time limit (up to a minute) before the other was even asked.
@@ -1344,20 +1379,15 @@ export async function fetchMovieDetail(id: string): Promise<Movie> {
   return mapDetail(data);
 }
 
-async function fetchCinemanaPlaybackAs(rawCinemanaId: string, kind: "movie" | "series"): Promise<{ servers: StreamServer[]; subtitles: SubtitleTrack[] }> {
+async function fetchCinemanaPlaybackAs(rawId: string, kind: "movie" | "series"): Promise<{ servers: StreamServer[]; subtitles: SubtitleTrack[] }> {
   if (kind === "series") {
-    const nb = firstEpisodeNb(await fetchCinemanaEpisodes(rawCinemanaId));
+    const nb = firstEpisodeNb(await fetchCinemanaEpisodes(rawId));
     if (!nb) return { servers: [], subtitles: [] };
-    const episodeId = makeCinemanaId(nb);
-    const [videos, info] = await Promise.all([fetchCinemanaEpisodeVideos(episodeId), fetchCinemanaInfo(episodeId).catch(() => ({}) as CinemanaInfo)]);
-    return { servers: mapCinemanaVideos(videos, info), subtitles: mapCinemanaSubtitles(info) };
+    return fetchEntryPlayback("cinemana", makeCinemanaId(nb));
   }
-  const cinemanaId = rawCinemanaId;
   // Cinemana answers some titles' info request with HTTP 400 (El Sett) while their video list is
-  // fine - that one failure used to discard every link ("0 Cinemana links"). Info only carries the
-  // subtitles, so it's optional now.
-  const [videos, info] = await Promise.all([fetchCinemanaVideos(cinemanaId), fetchCinemanaInfo(cinemanaId).catch(() => ({}) as CinemanaInfo)]);
-  return { servers: mapCinemanaVideos(videos, info), subtitles: mapCinemanaSubtitles(info) };
+  // fine - that one failure used to discard every link ("0 Cinemana links"). Info is optional now.
+  return fetchEntryPlayback("cinemana", rawId);
 }
 
 // Same "try the other kind when the recorded one is empty" fallback as fetchCeeMoviePlayback.

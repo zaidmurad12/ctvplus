@@ -35,8 +35,8 @@ describe("times", () => {
     expect(durationMinutes("47m")).toBe(47);
     expect(durationMinutes("")).toBeNull();
     expect(durationMinutes("soon")).toBeNull();
-    expect(durationText("2h 53m", "ar")).toBe("2 س 53 د");
-    expect(durationText("2h 0m", "ar")).toBe("2 س");
+    expect(durationText("2h 53m", "ar")).toBe("2:53");
+    expect(durationText("2h 0m", "ar")).toBe("2:00");
     expect(durationText("47m", "en")).toBe("47m");
   });
   it("writes positions, clock times and countdowns", () => {

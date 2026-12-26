@@ -11,7 +11,7 @@ import { NEXT_CARD_SECONDS, NextEpisodeCard, PlayerClock } from "../components/P
 import { episodeName, findNextEpisode } from "../nextEpisode";
 import PlayerMenu, { type PlayerMenuHandle } from "../components/PlayerMenu";
 import type { Movie, Season, Episode, StreamServer, SkipRange } from "../api";
-import { posterUrl, youtubeVideoId, youtubeEmbedUrl } from "../api";
+import { fetchEntryExtras, posterUrl, youtubeVideoId, youtubeEmbedUrl } from "../api";
 import { qualityRank, qualityLabel, canDecode4K } from "../quality";
 import Focusable from "../components/Focusable";
 import LogoImage from "../components/LogoImage";
@@ -22,10 +22,11 @@ import {
   subtitleFontFamily,
   subtitleFontWeight,
   subtitleFontSize,
-  pickSubtitleTrack,
+  subtitleTracksInOrder,
 } from "../subtitleSettings";
-import { parseVtt, activeCueText, SubtitleCue } from "../vtt";
-import { decodeSubtitleBytes } from "../subtitleEncoding";
+import { activeCueText, SubtitleCue } from "../vtt";
+import { loadSubtitleCues } from "../subtitleLoader";
+import { useSourceExtras } from "../useSourceExtras";
 import { isRtlText } from "../rtl";
 import { pushBackHandler } from "../backStack";
 import { saveJson, storageKeys } from "../storage";
@@ -684,34 +685,44 @@ export default function VideoPlayerScreen({
   // fetchEpisodePlayback) or the movie's own detail fetch - both real, admin-managed or
   // OpenSubtitles-resolved links, never a separate lookup of our own. Arabic is preferred,
   // falling back to whatever single track exists otherwise.
-  const availableSubtitles = episode?.subtitles?.length ? episode.subtitles : movie.subtitles;
-  const subtitleTrack = pickSubtitleTrack(availableSubtitles, subtitleSettings.language);
+  //
+  // A failed download is tried again, with the title's other files and the other source's (see
+  // subtitleLoader); when even the list of files didn't come, useSourceExtras goes on asking for it.
+  const extras = useSourceExtras(servers[serverIndex]);
+  const ownSubtitles = episode?.subtitles?.length ? episode.subtitles : movie.subtitles;
+  const availableSubtitles = ownSubtitles?.length ? ownSubtitles : extras?.subtitles;
+  const availableSubtitlesRef = useRef(availableSubtitles);
+  availableSubtitlesRef.current = availableSubtitles;
+  const entryIdRef = useRef<string | undefined>(undefined);
+  entryIdRef.current = servers[serverIndex]?.entryId;
+  // One title's subtitle in one language.
+  const subtitleKey = `${playingKey}|${subtitleTracksInOrder(availableSubtitles, subtitleSettings.language).chosen[0]?.url ?? ""}`;
+  const loadedSubtitleRef = useRef("");
   useEffect(() => {
-    if (!subtitleTrack) {
-      setCues([]);
-      return;
-    }
-    let cancelled = false;
-    fetch(subtitleTrack.url)
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        // Read as raw bytes, not res.text() (which always decodes as UTF-8 with no way to
-        // override that) - some admin-added .srt files turn out to actually be Windows-1256, and
-        // decoding those bytes as UTF-8 doesn't error, it just silently produces the "unclear
-        // symbols" reported: every non-ASCII UTF-8 continuation byte gets reinterpreted as its
-        // own unrelated Windows-1256 character. decodeSubtitleBytes tries real UTF-8 first and
-        // only falls back once that's proven not to be what the file actually is.
-        return res.arrayBuffer();
-      })
-      .then((buffer) => {
-        if (!cancelled) setCues(parseVtt(decodeSubtitleBytes(buffer)));
-      })
-      .catch((err) => console.error("[VideoPlayer] subtitle fetch failed:", err));
+    if (loadedSubtitleRef.current === subtitleKey) return;
+    setCues([]);
+    const tracks = availableSubtitlesRef.current;
+    // Turning the subtitles off and on again starts over after a full failure.
+    if (!tracks?.length || !subtitleSettings.enabled) return;
+    let stopped = false;
+    let found = false;
+    loadSubtitleCues({
+      tracks,
+      language: subtitleSettings.language,
+      refresh: async (round) => (entryIdRef.current ? (await fetchEntryExtras(entryIdRef.current, round))?.subtitles ?? [] : []),
+      onCues: (next) => {
+        found = true;
+        setCues(next);
+      },
+      stopped: () => stopped,
+    }).then(() => {
+      if (!stopped && found) loadedSubtitleRef.current = subtitleKey;
+    });
     return () => {
-      cancelled = true;
+      stopped = true;
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately keyed on this one field
-  }, [subtitleTrack?.url]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- subtitleKey stands for the tracks and the language
+  }, [subtitleKey, subtitleSettings.enabled]);
 
   // v268: shown near the top once playback starts and again after every resume - but only once the
   // player's bars have faded, so it never sits on top of them. `agePending` = a showing is owed.
@@ -956,7 +967,7 @@ export default function VideoPlayerScreen({
   };
   // Family viewing + intro skip - the marks ride on the server being played (see api.ts
   // mapCinemanaSkips), so only Cinemana/CEE streams ever have them.
-  const currentSkips = servers[serverIndex]?.skips;
+  const currentSkips = servers[serverIndex]?.skips ?? extras?.skips;
   const hasFamilyScenes = !!currentSkips?.scenes.length;
   const skipsRef = useRef(currentSkips);
   skipsRef.current = currentSkips;

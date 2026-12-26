@@ -4,9 +4,10 @@ import LinearGradient from "react-native-linear-gradient";
 import { Check, Play } from "lucide-react-native";
 import type { Episode } from "../api";
 import EpisodeArtwork from "./EpisodeArtwork";
-import { colors, font } from "../theme";
+import { font } from "../theme";
 import { fs, s } from "../scale";
-import { Lang, upcomingLabel } from "../i18n";
+import UpcomingDate from "./UpcomingDate";
+import type { Lang } from "../i18n";
 import { durationText } from "../playTime";
 
 // What an episode's card shows, the same on the series page and in the player (v304): the picture,
@@ -42,7 +43,7 @@ export default function EpisodeCardFace({ ep, lang, backdrop, poster, showImage 
       )}
       {!ep.hasPlayableStream && !playingNow && (
         <View style={styles.soon}>
-          <Text style={styles.soonText}>{upcomingLabel(ep.airDate, lang) ?? (lang === "ar" ? "قريبًا" : "Coming Soon")}</Text>
+          <UpcomingDate airDate={ep.airDate} lang={lang} />
         </View>
       )}
       {resolving ? (
@@ -113,8 +114,8 @@ const styles = StyleSheet.create({
   fill: { height: "100%", borderRadius: s(3), backgroundColor: "#fff" },
   // A filled white disc, so the black tick reads over any picture.
   watched: { position: "absolute", top: s(8), right: s(8), width: s(22), height: s(22), borderRadius: s(11), backgroundColor: "#fff", alignItems: "center", justifyContent: "center" },
-  soon: { position: "absolute", top: s(8), left: s(8), backgroundColor: "rgba(0,0,0,0.75)", borderRadius: s(5), paddingHorizontal: s(8), paddingVertical: s(2) },
-  soonText: { color: colors.textSecondary, fontSize: fs(11), fontFamily: font.bold },
+  // Not out yet: the picture darkens and the date takes its middle, clear of the number below.
+  soon: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", paddingBottom: s(20), backgroundColor: "rgba(0,0,0,0.62)" },
   overlay: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.3)" },
   now: { position: "absolute", top: s(8), left: s(8), flexDirection: "row", alignItems: "center", gap: s(6), height: s(24), paddingHorizontal: s(9), borderRadius: s(12), backgroundColor: "#fff" },
   nowText: { color: "#000", fontSize: fs(11.5), fontFamily: font.bold, includeFontPadding: false },

@@ -2,13 +2,15 @@ import React from "react";
 import { StyleSheet, View } from "react-native";
 import { s } from "../scale";
 
-// The app's one on/off switch: a white track with a black knob on the end when on, a faint track when
-// off (v303 - it was green). `focused` = drawn on a white focused row, where the two swap.
-function Toggle({ value, focused }: { value: boolean; focused?: boolean }) {
-  const track = value ? (focused ? styles.trackOnFocused : styles.trackOn) : focused ? styles.trackOffFocused : null;
+// "On", wherever the app says it (owner's pick - v303's white switch was dropped in v307).
+export const ON_GREEN = "#34C759";
+
+// The app's one on/off switch: green with the knob at the end when on, grey when off. Both read on a
+// black page, on the player menu's grey card and on a white focused row alike.
+function Toggle({ value }: { value: boolean }) {
   return (
-    <View style={[styles.track, track]}>
-      <View style={[styles.knob, value && styles.knobOn, value && !focused && styles.knobDark]} />
+    <View style={[styles.track, value && styles.trackOn]}>
+      <View style={[styles.knob, value && styles.knobOn]} />
     </View>
   );
 }
@@ -16,11 +18,8 @@ function Toggle({ value, focused }: { value: boolean; focused?: boolean }) {
 export default React.memo(Toggle);
 
 const styles = StyleSheet.create({
-  track: { width: s(46), height: s(26), borderRadius: s(13), padding: s(4), backgroundColor: "#454545", justifyContent: "center" },
-  trackOn: { backgroundColor: "#fff" },
-  trackOnFocused: { backgroundColor: "#000" },
-  trackOffFocused: { backgroundColor: "#b5b5b5" },
+  track: { width: s(46), height: s(26), borderRadius: s(13), padding: s(4), backgroundColor: "#77777c", justifyContent: "center" },
+  trackOn: { backgroundColor: ON_GREEN },
   knob: { width: s(18), height: s(18), borderRadius: s(9), backgroundColor: "#fff", alignSelf: "flex-start" },
   knobOn: { alignSelf: "flex-end" },
-  knobDark: { backgroundColor: "#000" },
 });

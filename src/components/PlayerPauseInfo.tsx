@@ -3,6 +3,7 @@ import { Animated, Easing, StyleSheet, Text, View } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
 import type { Episode, Movie, Season } from "../api";
 import { Lang, countryName, genreName, pickText } from "../i18n";
+import { durationText } from "../playTime";
 import { font } from "../theme";
 import { s, fs } from "../scale";
 import { useContentLang } from "../contentLang";
@@ -62,7 +63,7 @@ function PlayerPauseInfo({
     : "";
   const facts = [
     movie.year ? String(movie.year) : "",
-    episode?.duration || movie.duration || "",
+    durationText(episode?.duration || movie.duration, lang) ?? "",
     movie.genres?.length ? movie.genres.slice(0, 3).map((g) => genreName(g, lang)).join("، ") : "",
     movie.country ? countryName(movie.country, lang) : "",
   ].filter(Boolean);

@@ -351,18 +351,25 @@ export function formatDate(iso: string, lang: Lang): string | null {
 
 // An episode/season only ever gets imported once aired or airing within a week (see
 // AIR_DATE_IMPORT_HORIZON_DAYS in bootstrap-importer.mjs) - a future airDate here specifically
-// means "announced and imported, but not aired yet", worth its own "coming <date>" label instead
-// of reading as a normal (just stream-less) entry. "قادم" (season, masculine) vs "قادمة"
-// (episode, feminine) - grammatical gender in Arabic has to agree with which noun this is
-// describing, unlike the English copy which doesn't distinguish at all.
-export function upcomingLabel(airDate: string | null | undefined, lang: Lang, kind: "episode" | "season" = "episode"): string | null {
+// means "announced and imported, but not aired yet": its day ("28 ديسمبر") and how far off it is
+// ("بعد يومين"). Null for a date that is missing or past.
+export function airDateParts(airDate: string | null | undefined, lang: Lang, now = new Date()): { date: string; away: string } | null {
   if (!airDate) return null;
-  const date = new Date(airDate);
-  if (isNaN(date.getTime()) || date.getTime() <= Date.now()) return null;
-  const formatted = formatDate(airDate, lang);
-  if (!formatted) return null;
-  if (lang !== "ar") return `Coming ${formatted}`;
-  return kind === "season" ? `قادم في ${formatted}` : `قادمة - ${formatted}`;
+  const day = new Date(airDate);
+  if (isNaN(day.getTime()) || day.getTime() <= now.getTime()) return null;
+  // Calendar days, from today on the TV's own clock.
+  const days = Math.round((Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+  const ar = lang === "ar";
+  const month = (ar ? MONTHS_AR : MONTHS_EN)[day.getUTCMonth()];
+  const year = day.getUTCFullYear() === now.getFullYear() || days < 60 ? "" : ` ${day.getUTCFullYear()}`;
+  const away =
+    days <= 0 ? (ar ? "اليوم" : "Today")
+    : days === 1 ? (ar ? "غدًا" : "Tomorrow")
+    : !ar ? `In ${days} days`
+    : days === 2 ? "بعد يومين"
+    : days <= 10 ? `بعد ${days} أيام`
+    : `بعد ${days} يومًا`;
+  return { date: ar ? `${day.getUTCDate()} ${month}${year}` : `${month} ${day.getUTCDate()}${year}`, away };
 }
 
 export function seasonCountLabel(n: number, lang: Lang): string {

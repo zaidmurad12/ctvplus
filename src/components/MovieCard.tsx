@@ -5,6 +5,7 @@ import LogoImage from "./LogoImage";
 import ComingSoonBadge from "./ComingSoonBadge";
 import type { Movie } from "../api";
 import { posterUrl } from "../api";
+import { durationText } from "../playTime";
 import Focusable from "./Focusable";
 import FocusRing from "./FocusRing";
 import { colors, font } from "../theme";
@@ -268,7 +269,7 @@ export const ExpandedPanel = React.memo(function ExpandedPanel({
             {[
               movie.type === "series" ? (movie.seasonCount ? seasonCountLabel(movie.seasonCount, lang) : t("series", lang)) : t("movies", lang),
               movie.year,
-              movie.duration,
+              durationText(movie.duration, lang),
               ...(movie.genres ?? []).slice(0, 2).map((g) => genreName(g, lang)),
             ]
               .filter(Boolean)

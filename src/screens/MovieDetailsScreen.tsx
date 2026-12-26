@@ -1,7 +1,7 @@
 import React, { startTransition, useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, Image, ScrollView, StyleSheet, Dimensions, ActivityIndicator, Animated, findNodeHandle, NativeEventEmitter, NativeModules } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
-import { Play, Plus, Check, Languages, RotateCcw, Scissors } from "lucide-react-native";
+import { Play, Plus, Check, Languages, Scissors } from "lucide-react-native";
 import type { Movie, Season, Episode, StreamServer, SubtitleTrack, SourceVersion, PlaybackMapping } from "../api";
 import { rememberSeasonArt } from "../seasonArt";
 import { findSourceVersions, posterUrl, fetchCollection, fetchMovieDetail, fetchShowDetail, fetchEpisodePlayback, fetchCinemanaMoviePlayback, fetchCeeMoviePlayback, findCinemanaMatch, findCeeMatch, bestQualityLabel } from "../api";
@@ -17,14 +17,15 @@ import CrossfadeImage from "../components/CrossfadeImage";
 import { blackFade } from "../fades";
 import { button, colors, font, radius, spacing } from "../theme";
 import { s, fs } from "../scale";
-import { seasonCountLabel, Lang, pickText, t, genreName, countryName, formatDate, upcomingLabel } from "../i18n";
+import { seasonCountLabel, Lang, pickText, t, genreName, countryName, formatDate, airDateParts } from "../i18n";
 import type { SelectedPerson } from "./PersonScreen";
 import LogoImage from "../components/LogoImage";
+import UpcomingDate from "../components/UpcomingDate";
 import EpisodeCardFace from "../components/EpisodeCardFace";
 import SeasonPicker from "../components/SeasonPicker";
 import { episodeToPlay, numberedEpisodeName, watchedCountText } from "../nextEpisode";
 import { clockTimeLong, durationMinutes, durationText, positionText } from "../playTime";
-import { loadWatchProgressMap, removeWatchProgress, subscribeWatchProgress, type WatchProgressEntry } from "../watchProgress";
+import { loadWatchProgressMap, subscribeWatchProgress, type WatchProgressEntry } from "../watchProgress";
 import { useFocusClamp } from "../useFocusClamp";
 import { useProgressiveReveal } from "../useProgressiveReveal";
 import { pushBackHandler } from "../backStack";
@@ -251,8 +252,7 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
   const [resolvingEpisodeId, setResolvingEpisodeId] = useState<string | null>(null);
   const [allParts, setParts] = useState<Movie[]>([]);
   const parts = useAvailableOnly(allParts);
-  // Which of the film's two buttons (resume / from the start) is getting it ready.
-  const [resolvingMovie, setResolvingMovie] = useState<false | "play" | "start">(false);
+  const [resolvingMovie, setResolvingMovie] = useState(false);
   const savedFilm = movie.type === "series" ? undefined : progressMap[movie.id];
   // The same limits the player resumes by (see its onLoad).
   const filmResume =
@@ -381,15 +381,10 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
     const mirroredCinemana: PlaybackMapping | null = !cinemana && ceeNb ? { provider: "cinemana", cinemanaId: `cinemana:${ceeNb}`, available: true } : null;
     return [m.playback, cinemana ?? mirroredCinemana, cee ?? mirroredCee].filter((source): source is NonNullable<typeof source> => !!source);
   };
-  const playMovie = async (fromStart = false) => {
+  const playMovie = async () => {
     if (resolvingMovie) return;
-    // "From the start" forgets the saved position only once the film really opens.
-    const open: typeof onPlay = (source) => {
-      if (fromStart) removeWatchProgress([movie.id]);
-      onPlay(source);
-    };
     if (movie.servers?.length) {
-      setResolvingMovie(fromStart ? "start" : "play");
+      setResolvingMovie(true);
       try {
         // The catalog's own `servers` can already be populated (admin-entered, or not yet
         // backfilled by the scheduled import job - see api.ts) while `subtitles` stays empty -
@@ -417,13 +412,13 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
               findSubtitles().catch(() => undefined),
               new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), SUBTITLES_WAIT_MS)),
             ])) ?? movie.subtitles;
-        open({ servers: await pickBestServers(movie.servers), movie: { ...movie, subtitles } });
+        onPlay({ servers: await pickBestServers(movie.servers), movie: { ...movie, subtitles } });
       } finally {
         setResolvingMovie(false);
       }
       return;
     }
-    setResolvingMovie(fromStart ? "start" : "play");
+    setResolvingMovie(true);
     try {
       const discovered = await sourcesFor(movie);
       // Every matched source is tried and merged, not just the first one with any servers at
@@ -464,11 +459,11 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
         const ordered = movie.sourceLinks?.length
           ? (await Promise.all(groups.map((group) => pickBestServers(group.servers)))).flat()
           : await pickBestServers(allServers);
-        open({ servers: ordered, movie: { ...movie, subtitles: mergedSubtitles } });
+        onPlay({ servers: ordered, movie: { ...movie, subtitles: mergedSubtitles } });
         return;
       }
       const full = await fetchMovieDetail(movie.id);
-      if (full.servers?.length) open({ servers: await pickBestServers(full.servers), movie: full });
+      if (full.servers?.length) onPlay({ servers: await pickBestServers(full.servers), movie: full });
       else noticeCannotPlay(lang);
     } catch (err) {
       console.error("[MovieDetailsScreen] fetchMovieDetail failed on play:", err);
@@ -795,11 +790,10 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
                 already does lazily on a Play press, run once here up front instead purely to
                 decide this button's visibility. */}
             {movie.type !== "series" && hasPlaybackSource && (
-              <>
               <DetailButton
                 // Starting takes a moment (finding and probing the sources), so the pressed button says so.
                 label={
-                  resolvingMovie === "play"
+                  resolvingMovie
                     ? lang === "ar" ? "جارٍ التحضير..." : "Preparing..."
                     : filmResume
                       ? `${lang === "ar" ? "متابعة من" : "Resume from"} ${positionText(filmResume.positionSeconds)}`
@@ -814,15 +808,6 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
                 onPress={() => playMovie()}
                 onFocusChange={(f) => f && scrollToTop()}
               />
-              {!!filmResume && (
-                <DetailButton
-                  label={resolvingMovie === "start" ? (lang === "ar" ? "جارٍ التحضير..." : "Preparing...") : lang === "ar" ? "من البداية" : "From the start"}
-                  Icon={RotateCcw}
-                  onPress={() => playMovie(true)}
-                  onFocusChange={(f) => f && scrollToTop()}
-                />
-              )}
-              </>
             )}
             {isSeries && !!target && (
               <DetailButton
@@ -918,9 +903,11 @@ export default function MovieDetailsScreen({ movie: initialMovie, isFavorite, la
           <View style={styles.seasons}>
             {activeSeason && activeSeason.episodes.length === 0 ? (
               <View style={styles.emptySeasonBox}>
-                <Text style={styles.emptySeasonText}>
-                  {upcomingLabel(activeSeason.airDate, lang, "season") ?? (lang === "ar" ? "لا توجد حلقات بعد" : "No episodes yet")}
-                </Text>
+                {airDateParts(activeSeason.airDate, lang) ? (
+                  <UpcomingDate airDate={activeSeason.airDate} lang={lang} large />
+                ) : (
+                  <Text style={styles.emptySeasonText}>{lang === "ar" ? "لا توجد حلقات بعد" : "No episodes yet"}</Text>
+                )}
               </View>
             ) : (
               activeSeason && (

@@ -9,7 +9,7 @@ import Focusable from "./Focusable";
 import TitleInfo from "./TitleInfo";
 import { SIDE_FADE, SIDE_FADE_AT, BOTTOM_FADE, BOTTOM_FADE_AT } from "../fades";
 import { pushBackHandler } from "../backStack";
-import { colors, font, spacing } from "../theme";
+import { button, colors, font, spacing } from "../theme";
 import { s, fs } from "../scale";
 import { Lang, t } from "../i18n";
 
@@ -318,7 +318,7 @@ function HomeHero({ movies, lang, active, onOpen, onPlay, savedIds, onToggleSave
         </Focusable>
       </View>
       </View>
-      {/* The slide picker, on the buttons' line at the far end: dots at rest, a white pill with arrows
+      {/* The slide picker, on the buttons' line at the far end: dots at rest, a grey pill with arrows
           while it has focus. */}
       {slides.length > 1 && (
         <View style={styles.pager}>
@@ -334,15 +334,14 @@ function HomeHero({ movies, lang, active, onOpen, onPlay, savedIds, onToggleSave
           >
             {(isFocused: boolean) => (
               <View style={[styles.pagerPill, isFocused && styles.pagerPillFocused]}>
-                <ChevronLeft size={s(20)} color={isFocused ? "#000" : "rgba(255,255,255,0.6)"} strokeWidth={2.6} />
+                <ChevronLeft size={s(20)} color={isFocused ? "#fff" : "rgba(255,255,255,0.6)"} strokeWidth={2.6} />
                 <View style={styles.dots}>
                   {slides.map((m, i) =>
                     i === index ? (
-                      <View key={m.id} style={[styles.dotActive, isFocused && styles.dotDark]}>
+                      <View key={m.id} style={styles.dotActive}>
                         <Animated.View
                           style={[
                             styles.dotFill,
-                            isFocused && styles.dotFillDark,
                             rotating
                               ? { transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-DOT_ACTIVE_W, 0] }) }] }
                               : null,
@@ -350,11 +349,11 @@ function HomeHero({ movies, lang, active, onOpen, onPlay, savedIds, onToggleSave
                         />
                       </View>
                     ) : (
-                      <View key={m.id} style={[styles.dot, isFocused && styles.dotDark]} />
+                      <View key={m.id} style={styles.dot} />
                     )
                   )}
                 </View>
-                <ChevronRight size={s(20)} color={isFocused ? "#000" : "rgba(255,255,255,0.6)"} strokeWidth={2.6} />
+                <ChevronRight size={s(20)} color={isFocused ? "#fff" : "rgba(255,255,255,0.6)"} strokeWidth={2.6} />
               </View>
             )}
           </Focusable>
@@ -393,10 +392,8 @@ const styles = StyleSheet.create({
   rowShade: { position: "absolute", left: 0, right: 0, bottom: 0, height: ROW_SHADE_H },
   pager: { position: "absolute", right: s(44), bottom: COLUMN_BOTTOM },
   pagerPill: { flexDirection: "row", alignItems: "center", gap: s(12), height: s(52), paddingHorizontal: s(14), borderRadius: s(26), backgroundColor: "rgba(255,255,255,0.001)" },
-  pagerPillFocused: { backgroundColor: "#fff" },
+  pagerPillFocused: { backgroundColor: button.selected },
   dots: { flexDirection: "row", alignItems: "center", gap: s(9) },
-  dotDark: { backgroundColor: "rgba(0,0,0,0.25)" },
-  dotFillDark: { backgroundColor: "#000" },
   dot: { width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: "rgba(255,255,255,0.35)" },
   dotActive: { width: DOT_ACTIVE_W, height: DOT, borderRadius: DOT / 2, backgroundColor: "rgba(255,255,255,0.3)", overflow: "hidden" },
   dotFill: { width: DOT_ACTIVE_W, height: "100%", borderRadius: DOT / 2, backgroundColor: "#fff" },
