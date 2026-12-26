@@ -35,7 +35,8 @@ const WIDTH = s(300);
 const HEAD_H = s(62);
 const ROW_H = s(56);
 const EDGE = s(32);
-const SHADE = blackFade(0.97, 0.45, 0.24, 0.72);
+// Only behind the options; the rest of the page keeps its own light (v306: it used to dim all of it).
+const SHADE = blackFade(0.92, 0, 0.13, 0.42);
 
 function SidebarWheel({ visible, title, options, index, current, anchorY }: Props) {
   const appear = useRef(new Animated.Value(0)).current;
@@ -78,7 +79,7 @@ function SidebarWheel({ visible, title, options, index, current, anchorY }: Prop
           {options.map((o, i) => {
             const on = i === index;
             const { Icon } = o;
-            const tint = on ? "#000" : "rgba(255,255,255,0.78)";
+            const tint = on ? "#000" : "#fff";
             return (
               <View key={o.key} style={styles.row}>
                 <Icon size={s(21)} color={tint} strokeWidth={2.1} />

@@ -42,27 +42,28 @@ export interface Genre {
 // v293: ordered by how much they are watched (the big three first, the niche ones last), and each
 // icon picked to read at a glance (a flame for action, a fingerprint for crime, a mask for mystery).
 // v298: jewel colours (the owner's pick) - a strong saturated tone in the top corner running into a
-// deeper one of the same colour at the bottom.
+// deeper one of the same colour at the bottom. v306: same hues, clearer - the bottom corner no longer
+// falls to near black.
 const GENRES: Genre[] = [
-  { key: "action", ar: "أكشن", en: "Action", movie: "Action", tv: "Action & Adventure", Icon: Flame, deep: "#6e0618", mid: "#e0182d", glow: "#ff5a36" },
-  { key: "drama", ar: "دراما", en: "Drama", movie: "Drama", tv: "Drama", Icon: Drama, deep: "#13135e", mid: "#2547d0", glow: "#4f8bff" },
-  { key: "comedy", ar: "كوميديا", en: "Comedy", movie: "Comedy", tv: "Comedy", Icon: FaceGrinning, deep: "#8a2c04", mid: "#f27313", glow: "#ffb627" },
-  { key: "crime", ar: "جريمة", en: "Crime", movie: "Crime", tv: "Crime", Icon: FingerprintPattern, deep: "#0c2347", mid: "#1d5fa0", glow: "#3fa7d6" },
-  { key: "thriller", ar: "تشويق", en: "Thriller", movie: "Thriller", tv: null, Icon: Hourglass, deep: "#4a0519", mid: "#c9184a", glow: "#ff4d6d" },
-  { key: "horror", ar: "رعب", en: "Horror", movie: "Horror", tv: null, Icon: Skull, deep: "#2b0406", mid: "#a4161a", glow: "#e5383b" },
-  { key: "romance", ar: "رومانسي", en: "Romance", movie: "Romance", tv: null, Icon: Heart, deep: "#5a0730", mid: "#d1206b", glow: "#ff5c9d" },
-  { key: "adventure", ar: "مغامرة", en: "Adventure", movie: "Adventure", tv: null, Icon: Compass, deep: "#053d22", mid: "#16a34a", glow: "#4ade80" },
-  { key: "scifi", ar: "خيال علمي", en: "Sci-Fi", movie: "Science Fiction", tv: "Sci-Fi & Fantasy", Icon: Rocket, deep: "#0a2f5c", mid: "#0b8fa6", glow: "#19e0c8" },
-  { key: "fantasy", ar: "فانتازيا", en: "Fantasy", movie: "Fantasy", tv: null, Icon: Castle, deep: "#2a0a5e", mid: "#7b2cd9", glow: "#b478ff" },
-  { key: "mystery", ar: "غموض", en: "Mystery", movie: "Mystery", tv: "Mystery", Icon: VenetianMask, deep: "#160f52", mid: "#4338ca", glow: "#7c83ff" },
-  { key: "animation", ar: "رسوم متحركة", en: "Animation", movie: "Animation", tv: "Animation", Icon: Rabbit, deep: "#3b1475", mid: "#a43be0", glow: "#ff5fc1" },
-  { key: "family", ar: "عائلي", en: "Family", movie: "Family", tv: "Family", Icon: Users, deep: "#053a3a", mid: "#0f9f8c", glow: "#2ee6b8" },
-  { key: "kids", ar: "أطفال", en: "Kids", movie: null, tv: "Kids", Icon: Balloon, deep: "#0d3b8f", mid: "#2f9bff", glow: "#ffd23f" },
-  { key: "history", ar: "تاريخي", en: "History", movie: "History", tv: null, Icon: Landmark, deep: "#4a2506", mid: "#b8741a", glow: "#f5b942" },
-  { key: "war", ar: "حرب", en: "War", movie: "War", tv: "War & Politics", Icon: Swords, deep: "#1f2d08", mid: "#5f7f1f", glow: "#a3c94a" },
-  { key: "documentary", ar: "وثائقي", en: "Documentary", movie: "Documentary", tv: "Documentary", Icon: Video, deep: "#3d1f0a", mid: "#a8642a", glow: "#e8a85c" },
-  { key: "music", ar: "موسيقى", en: "Music", movie: "Music", tv: null, Icon: Music, deep: "#46085a", mid: "#b01fcf", glow: "#f062ff" },
-  { key: "western", ar: "الغرب الأمريكي", en: "Western", movie: "Western", tv: "Western", Icon: Mountain, deep: "#4d1d05", mid: "#d0611c", glow: "#ff9a4d" },
+  { key: "action", ar: "أكشن", en: "Action", movie: "Action", tv: "Action & Adventure", Icon: Flame, deep: "#a00a26", mid: "#f01f35", glow: "#ff6a3d" },
+  { key: "drama", ar: "دراما", en: "Drama", movie: "Drama", tv: "Drama", Icon: Drama, deep: "#1c1f9c", mid: "#2a55ee", glow: "#5b9bff" },
+  { key: "comedy", ar: "كوميديا", en: "Comedy", movie: "Comedy", tv: "Comedy", Icon: FaceGrinning, deep: "#c44606", mid: "#fb7d14", glow: "#ffc02e" },
+  { key: "crime", ar: "جريمة", en: "Crime", movie: "Crime", tv: "Crime", Icon: FingerprintPattern, deep: "#123c80", mid: "#1b74c9", glow: "#45bdf0" },
+  { key: "thriller", ar: "تشويق", en: "Thriller", movie: "Thriller", tv: null, Icon: Hourglass, deep: "#860a35", mid: "#e01a55", glow: "#ff5f7e" },
+  { key: "horror", ar: "رعب", en: "Horror", movie: "Horror", tv: null, Icon: Skull, deep: "#64060d", mid: "#c0141c", glow: "#f5403f" },
+  { key: "romance", ar: "رومانسي", en: "Romance", movie: "Romance", tv: null, Icon: Heart, deep: "#960f52", mid: "#ea2a7c", glow: "#ff70ab" },
+  { key: "adventure", ar: "مغامرة", en: "Adventure", movie: "Adventure", tv: null, Icon: Compass, deep: "#08703c", mid: "#14b552", glow: "#4fe886" },
+  { key: "scifi", ar: "خيال علمي", en: "Sci-Fi", movie: "Science Fiction", tv: "Sci-Fi & Fantasy", Icon: Rocket, deep: "#0c4f93", mid: "#0aa3bf", glow: "#1cf0d6" },
+  { key: "fantasy", ar: "فانتازيا", en: "Fantasy", movie: "Fantasy", tv: null, Icon: Castle, deep: "#4a14a0", mid: "#8a35ee", glow: "#c088ff" },
+  { key: "mystery", ar: "غموض", en: "Mystery", movie: "Mystery", tv: "Mystery", Icon: VenetianMask, deep: "#291d92", mid: "#4d42e2", glow: "#8b92ff" },
+  { key: "animation", ar: "رسوم متحركة", en: "Animation", movie: "Animation", tv: "Animation", Icon: Rabbit, deep: "#5e22b4", mid: "#b745f2", glow: "#ff6bc8" },
+  { key: "family", ar: "عائلي", en: "Family", movie: "Family", tv: "Family", Icon: Users, deep: "#08686a", mid: "#0fb39d", glow: "#36f2c4" },
+  { key: "kids", ar: "أطفال", en: "Kids", movie: null, tv: "Kids", Icon: Balloon, deep: "#1553c4", mid: "#35a2ff", glow: "#ffd84a" },
+  { key: "history", ar: "تاريخي", en: "History", movie: "History", tv: null, Icon: Landmark, deep: "#8a4a0c", mid: "#d68a1c", glow: "#ffc64f" },
+  { key: "war", ar: "حرب", en: "War", movie: "War", tv: "War & Politics", Icon: Swords, deep: "#3c5a10", mid: "#729a22", glow: "#b5dc50" },
+  { key: "documentary", ar: "وثائقي", en: "Documentary", movie: "Documentary", tv: "Documentary", Icon: Video, deep: "#743c14", mid: "#c4762f", glow: "#f5b566" },
+  { key: "music", ar: "موسيقى", en: "Music", movie: "Music", tv: null, Icon: Music, deep: "#74129a", mid: "#c42ae4", glow: "#f571ff" },
+  { key: "western", ar: "الغرب الأمريكي", en: "Western", movie: "Western", tv: "Western", Icon: Mountain, deep: "#98390c", mid: "#e56e20", glow: "#ffa65a" },
 ];
 
 // v280: "All" - every title of the kind, whatever its genre (asks the server for no genre).
@@ -73,9 +74,9 @@ export const ALL_GENRE: Genre = {
   movie: null,
   tv: null,
   Icon: Clapperboard,
-  deep: "#1e0b4b",
-  mid: "#6d28d9",
-  glow: "#a78bfa",
+  deep: "#4417a0",
+  mid: "#7a32ee",
+  glow: "#b197ff",
 };
 
 export function genresFor(kind: SectionKind): Genre[] {
